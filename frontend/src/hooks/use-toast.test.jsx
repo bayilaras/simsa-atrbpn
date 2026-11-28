@@ -54,7 +54,12 @@ describe('toast feedback and timer lifecycle', () => {
         expect(hook.result.current.toasts.map(item => item.title)).toEqual(['Default', 'Destructive', 'Persistent'])
         act(() => { vi.advanceTimersByTime(1) })
         expect(hook.result.current.toasts.map(item => item.title)).toEqual(['Destructive', 'Persistent'])
-        act(() => { vi.advanceTimersByTime(5000) })
+        // An error stays until it is closed; it no longer leaves after ten seconds.
+        act(() => { vi.advanceTimersByTime(60_000) })
+        expect(hook.result.current.toasts.map(item => item.title)).toEqual(['Destructive', 'Persistent'])
+        act(() => { hook.result.current.dismiss(hook.result.current.toasts[0].id) })
+        expect(hook.result.current.toasts.map(item => item.title)).toEqual(['Persistent'])
+        act(() => { notify({ title: 'Timed error', variant: 'destructive', duration: 30 }); vi.advanceTimersByTime(30) })
         expect(hook.result.current.toasts.map(item => item.title)).toEqual(['Persistent'])
         act(() => { notify({ title: 'Short', duration: 20 }); vi.advanceTimersByTime(20) })
         expect(hook.result.current.toasts.map(item => item.title)).toEqual(['Persistent'])
