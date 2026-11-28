@@ -7,6 +7,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Checkbox } from '@/components/ui/checkbox';
 import { useToast } from "@/hooks/use-toast";
+import { pesanGalat } from '@/lib/pesan-galat';
 import { autentikasiService } from '@/services/autentikasi.service';
 import { arsipElektronikService } from '@/services/arsip-elektronik.service';
 import {
@@ -107,7 +108,8 @@ export default function AutentikasiCreate() {
             console.error(error);
             toast({
                 title: "Gagal",
-                description: error.response?.data?.message || "Gagal membuat autentikasi",
+                // Pesan server menyebut isian yang ditolak; teks umum hanya cadangan.
+                description: pesanGalat(error, "Gagal membuat autentikasi"),
                 variant: "destructive"
             });
         } finally {
@@ -139,6 +141,7 @@ export default function AutentikasiCreate() {
                             <Input
                                 id="nomor"
                                 required
+                                maxLength={100}
                                 value={formData.nomorBeritaAcara}
                                 onChange={e => setFormData({ ...formData, nomorBeritaAcara: e.target.value })}
                                 placeholder="Contoh: 01/BA-AUT/II/2026"
@@ -159,6 +162,7 @@ export default function AutentikasiCreate() {
                             <Input
                                 id="kegiatan"
                                 required
+                                maxLength={255}
                                 value={formData.kegiatan}
                                 onChange={e => setFormData({ ...formData, kegiatan: e.target.value })}
                                 placeholder="Contoh: Alih Media Arsip Warkah Tahun 2024"
@@ -168,6 +172,7 @@ export default function AutentikasiCreate() {
                             <Label htmlFor="tempat">Tempat Dilakukan</Label>
                             <Input
                                 id="tempat"
+                                maxLength={150}
                                 value={formData.tempatDilakukan}
                                 onChange={e => setFormData({ ...formData, tempatDilakukan: e.target.value })}
                             />
@@ -176,6 +181,7 @@ export default function AutentikasiCreate() {
                             <Label htmlFor="jabatan">Jabatan Penanda Tangan (Mengetahui)</Label>
                             <Input
                                 id="jabatan"
+                                maxLength={100}
                                 value={formData.jabatanPenandaTangan}
                                 onChange={e => setFormData({ ...formData, jabatanPenandaTangan: e.target.value })}
                             />
