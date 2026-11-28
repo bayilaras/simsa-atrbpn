@@ -62,7 +62,7 @@ export const suratMasukService = {
     },
 
     // Create new surat masuk (supports file upload via Vercel Blob)
-    async create(data, file = null, { onProgress } = {}) {
+    async create(data, file = null, { onProgress, signal, onUnggahSelesai } = {}) {
         // If a file is provided, upload it directly to Vercel Blob first
         // This bypasses the 4.5MB Vercel serverless function body size limit
         let fileUrl = null;
@@ -70,9 +70,12 @@ export const suratMasukService = {
 
         if (file) {
             try {
-                const blob = await uploadFileToBlob(file, { folder: 'surat-masuk', onProgress });
+                const blob = await uploadFileToBlob(file, { folder: 'surat-masuk', onProgress, signal });
                 fileUrl = blob.url;
                 fileOriginalName = file.name;
+                // Dibatalkan tepat saat unggahan selesai: surat tidak disimpan.
+                signal?.throwIfAborted();
+                onUnggahSelesai?.();
             } catch (uploadError) {
                 console.error('Blob upload failed:', uploadError);
                 throw uploadError instanceof Error ? uploadError : new Error('Gagal mengunggah file. Silakan coba lagi.', { cause: uploadError });
@@ -92,16 +95,19 @@ export const suratMasukService = {
     },
 
     // Update surat masuk (supports file upload via Vercel Blob)
-    async update(id, data, file = null, { onProgress } = {}) {
+    async update(id, data, file = null, { onProgress, signal, onUnggahSelesai } = {}) {
         // If a new file is provided, upload it to Blob first
         let fileUrl = null;
         let fileOriginalName = null;
 
         if (file) {
             try {
-                const blob = await uploadFileToBlob(file, { folder: 'surat-masuk', onProgress });
+                const blob = await uploadFileToBlob(file, { folder: 'surat-masuk', onProgress, signal });
                 fileUrl = blob.url;
                 fileOriginalName = file.name;
+                // Dibatalkan tepat saat unggahan selesai: surat tidak disimpan.
+                signal?.throwIfAborted();
+                onUnggahSelesai?.();
             } catch (uploadError) {
                 console.error('Blob upload failed:', uploadError);
                 throw uploadError instanceof Error ? uploadError : new Error('Gagal mengunggah file. Silakan coba lagi.', { cause: uploadError });
