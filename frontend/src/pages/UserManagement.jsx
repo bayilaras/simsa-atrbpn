@@ -87,6 +87,9 @@ export default function UserManagement() {
     const [passwordResetTarget, setPasswordResetTarget] = useState(null);
     const [konfirmasi, dialogKonfirmasi] = useKonfirmasi();
     const { toast } = useToast();
+    // Pemuat data tidak bergantung pada identitas toast, sehingga tidak dimuat ulang saat identitasnya berganti.
+    const toastRef = useRef(toast);
+    useEffect(() => { toastRef.current = toast; }, [toast]);
 
     // Filters
     const [search, setSearch] = useState('');
@@ -136,6 +139,11 @@ export default function UserManagement() {
             setUnitKerjaList(unitKerjaRes.data || []);
         } catch (err) {
             console.error('Failed to load dropdown data:', err);
+            toastRef.current({
+                variant: 'destructive',
+                title: 'Daftar peran dan unit kerja gagal dimuat',
+                description: 'Pilihan peran dan unit kerja di halaman ini mungkin kosong. Muat ulang halaman untuk mencoba lagi.',
+            });
         }
     }, []);
 

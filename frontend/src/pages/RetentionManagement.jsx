@@ -54,6 +54,9 @@ function startRequest(counters, key) {
 export default function RetentionManagement() {
     const { user } = useAuth()
     const { toast } = useToast()
+    // Pemuat data tidak bergantung pada identitas toast, sehingga tidak dimuat ulang saat identitasnya berganti.
+    const toastRef = useRef(toast)
+    useEffect(() => { toastRef.current = toast }, [toast])
     const { capabilities } = useAppConfig()
     const penyusutanModuleOff = capabilities?.advancedArchiveWorkflows === false
     const unitScope = useRequiredUnitKerjaScope(user)
@@ -63,6 +66,9 @@ export default function RetentionManagement() {
     const [candidates, setCandidates] = useState({ data: [], summary: {}, pagination: {} })
     const [loading, setLoading] = useState(true)
     const [candidatesLoading, setCandidatesLoading] = useState(false)
+    // Gagal dimuat tidak boleh tampak sebagai "tidak ada arsip" atau "tidak ada legal hold".
+    const [candidatesError, setCandidatesError] = useState(false)
+    const [holdsError, setHoldsError] = useState(false)
 
     const [statusFilter, setStatusFilter] = useState('all')
     const [hasilAkhirFilter, setHasilAkhirFilter] = useState('all')
@@ -89,6 +95,7 @@ export default function RetentionManagement() {
             if (isLatest()) setSummary(res.data)
         } catch (error) {
             console.error('Error fetching summary:', error)
+            if (isLatest()) toastRef.current({ title: 'Ringkasan retensi gagal dimuat', description: 'Angka ringkasan di halaman ini mungkin belum yang terbaru. Muat ulang halaman untuk mencoba lagi.', variant: 'destructive' })
         }
     }, [unitKerjaId])
 
@@ -98,6 +105,7 @@ export default function RetentionManagement() {
         const isLatest = startRequest(requestCounters, 'candidates')
         try {
             setCandidatesLoading(true)
+            setCandidatesError(false)
             const filters = { page, limit: 20 }
             if (statusFilter !== 'all') filters.status = statusFilter
             if (hasilAkhirFilter !== 'all') filters.hasilAkhir = hasilAkhirFilter
@@ -106,6 +114,10 @@ export default function RetentionManagement() {
             if (isLatest()) setCandidates(res)
         } catch (error) {
             console.error('Error fetching candidates:', error)
+            if (isLatest()) {
+                setCandidates({ data: [], summary: {}, pagination: {} })
+                setCandidatesError(true)
+            }
         } finally {
             if (isLatest()) setCandidatesLoading(false)
         }
@@ -116,9 +128,13 @@ export default function RetentionManagement() {
         const isLatest = startRequest(requestCounters, 'holds')
         try {
             const res = await retentionService.getHolds(unitKerjaId)
-            if (isLatest()) setHolds(res.data || [])
+            if (isLatest()) {
+                setHolds(res.data || [])
+                setHoldsError(false)
+            }
         } catch (error) {
             console.error('Error fetching legal holds:', error)
+            if (isLatest()) setHoldsError(true)
         }
     }, [unitKerjaId])
 
@@ -518,7 +534,12 @@ export default function RetentionManagement() {
                     </div>
                 </CardHeader>
                 <CardContent className="p-0">
-                    {holds.length === 0 ? (
+                    {holdsError && holds.length === 0 ? (
+                        <div role="alert" className="space-y-3 py-8 text-center">
+                            <p className="text-sm text-destructive">Daftar legal hold gagal dimuat. Daftar ini belum tentu kosong.</p>
+                            <Button type="button" variant="outline" size="sm" onClick={() => fetchHolds()}>Coba lagi</Button>
+                        </div>
+                    ) : holds.length === 0 ? (
                         <p className="text-sm text-muted-foreground text-center py-8">Tidak ada legal hold aktif.</p>
                     ) : (
                         <Table responsive>
@@ -628,6 +649,13 @@ export default function RetentionManagement() {
                     {candidatesLoading ? (
                         <div className="flex items-center justify-center py-16">
                             <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+                        </div>
+                    ) : candidatesError ? (
+                        <div role="alert" className="space-y-3 py-16 text-center">
+                            <AlertTriangle aria-hidden="true" className="mx-auto h-8 w-8 text-destructive" />
+                            <h3 className="text-lg font-medium">Daftar arsip gagal dimuat</h3>
+                            <p className="text-sm text-muted-foreground">Daftar ini belum tentu kosong. Periksa koneksi, lalu coba lagi.</p>
+                            <Button type="button" variant="outline" size="sm" onClick={() => fetchCandidates()}>Coba lagi</Button>
                         </div>
                     ) : candidates.data.length === 0 ? (
                         <div className="text-center py-16 text-muted-foreground">

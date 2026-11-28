@@ -71,7 +71,7 @@ export function AppHeader() {
     const namaUnitSaya = useNamaUnitKerja(authUser?.unitKerjaId || '')
     const notifUnitKerjaId = notificationUnitScope.unitKerjaId
 
-    const { counts, loading, hasUrgent, refresh, markAsRead, markAllAsRead, getByCategory, suratCount, arsipCount, workflowCount } = useNotifications({
+    const { counts, loading, error: galatNotifikasi, hasUrgent, refresh, markAsRead, markAllAsRead, getByCategory, suratCount, arsipCount, workflowCount } = useNotifications({
         unitKerjaId: notifUnitKerjaId,
         limit: 20,
         refreshInterval: 60000, // Refresh every minute
@@ -373,6 +373,18 @@ export function AppHeader() {
                         {loading ? (
                             <div className="flex items-center justify-center py-12">
                                 <Loader2 className="h-6 w-6 animate-spin text-muted-foreground/50" />
+                            </div>
+                        ) : galatNotifikasi && filteredNotifications.length === 0 ? (
+                            <div role="alert" className="flex flex-col items-center justify-center gap-3 px-6 py-12 text-center">
+                                <AlertCircle aria-hidden="true" className="h-6 w-6 text-destructive" />
+                                <div>
+                                    <p className="text-sm font-medium">Notifikasi gagal dimuat</p>
+                                    <p className="mt-1 text-xs text-muted-foreground">Daftar ini belum tentu kosong. Periksa koneksi, lalu coba lagi.</p>
+                                </div>
+                                <Button type="button" variant="outline" size="sm" onClick={() => refresh()}>
+                                    <RefreshCw aria-hidden="true" className="mr-2 h-3.5 w-3.5" />
+                                    Coba lagi
+                                </Button>
                             </div>
                         ) : filteredNotifications.length === 0 ? (
                             <div className="flex flex-col items-center justify-center py-12 text-muted-foreground/70">
