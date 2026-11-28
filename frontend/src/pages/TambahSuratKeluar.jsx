@@ -2,7 +2,7 @@ import { CATATAN_LAMPIRAN_OPSIONAL, PETUNJUK_LAMPIRAN_MENYUSUL_KELUAR, buildSura
 import { buildSuratArchiveSelection, readSuratArchiveSelection, selectedSuratArchiveRules, validateSuratArchiveSelection } from '@/lib/surat-archive-selection'
 import { archiveUploadError } from '@/lib/archive-upload';
 import { JENIS_NASKAH_DINAS } from '@/lib/jenis-naskah';
-import { createElement, useCallback, useState, useRef, useEffect } from 'react';
+import { useCallback, useState, useRef, useEffect } from 'react';
 import { Link, useNavigate, useParams, useLocation, useSearchParams } from 'react-router-dom';
 import { useAuth } from '@/context/AuthContext';
 import { useAppConfig } from '@/context/app-config-context';
@@ -43,6 +43,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Badge } from '@/components/ui/badge';
+import { IndikatorGulir, KepalaBagian } from '@/components/surat/KerangkaFormulirSurat';
 import {
     Select,
     SelectContent,
@@ -81,6 +82,11 @@ const KLASIFIKASI_KEAMANAN_OPTIONS = [
     { value: 'rahasia', label: 'Rahasia' },
     { value: 'sangat_rahasia', label: 'Sangat Rahasia' },
 ];
+
+// Kepala bagian di tingkat modul: identitasnya tetap di setiap render formulir.
+function SectionHeader(props) {
+    return <KepalaBagian warna="emerald" {...props} />;
+}
 
 export default function TambahSuratKeluar({ mode: modeProp } = {}) {
     const { id } = useParams(); // Get ID from URL for edit mode
@@ -560,45 +566,9 @@ export default function TambahSuratKeluar({ mode: modeProp } = {}) {
         return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
     };
 
-    // Section Header Component
-    const SectionHeader = ({ icon, title, description, step }) => (
-        <div className="flex items-start gap-3 pb-4 border-b border-border/50">
-            <div className="flex-shrink-0 w-8 h-8 rounded-full bg-emerald-500/10 flex items-center justify-center">
-                {createElement(icon, { className: 'h-4 w-4 text-emerald-600', 'aria-hidden': true })}
-            </div>
-
-            <div className="flex-1">
-                <div className="flex items-center gap-2">
-                    <h3 className="font-semibold text-foreground">{title}</h3>
-                    {step && (
-                        <Badge variant="outline" className="text-xs border-emerald-200 text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-500/15">
-                            Langkah {step}
-                        </Badge>
-                    )}
-                </div>
-                {description && (
-                    <p className="text-sm text-muted-foreground mt-0.5">{description}</p>
-                )}
-            </div>
-        </div>
-    );
-
     // Scroll to top on mount
     useEffect(() => {
         window.scrollTo(0, 0);
-    }, []);
-
-    // Progress Scroll Indicator
-    const [scrollProgress, setScrollProgress] = useState(0);
-    useEffect(() => {
-        const handleScroll = () => {
-            const totalScroll = document.documentElement.scrollTop;
-            const windowHeight = document.documentElement.scrollHeight - document.documentElement.clientHeight;
-            const scroll = `${totalScroll / windowHeight}`;
-            setScrollProgress(Number(scroll));
-        }
-        window.addEventListener('scroll', handleScroll);
-        return () => window.removeEventListener('scroll', handleScroll);
     }, []);
 
     if (isEditMode && isLoading) {
@@ -628,13 +598,8 @@ export default function TambahSuratKeluar({ mode: modeProp } = {}) {
 
     return (
         <div className="max-w-4xl mx-auto space-y-6 pb-24 relative">
-            {/* Sticky Progress Bar */}
-            <div className="fixed top-0 left-0 right-0 h-1 bg-muted z-50">
-                <div
-                    className="h-full bg-emerald-600 transition-all duration-150"
-                    style={{ width: `${scrollProgress * 100}%` }}
-                />
-            </div>
+            {/* Indikator gulir menyimpan keadaannya sendiri; menggulir tidak merender ulang formulir. */}
+            <IndikatorGulir warna="emerald" />
 
             {/* Header */}
             <div className="flex items-center gap-4 pt-4">

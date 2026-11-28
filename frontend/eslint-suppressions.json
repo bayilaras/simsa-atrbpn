@@ -170,9 +170,6 @@
   "src/pages/TambahSuratKeluar.jsx": {
     "react-hooks/set-state-in-effect": {
       "count": 2
-    },
-    "react-hooks/static-components": {
-      "count": 6
     }
   },
   "src/pages/TambahSuratMasuk.jsx": {
@@ -181,9 +178,6 @@
     },
     "react-hooks/set-state-in-effect": {
       "count": 1
-    },
-    "react-hooks/static-components": {
-      "count": 6
     }
   },
   "src/pages/UserManagement.jsx": {
