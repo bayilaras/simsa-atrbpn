@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { PESAN_LINK_DOKUMEN_TIDAK_VALID, buildSuratFormPayload, linkDokumenError } from './surat-form-payload'
+import { PESAN_LINK_DOKUMEN_BUKAN_WEB, PESAN_LINK_DOKUMEN_TIDAK_VALID, buildSuratFormPayload, linkDokumenError, tautanDokumenAman } from './surat-form-payload'
 
 describe('surat metadata updates without document services', () => {
     it('omits a hidden empty document field from JSON so an existing link is retained', () => {
@@ -30,6 +30,18 @@ describe('link dokumen opsional', () => {
     it('menolak teks yang bukan alamat lengkap', () => {
         for (const nilai of ['drive saya', 'example.test/berkas.pdf', '   ']) {
             expect(linkDokumenError(nilai)).toBe(PESAN_LINK_DOKUMEN_TIDAK_VALID)
+        }
+    })
+    it('menolak alamat yang bukan http atau https', () => {
+        for (const nilai of ['javascript:alert(1)', 'mailto:tu@example.test', 'file:///C:/berkas.pdf', 'data:text/html,<p>x</p>', 'ftp://example.test/berkas.pdf']) {
+            expect(linkDokumenError(nilai)).toBe(PESAN_LINK_DOKUMEN_BUKAN_WEB)
+        }
+    })
+    it('hanya alamat http atau https yang dijadikan tautan', () => {
+        expect(tautanDokumenAman('https://example.test/berkas.pdf')).toBe('https://example.test/berkas.pdf')
+        expect(tautanDokumenAman('HTTP://example.test/a')).toBe('http://example.test/a')
+        for (const nilai of ['javascript:alert(1)', 'mailto:tu@example.test', 'drive saya', '', null, undefined]) {
+            expect(tautanDokumenAman(nilai)).toBeNull()
         }
     })
     it('tetap bekerja di peramban tanpa URL.canParse', () => {

@@ -69,6 +69,27 @@ function changePreferences(enabled) {
     }))
 }
 
+describe('useNotifications loading indicator', () => {
+    it('keeps the list on screen during an automatic refresh and shows loading for a manual one', async () => {
+        const hook = await mount({ refreshInterval: 60_000 })
+        expect(hook.result.current.loading).toBe(false)
+
+        let selesai
+        mocks.getAll.mockImplementation(() => new Promise((resolve) => { selesai = () => resolve(response) }))
+        await advance(60_000)
+        expect(mocks.getAll).toHaveBeenCalledTimes(2)
+        // Penyegaran otomatis sedang berjalan: lonceng tidak berganti penanda memuat.
+        expect(hook.result.current.loading).toBe(false)
+        await act(async () => { selesai() })
+        expect(hook.result.current.loading).toBe(false)
+
+        act(() => { hook.result.current.refresh() })
+        expect(hook.result.current.loading).toBe(true)
+        await act(async () => { selesai() })
+        expect(hook.result.current.loading).toBe(false)
+    })
+})
+
 describe('useNotifications automatic polling lifecycle', () => {
     it('pauses automatic requests while hidden or offline and refreshes when available again', async () => {
         await mount()

@@ -70,7 +70,8 @@ export function useNotifications({ unitKerjaId = '', limit = 20, refreshInterval
         }
     }, [])
 
-    const fetchNotifications = useCallback(async () => {
+    // senyap: penyegaran otomatis tidak mengganti daftar dengan penanda memuat.
+    const fetchNotifications = useCallback(async ({ senyap = false } = {}) => {
         if (activeScope.current !== scope) return
         const version = ++requestVersion.current
         const current = () => activeScope.current === scope && version === requestVersion.current
@@ -91,7 +92,7 @@ export function useNotifications({ unitKerjaId = '', limit = 20, refreshInterval
             return
         }
         try {
-            setLoading(true)
+            if (!senyap) setLoading(true)
             setError(null)
             const data = await notificationService.getAll({ unitKerjaId, limit })
             if (!current()) return
@@ -130,7 +131,7 @@ export function useNotifications({ unitKerjaId = '', limit = 20, refreshInterval
             // resyncs must still reach the server while an older request settles.
             inFlight = true
             try {
-                await fetchNotifications()
+                await fetchNotifications({ senyap: true })
             } finally {
                 inFlight = false
             }

@@ -7,6 +7,28 @@ afterEach(cleanup)
 function Location() { return <output data-testid="location">{useLocation().pathname}</output> }
 function mount(path) { render(<MemoryRouter initialEntries={[path]}><Breadcrumbs /><Location /></MemoryRouter>) }
 
+describe('judul tab', () => {
+    it.each([
+        ['/surat/masuk', 'Surat \u203a Masuk \u00b7 '],
+        ['/surat/masuk/tambah', 'Surat \u203a Masuk \u203a Tambah \u00b7 '],
+        ['/arsip/detail/11111111-1111-4111-8111-111111111111', 'Arsip \u203a Detail \u00b7 '],
+        ['/users', 'Manajemen Pengguna \u00b7 '],
+        ['/', 'Dashboard \u00b7 '],
+    ])('mengikuti halaman %s', (path, awalan) => {
+        mount(path)
+        expect(document.title.startsWith(awalan)).toBe(true)
+        expect(document.title.length).toBeGreaterThan(awalan.length)
+    })
+
+    it('kembali ke nama aplikasi saat kerangka halaman dilepas', () => {
+        mount('/surat/masuk')
+        const judulHalaman = document.title
+        cleanup()
+        expect(document.title).not.toBe(judulHalaman)
+        expect(judulHalaman.endsWith(document.title)).toBe(true)
+    })
+})
+
 describe('breadcrumb destinations', () => {
     it.each(['masuk', 'keluar'])('keeps Surat as a grouping label and navigates to the real %s list', kind => {
         mount(`/surat/${kind}/tambah`)
