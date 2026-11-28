@@ -3,6 +3,7 @@ import {
     UMUR_DRAF_MAKS_MS,
     bacaDrafIsian,
     generasiDrafIsian,
+    hapusDrafKedaluwarsa,
     hapusDrafPenggunaLain,
     hapusSemuaDrafIsian,
     kunciDrafIsian,
@@ -40,6 +41,25 @@ describe('draf isian di sessionStorage tab', () => {
         sessionStorage.setItem(kunci, '{rusak')
         expect(bacaDrafIsian(kunci)).toBeNull()
         expect(sessionStorage.getItem(kunci)).toBeNull()
+    })
+
+    it('menyapu draf yang kedaluwarsa atau rusak tanpa menunggu formulirnya dibuka', () => {
+        vi.useFakeTimers()
+        const lama = kunciDrafIsian({ userId: 'u-1', formulir: 'surat-keluar' })
+        const rusak = kunciDrafIsian({ userId: 'u-1', formulir: 'surat-masuk' })
+        const baru = kunciDrafIsian({ userId: 'u-1', formulir: 'surat-masuk', idRekod: 'sm-1' })
+        tulisDrafIsian(lama, { formData: { perihal: 'Lama' } })
+        sessionStorage.setItem(rusak, '{rusak')
+        sessionStorage.setItem('kunci-lain', 'bukan draf')
+        vi.advanceTimersByTime(UMUR_DRAF_MAKS_MS + 1)
+        tulisDrafIsian(baru, { formData: { perihal: 'Baru' } })
+
+        expect(hapusDrafKedaluwarsa()).toBe(2)
+        expect(sessionStorage.getItem(lama)).toBeNull()
+        expect(sessionStorage.getItem(rusak)).toBeNull()
+        expect(bacaDrafIsian(baru).data.formData.perihal).toBe('Baru')
+        expect(sessionStorage.getItem('kunci-lain')).toBe('bukan draf')
+        expect(hapusDrafKedaluwarsa()).toBe(0)
     })
 
     it('keluar menghapus semua draf dan membuang penulisan yang dijadwalkan sebelumnya', () => {

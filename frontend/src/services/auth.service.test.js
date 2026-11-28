@@ -66,6 +66,34 @@ describe('Better Auth email sign-in messages', () => {
     })
 })
 
+describe('a session check the server did not answer', () => {
+    it.each([
+        ['a server error', () => vi.fn().mockResolvedValue({ data: null, error: { status: 503, message: 'Service unavailable' } })],
+        ['a network failure', () => vi.fn().mockRejectedValue(new Error('Network unavailable'))],
+    ])('is reported as unanswered for %s, not as "no session"', async (_label, buat) => {
+        vi.spyOn(console, 'error').mockImplementation(() => {})
+        const service = createAuthService({ legacyClient: { getSession: buat() } })
+        await expect(service.getSession()).rejects.toMatchObject({ code: 'SESI_TAK_TERJAWAB' })
+    })
+
+    it('still reads "no session" as null', async () => {
+        const service = createAuthService({ legacyClient: { getSession: vi.fn().mockResolvedValue({ data: null, error: null }) } })
+        await expect(service.getSession()).resolves.toBeNull()
+    })
+
+    it('a failed boot prefetch is reported once, and the next read asks again', async () => {
+        vi.spyOn(console, 'error').mockImplementation(() => {})
+        const getSession = vi.fn().mockRejectedValueOnce(new Error('Network unavailable'))
+            .mockResolvedValue({ data: { user: { id: 'u-1' } } })
+        const service = createAuthService({ legacyClient: { getSession } })
+        service.prefetchSession()
+
+        await expect(service.getSession()).rejects.toMatchObject({ code: 'SESI_TAK_TERJAWAB' })
+        await expect(service.getSession()).resolves.toEqual({ user: { id: 'u-1' } })
+        expect(getSession).toHaveBeenCalledTimes(2)
+    })
+})
+
 describe('session prefetch at boot', () => {
     const session = (name) => ({ data: { user: { id: name, name } } })
 
