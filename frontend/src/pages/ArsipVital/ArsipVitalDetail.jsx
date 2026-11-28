@@ -9,12 +9,12 @@ import {
 import {
     Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '@/components/ui/select'
-import { Edit } from 'lucide-react'
+import { Edit, Loader2 } from 'lucide-react'
 import { KATEGORI_CONFIG, KEKRITISAN_CONFIG, STATUS_PROTEKSI_CONFIG, METODE_PROTEKSI } from './constants'
 
 export default function ArsipVitalDetail({
     open, onOpenChange, selectedItem, isEditing, setIsEditing,
-    form, setForm, onUpdate
+    form, setForm, onUpdate, menyimpan = false
 }) {
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
@@ -157,8 +157,11 @@ export default function ArsipVitalDetail({
                 <DialogFooter sticky>
                     {isEditing ? (
                         <>
-                            <Button variant="outline" onClick={() => setIsEditing(false)}>Batal</Button>
-                            <Button onClick={onUpdate}>Simpan Perubahan</Button>
+                            <Button variant="outline" disabled={menyimpan} onClick={() => setIsEditing(false)}>Batal</Button>
+                            <Button onClick={onUpdate} disabled={menyimpan}>
+                                {menyimpan && <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />}
+                                {menyimpan ? 'Menyimpan…' : 'Simpan Perubahan'}
+                            </Button>
                         </>
                     ) : (
                         <>
