@@ -22,6 +22,13 @@ describe('DetailHeader', () => {
         expect(screen.queryByRole('button', { name: /Balas Surat/ })).toBeNull()
     })
 
+    it('tombol kembali yang hanya berupa ikon punya nama', () => {
+        const onBack = vi.fn()
+        tampil({ ...dasar }, { onBack })
+        fireEvent.click(screen.getByRole('button', { name: 'Kembali ke daftar surat masuk' }))
+        expect(onBack).toHaveBeenCalledOnce()
+    })
+
     it('pemilik tetap mendapat edit dan arsip (respons lama tanpa aksesMelalui dianggap pemilik)', () => {
         tampil({ ...dasar })
         expect(screen.getAllByRole('button', { name: 'Edit' }).length).toBeGreaterThan(0)

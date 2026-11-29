@@ -43,11 +43,17 @@ function TreeNode({ node, level = 0, unitKerjaId, onEdit, onDelete, onGenerateQR
             >
                 <div className="w-5 flex justify-center shrink-0">
                     {hasChildren ? (
-                        <button onClick={() => setIsOpen(!isOpen)} className="p-0.5 hover:bg-muted rounded text-muted-foreground transition-colors">
+                        <button
+                            type="button"
+                            onClick={() => setIsOpen(!isOpen)}
+                            aria-expanded={isOpen}
+                            aria-label={`${isOpen ? 'Ciutkan' : 'Buka'} isi ${config.label} ${node.name || node.nama || ''}`.trim()}
+                            className="p-0.5 hover:bg-muted rounded text-muted-foreground transition-colors"
+                        >
                             {isOpen ? (
-                                <ChevronDown className="h-4 w-4" />
+                                <ChevronDown aria-hidden="true" className="h-4 w-4" />
                             ) : (
-                                <ChevronRight className="h-4 w-4" />
+                                <ChevronRight aria-hidden="true" className="h-4 w-4" />
                             )}
                         </button>
                     ) : (

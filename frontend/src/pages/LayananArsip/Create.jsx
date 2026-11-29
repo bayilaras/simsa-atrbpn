@@ -15,6 +15,7 @@ import {
 } from '@/components/ui/select';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { useToast } from '@/hooks/use-toast';
+import { pesanGalat } from '@/lib/pesan-galat';
 import { useAuth } from '@/context/AuthContext';
 import { layananArsipService } from '@/services/layanan-arsip.service';
 import { arsipService } from '@/services/arsip.service';
@@ -101,7 +102,8 @@ export default function LayananArsipCreate() {
             console.error(error);
             toast({
                 title: "Gagal",
-                description: "Gagal mengajukan permohonan",
+                // Pesan server menyebut isian yang ditolak; teks umum hanya cadangan.
+                description: pesanGalat(error, "Gagal mengajukan permohonan"),
                 variant: "destructive"
             });
         } finally {
@@ -210,6 +212,7 @@ export default function LayananArsipCreate() {
                                 <Input
                                     type="number"
                                     min="1"
+                                    max="100"
                                     value={formData.jumlahRangkap}
                                     onChange={(e) => setFormData({ ...formData, jumlahRangkap: parseInt(e.target.value) })}
                                 />
@@ -220,6 +223,7 @@ export default function LayananArsipCreate() {
                             <Label>Keperluan</Label>
                             <Textarea
                                 placeholder="Jelaskan keperluan pengajuan layanan ini..."
+                                maxLength={2000}
                                 value={formData.keperluan}
                                 onChange={(e) => setFormData({ ...formData, keperluan: e.target.value })}
                                 required
@@ -230,6 +234,7 @@ export default function LayananArsipCreate() {
                             <Label>Keterangan Tambahan (Opsional)</Label>
                             <Textarea
                                 placeholder="Catatan tambahan..."
+                                maxLength={2000}
                                 value={formData.keterangan}
                                 onChange={(e) => setFormData({ ...formData, keterangan: e.target.value })}
                             />

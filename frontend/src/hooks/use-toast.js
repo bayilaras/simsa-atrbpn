@@ -26,9 +26,11 @@ function addToast(toast) {
     toastState.toasts = nextToasts.slice(-MAX_TOASTS)
     listeners.forEach((listener) => listener(toastState.toasts))
 
-    // Keep feedback visible long enough to be read. Callers may pass duration: 0
-    // for a persistent message that is dismissed manually.
-    const resolvedDuration = toast.duration ?? (toast.variant === 'destructive' ? 10000 : 5000)
+    // Error messages explain what went wrong and what to do next, so they stay
+    // until the user closes them (at most MAX_TOASTS are kept). Other feedback
+    // leaves after five seconds. Callers may pass an explicit duration; 0 means
+    // persistent.
+    const resolvedDuration = toast.duration ?? (toast.variant === 'destructive' ? 0 : 5000)
     if (resolvedDuration > 0) {
         const timeout = setTimeout(() => {
             dismissToast(id)

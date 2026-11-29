@@ -1,4 +1,4 @@
-import { cleanup, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import StorageLocations from './StorageLocations'
@@ -21,6 +21,22 @@ beforeEach(() => {
 afterEach(cleanup)
 
 // Jumlah berasal dari hitungan server atas tabel arsip, bukan kolom isian tangan.
+describe('tombol buka-tutup pada pohon lokasi', () => {
+    it('punya nama yang menyebut lokasinya dan melaporkan keadaannya', async () => {
+        render(<MemoryRouter><StorageLocations /></MemoryRouter>)
+        await screen.findByText('Gedung sintetis')
+
+        const tutup = screen.getByRole('button', { name: 'Ciutkan isi Gedung Gedung sintetis' })
+        expect(tutup).toHaveAttribute('aria-expanded', 'true')
+        expect(tutup).toHaveAttribute('type', 'button')
+
+        fireEvent.click(tutup)
+
+        expect(screen.getByRole('button', { name: 'Buka isi Gedung Gedung sintetis' })).toHaveAttribute('aria-expanded', 'false')
+        expect(screen.queryByText('Boks sintetis')).toBeNull()
+    })
+})
+
 describe('jumlah arsip dan tautan daftar arsip per lokasi', () => {
     it('pohon lokasi menampilkan jumlah arsip dan tautan ke daftar arsip tersaring', async () => {
         render(<MemoryRouter><StorageLocations /></MemoryRouter>)

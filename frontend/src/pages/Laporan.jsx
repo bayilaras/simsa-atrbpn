@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Button } from '@/components/ui/button';
@@ -143,14 +143,20 @@ export default function Laporan() {
     // Years for dropdown
     const years = Array.from({ length: 5 }, (_, i) => new Date().getFullYear() - i);
 
+    // Hanya permintaan terbaru yang boleh mengisi tabel: jawaban lama yang
+    // datang terlambat tidak menimpa data untuk filter, tab, atau halaman baru.
+    const urutanMuat = useRef(0);
+
     const loadData = useCallback(async () => {
         if (!unitKerjaId) return;
+        const urutan = ++urutanMuat.current;
+        const terbaru = () => urutan === urutanMuat.current;
         setLoading(true);
         try {
             switch (activeTab) {
                 case 'summary': {
                     const summary = await reportService.getSummaryReport(unitKerjaId, year);
-                    setSummaryData(summary);
+                    if (terbaru()) setSummaryData(summary);
                     break;
                 }
                 case 'surat-masuk': {
@@ -162,7 +168,7 @@ export default function Laporan() {
                         page: activePage,
                         limit: REPORT_PAGE_SIZE,
                     });
-                    setSuratMasukData(masuk);
+                    if (terbaru()) setSuratMasukData(masuk);
                     break;
                 }
                 case 'surat-keluar': {
@@ -174,7 +180,7 @@ export default function Laporan() {
                         page: activePage,
                         limit: REPORT_PAGE_SIZE,
                     });
-                    setSuratKeluarData(keluar);
+                    if (terbaru()) setSuratKeluarData(keluar);
                     break;
                 }
                 case 'arsip': {
@@ -186,7 +192,7 @@ export default function Laporan() {
                         page: activePage,
                         limit: REPORT_PAGE_SIZE,
                     });
-                    setArsipData(arsip);
+                    if (terbaru()) setArsipData(arsip);
                     break;
                 }
                 case 'peminjaman': {
@@ -198,11 +204,12 @@ export default function Laporan() {
                         page: activePage,
                         limit: REPORT_PAGE_SIZE,
                     });
-                    setLendingData(lending);
+                    if (terbaru()) setLendingData(lending);
                     break;
                 }
             }
         } catch (error) {
+            if (!terbaru()) return;
             console.error('Error loading report:', error);
             toast({
                 title: 'Gagal',
@@ -210,7 +217,7 @@ export default function Laporan() {
                 variant: 'destructive',
             });
         } finally {
-            setLoading(false);
+            if (terbaru()) setLoading(false);
         }
     }, [activePage, activeTab, arsipType, lendingStatus, mediaType, tanggalDari, tanggalSampai, toast, unitKerjaId, year]);
 
