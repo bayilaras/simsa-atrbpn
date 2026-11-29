@@ -53,6 +53,32 @@ afterEach(() => {
     vi.unstubAllGlobals()
 })
 
+describe('jawaban lama pada Laporan', () => {
+    it('jawaban lambat untuk filter sebelumnya tidak menimpa data filter yang baru', async () => {
+        const tertunda = {}
+        mocks.report.getSuratMasukReport.mockImplementation((opsi = {}) => (opsi.page === 2
+            ? new Promise((selesai) => { tertunda.selesai = () => halaman('SM')(opsi).then(selesai) })
+            : halaman('SM')(opsi)))
+        const { container } = render(<Laporan />)
+        bukaTab('Surat Masuk')
+        await screen.findByText('SM-1-1')
+
+        // Halaman 2 belum terjawab saat pengguna mengganti filter tanggal.
+        fireEvent.click(within(navigasi('laporan surat masuk')).getByRole('button', { name: 'Berikutnya' }))
+        await waitFor(() => expect(mocks.report.getSuratMasukReport).toHaveBeenLastCalledWith(expect.objectContaining({ page: 2 })))
+        const [dariTanggal] = container.querySelectorAll('input[type="date"]')
+        fireEvent.change(dariTanggal, { target: { value: '2026-02-01' } })
+        await waitFor(() => expect(mocks.report.getSuratMasukReport).toHaveBeenLastCalledWith(expect.objectContaining({ tanggalDari: '2026-02-01', page: 1 })))
+        expect(await screen.findByText('SM-1-1')).toBeInTheDocument()
+
+        tertunda.selesai()
+        await new Promise((selesai) => setTimeout(selesai, 30))
+
+        expect(screen.getByText('SM-1-1')).toBeInTheDocument()
+        expect(screen.queryByText('SM-2-1')).toBeNull()
+    })
+})
+
 describe('paginasi tabel Laporan', () => {
     it('surat masuk berpindah ke halaman berikutnya dan kembali ke halaman 1 saat filter berubah', async () => {
         const { container } = render(<Laporan />)

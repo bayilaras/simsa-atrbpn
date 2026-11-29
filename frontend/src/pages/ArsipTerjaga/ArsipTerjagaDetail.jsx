@@ -9,12 +9,13 @@ import {
 import {
     Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '@/components/ui/select'
-import { Edit, Send } from 'lucide-react'
+import { Edit, Loader2, Send } from 'lucide-react'
 import { KATEGORI_CONFIG, STATUS_PELAPORAN_CONFIG } from './constants'
+import { PERIODE_MAKS, PERIODE_MIN } from './payload'
 
 export default function ArsipTerjagaDetail({
     open, onOpenChange, selectedItem, isEditing, setIsEditing,
-    form, setForm, onUpdate, onOpenReport
+    form, setForm, onUpdate, onOpenReport, menyimpan = false
 }) {
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
@@ -67,8 +68,8 @@ export default function ArsipTerjagaDetail({
                                         <Input type="date" value={form.tanggalReviewSelanjutnya} onChange={e => setForm(f => ({ ...f, tanggalReviewSelanjutnya: e.target.value }))} />
                                     </div>
                                     <div className="space-y-2">
-                                        <Label>Periode Lapor (Hari)</Label>
-                                        <Input type="number" value={form.periodePelaporanHari} onChange={e => setForm(f => ({ ...f, periodePelaporanHari: Number(e.target.value) }))} />
+                                        <Label htmlFor="arsip-terjaga-ubah-periode">Periode Lapor (Hari)</Label>
+                                        <Input id="arsip-terjaga-ubah-periode" type="number" inputMode="numeric" value={form.periodePelaporanHari} onChange={e => setForm(f => ({ ...f, periodePelaporanHari: e.target.value }))} min={PERIODE_MIN} max={PERIODE_MAKS} step={1} />
                                     </div>
                                 </div>
                                 <div className="space-y-2">
@@ -127,8 +128,11 @@ export default function ArsipTerjagaDetail({
                 <DialogFooter sticky>
                     {isEditing ? (
                         <>
-                            <Button variant="outline" onClick={() => setIsEditing(false)}>Batal</Button>
-                            <Button onClick={onUpdate}>Simpan Perubahan</Button>
+                            <Button variant="outline" disabled={menyimpan} onClick={() => setIsEditing(false)}>Batal</Button>
+                            <Button onClick={onUpdate} disabled={menyimpan}>
+                                {menyimpan && <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />}
+                                {menyimpan ? 'Menyimpan…' : 'Simpan Perubahan'}
+                            </Button>
                         </>
                     ) : (
                         <>

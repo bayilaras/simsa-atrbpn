@@ -1,7 +1,7 @@
 import { FileCapabilityGuard } from '@/components/FileCapabilityGuard'
 import { AppServiceNotice } from '@/components/AppServiceNotice'
-import { lazy, Suspense, useEffect, useLayoutEffect } from 'react'
-import { createBrowserRouter, RouterProvider, Navigate, Outlet, Link, useLocation, useRouteError } from 'react-router-dom'
+import { Fragment, lazy, Suspense, useEffect, useLayoutEffect } from 'react'
+import { createBrowserRouter, RouterProvider, Navigate, Outlet, Link, useLocation, useParams, useRouteError } from 'react-router-dom'
 import { SidebarProvider, SidebarInset } from '@/components/ui/sidebar'
 import { AppSidebar } from '@/components/app-sidebar'
 import { AppHeader } from '@/components/app-header'
@@ -11,6 +11,7 @@ import { OfflineIndicator } from '@/components/OfflineIndicator'
 import ErrorBoundary, { HalamanGalat } from '@/components/ErrorBoundary'
 import { IdleWarningBanner } from '@/components/IdleWarningBanner'
 import { ProvisionedAccessGate } from '@/components/ProvisionedAccessGate'
+import { SesiBelumTerperiksa } from '@/components/SesiBelumTerperiksa'
 import { useAuth } from './context/AuthContext'
 import Login from '@/pages/Login' // Eager: first page users see
 import PrintLayout from '@/layouts/PrintLayout'
@@ -137,13 +138,28 @@ function useHalamanKembali() {
   return isAuthenticated && diDashboard && halamanKembali ? halamanKembali : null
 }
 
+// Halaman detail dipasang ulang saat :id di alamatnya berganti (mis. pindah
+// antar-surat lewat pencarian global). Tanpa ini komponen yang sama dipakai
+// lagi, dan jawaban lambat untuk rekod sebelumnya bisa tampil di alamat rekod
+// yang baru.
+function PerRekod({ children }) {
+  const { id } = useParams()
+  return <Fragment key={id}>{children}</Fragment>
+}
+
 // Protected route wrapper
 function ProtectedRoute({ children }) {
-  const { isAuthenticated, loading, user, checkAuth, signOut } = useAuth();
+  const { isAuthenticated, loading, user, checkAuth, signOut, sesiTakTerjawab } = useAuth();
   const halamanKembali = useHalamanKembali()
 
   if (loading) {
     return <PageLoader />;
+  }
+
+  // Server tidak menjawab pemeriksaan sesi: sesi mungkin masih sah, jadi
+  // pengguna tidak dilempar ke halaman masuk.
+  if (!isAuthenticated && sesiTakTerjawab) {
+    return <SesiBelumTerperiksa onCobaLagi={checkAuth} />;
   }
 
   if (!isAuthenticated) {
@@ -313,17 +329,17 @@ const router = createBrowserRouter([
       { path: "/", element: <Dashboard /> },
       { path: "/surat/masuk", element: <RoleGuard allowedRoles={ALL_PROVISIONED_ROLES}><SuratMasuk /></RoleGuard> },
       { path: "/surat/masuk/tambah", element: <RoleGuard allowedRoles={ALL_ADMIN_ROLES}><TambahSuratMasuk /></RoleGuard> },
-      { path: "/surat/masuk/:id", element: <SuratMasukDetail /> },
+      { path: "/surat/masuk/:id", element: <PerRekod><SuratMasukDetail /></PerRekod> },
       { path: "/surat/masuk/edit/:id", element: <RoleGuard allowedRoles={ALL_ADMIN_ROLES}><TambahSuratMasuk /></RoleGuard> },
       { path: "/surat/keluar", element: <RoleGuard allowedRoles={ALL_PROVISIONED_ROLES}><SuratKeluar /></RoleGuard> },
       { path: "/surat/keluar/tambah", element: <RoleGuard allowedRoles={ALL_ADMIN_ROLES}><TambahSuratKeluar /></RoleGuard> },
       { path: "/surat/keluar/inisiatif", element: <RoleGuard allowedRoles={ALL_ADMIN_ROLES}><TambahSuratKeluar mode="inisiatif" /></RoleGuard> },
-      { path: "/surat/keluar/:id", element: <SuratKeluarDetail /> },
+      { path: "/surat/keluar/:id", element: <PerRekod><SuratKeluarDetail /></PerRekod> },
       { path: "/surat/keluar/edit/:id", element: <RoleGuard allowedRoles={ALL_ADMIN_ROLES}><TambahSuratKeluar /></RoleGuard> },
       { path: "/surat/lacak", element: <RoleGuard allowedRoles={ALL_PROVISIONED_ROLES}><LacakSurat /></RoleGuard> },
       { path: "/distribusi", element: <RoleGuard allowedRoles={ALL_ADMIN_ROLES}><DistributionInbox /></RoleGuard> },
       { path: "/arsip", element: <Navigate to="/arsip/keluar" replace /> },
-      { path: "/arsip/detail/:id", element: <RoleGuard allowedRoles={ALL_PROVISIONED_ROLES}><ArsipDetail /></RoleGuard> },
+      { path: "/arsip/detail/:id", element: <RoleGuard allowedRoles={ALL_PROVISIONED_ROLES}><PerRekod><ArsipDetail /></PerRekod></RoleGuard> },
       { path: "/arsip/:tab", element: <RoleGuard allowedRoles={ALL_PROVISIONED_ROLES}><Arsip /></RoleGuard> },
       { path: "/bulk-upload", element: <OptionalModuleGuard capability="bulkOcr"><FileCapabilityGuard upload><RoleGuard allowedRoles={ALL_ADMIN_ROLES}><BulkUpload /></RoleGuard></FileCapabilityGuard></OptionalModuleGuard> },
       { path: "/laporan", element: <RoleGuard allowedRoles={ALL_PROVISIONED_ROLES}><Laporan /></RoleGuard> },
@@ -346,10 +362,10 @@ const router = createBrowserRouter([
       { path: "/master/jra", element: <RoleGuard allowedRoles={SUPER_ADMIN_ONLY}><JadwalRetensi /></RoleGuard> },
       { path: "/master/regulatory-rules", element: <RoleGuard allowedRoles={SUPER_ADMIN_ONLY}><RegulatoryRuleSets /></RoleGuard> },
       { path: "/storage-locations", element: <RoleGuard allowedRoles={ADMIN_ROLES}><StorageLocations /></RoleGuard> },
-      { path: "/storage-locations/:id", element: <RoleGuard allowedRoles={ADMIN_ROLES}><StorageLocationDetail /></RoleGuard> },
+      { path: "/storage-locations/:id", element: <RoleGuard allowedRoles={ADMIN_ROLES}><PerRekod><StorageLocationDetail /></PerRekod></RoleGuard> },
       { path: "/archive-lending", element: <RoleGuard allowedRoles={ALL_ADMIN_ROLES}><ArchiveLending /></RoleGuard> },
       { path: "/dosir", element: <RoleGuard allowedRoles={ALL_ADMIN_ROLES}><Dosir /></RoleGuard> },
-      { path: "/dosir/:id", element: <RoleGuard allowedRoles={ALL_ADMIN_ROLES}><DosirDetail /></RoleGuard> },
+      { path: "/dosir/:id", element: <RoleGuard allowedRoles={ALL_ADMIN_ROLES}><PerRekod><DosirDetail /></PerRekod></RoleGuard> },
       { path: "/retention", element: <RoleGuard allowedRoles={ALL_ADMIN_ROLES}><RetentionManagement /></RoleGuard> },
       { path: "/retention-governance", element: <RoleGuard allowedRoles={ADMIN_AND_AUDITOR}><RetentionGovernance /></RoleGuard> },
       { path: "/penyusutan", element: <OptionalModuleGuard capability="advancedArchiveWorkflows"><RoleGuard allowedRoles={ALL_ADMIN_ROLES}><PenyusutanArsip /></RoleGuard></OptionalModuleGuard> },
@@ -362,7 +378,7 @@ const router = createBrowserRouter([
       { path: "/formulir", element: <FormulirIndex /> },
       { path: "/layanan-arsip", element: <RoleGuard allowedRoles={ALL_PROVISIONED_ROLES}><LayananArsipIndex /></RoleGuard> },
       { path: "/layanan-arsip/create", element: <RoleGuard allowedRoles={STAFF_AND_ABOVE}><LayananArsipCreate /></RoleGuard> },
-      { path: "/layanan-arsip/:id", element: <RoleGuard allowedRoles={ALL_PROVISIONED_ROLES}><LayananArsipDetail /></RoleGuard> },
+      { path: "/layanan-arsip/:id", element: <RoleGuard allowedRoles={ALL_PROVISIONED_ROLES}><PerRekod><LayananArsipDetail /></PerRekod></RoleGuard> },
       { path: "/not-found", element: <NotFound /> },
       { path: "*", element: <NotFound /> },
     ],

@@ -27,6 +27,7 @@ export default function ArsipTerjagaTable({
                     <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                     <Input
                         placeholder="Cari arsip terjaga..."
+                        aria-label="Cari arsip terjaga"
                         value={search}
                         onChange={e => onSearchChange(e.target.value)}
                         className="pl-9"
@@ -50,7 +51,7 @@ export default function ArsipTerjagaTable({
                         ))}
                     </SelectContent>
                 </Select>
-                <Button variant="outline" size="icon" onClick={onRefresh}>
+                <Button variant="outline" size="icon" aria-label="Muat ulang daftar" title="Muat ulang daftar" onClick={onRefresh}>
                     <RefreshCw className="h-4 w-4" />
                 </Button>
             </div>
@@ -123,15 +124,15 @@ export default function ArsipTerjagaTable({
                                     </TableCell>
                                     <TableCell data-label="Aksi" className="text-right">
                                         <div className="flex justify-end gap-1">
-                                            <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => onOpenDetail(item)}>
+                                            <Button variant="ghost" size="icon" className="h-8 w-8" aria-label={`Lihat detail ${item.nomorBerkas || 'arsip terjaga'}`} title="Lihat detail" onClick={() => onOpenDetail(item)}>
                                                 <Eye className="h-4 w-4" />
                                             </Button>
                                             {(
-                                                <Button variant="ghost" size="icon" aria-label="Catatan pelaporan" className="h-8 w-8 text-blue-600 hover:text-blue-700 dark:hover:text-blue-300 hover:bg-blue-50 dark:hover:bg-blue-500/15" onClick={() => onOpenReport(item)}>
+                                                <Button variant="ghost" size="icon" aria-label={`Catatan pelaporan ${item.nomorBerkas || 'arsip terjaga'}`} title="Catatan pelaporan" className="h-8 w-8 text-blue-600 hover:text-blue-700 dark:hover:text-blue-300 hover:bg-blue-50 dark:hover:bg-blue-500/15" onClick={() => onOpenReport(item)}>
                                                     <Send className="h-4 w-4" />
                                                 </Button>
                                             )}
-                                            <Button variant="ghost" size="icon" className="h-8 w-8 text-red-600 hover:text-red-700 dark:hover:text-red-300 hover:bg-red-50 dark:hover:bg-red-500/15" onClick={() => onDelete(item.id)}>
+                                            <Button variant="ghost" size="icon" className="h-8 w-8 text-red-600 hover:text-red-700 dark:hover:text-red-300 hover:bg-red-50 dark:hover:bg-red-500/15" aria-label={`Hapus penetapan ${item.nomorBerkas || 'arsip terjaga'}`} title="Hapus penetapan" onClick={() => onDelete(item.id)}>
                                                 <Trash2 className="h-4 w-4" />
                                             </Button>
                                         </div>
@@ -148,13 +149,13 @@ export default function ArsipTerjagaTable({
                 <Pagination>
                     <PaginationContent>
                         <PaginationItem>
-                            <PaginationPrevious onClick={() => onPageChange(Math.max(1, page - 1))} className={page === 1 ? 'pointer-events-none opacity-50' : ''} />
+                            <PaginationPrevious onClick={() => onPageChange(Math.max(1, page - 1))} disabled={page === 1} />
                         </PaginationItem>
                         <PaginationItem>
                             <span className="text-sm px-4 py-2">Halaman {page} dari {totalPages}</span>
                         </PaginationItem>
                         <PaginationItem>
-                            <PaginationNext onClick={() => onPageChange(Math.min(totalPages, page + 1))} className={page === totalPages ? 'pointer-events-none opacity-50' : ''} />
+                            <PaginationNext onClick={() => onPageChange(Math.min(totalPages, page + 1))} disabled={page === totalPages} />
                         </PaginationItem>
                     </PaginationContent>
                 </Pagination>

@@ -317,9 +317,11 @@ export default function SuratKeluarDetail() {
                             variant="ghost"
                             size="icon"
                             className="text-white/80 hover:text-white hover:bg-card/10 shrink-0"
+                            aria-label="Kembali ke halaman sebelumnya"
+                            title="Kembali ke halaman sebelumnya"
                             onClick={() => navigate(-1)}
                         >
-                            <ArrowLeft className="h-5 w-5" />
+                            <ArrowLeft aria-hidden="true" className="h-5 w-5" />
                         </Button>
                         <div className="flex items-center gap-4">
                             <div className="bg-card/20 p-3 rounded-xl backdrop-blur-sm shrink-0 hidden sm:flex">

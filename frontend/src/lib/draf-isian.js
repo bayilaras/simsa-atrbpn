@@ -97,6 +97,32 @@ function kunciDraf() {
     return daftar;
 }
 
+/**
+ * Menghapus draf yang sudah melewati batas umur atau rusak, tanpa menunggu
+ * formulirnya dibuka lagi. Dipanggil berkala selama tab terbuka, juga di
+ * halaman masuk. Mengembalikan jumlah draf yang dihapus.
+ */
+export function hapusDrafKedaluwarsa(sekarang = Date.now()) {
+    const tempat = penyimpanan();
+    if (!tempat) return 0;
+    let dihapus = 0;
+    kunciDraf().forEach((kunci) => {
+        let masihBerlaku;
+        try {
+            const draf = JSON.parse(tempat.getItem(kunci) ?? 'null');
+            masihBerlaku = Boolean(draf) && typeof draf === 'object' && Number.isFinite(draf.disimpanPada)
+                && sekarang - draf.disimpanPada <= UMUR_DRAF_MAKS_MS;
+        } catch {
+            masihBerlaku = false;
+        }
+        if (!masihBerlaku) {
+            hapusDrafIsian(kunci);
+            dihapus += 1;
+        }
+    });
+    return dihapus;
+}
+
 /** Dipanggil saat pengguna keluar: semua draf di tab ini dihapus. */
 export function hapusSemuaDrafIsian() {
     generasi += 1;

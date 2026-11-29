@@ -79,6 +79,14 @@ it('daftar surat masuk menampilkan tanggal diterima dan dapat menyaring menurut 
     await waitFor(() => expect(mocks.masuk.getAll).toHaveBeenLastCalledWith(expect.objectContaining({ acuanTanggal: 'diterima', page: 1 })))
 })
 
+describe.each(daftar)('perihal pada daftar surat $jenis', ({ Component, jenis }) => {
+    it('adalah tautan ke halaman detail suratnya', async () => {
+        tampil(Component)
+        const perihal = await screen.findByRole('link', { name: 'Perihal uji daftar' })
+        expect(perihal).toHaveAttribute('href', `/surat/${jenis}/surat-1`)
+    })
+})
+
 describe.each(daftar)('filter jenis pada daftar surat $jenis', ({ Component, jenis, filter, param }) => {
     it('menawarkan setiap jenis yang dapat disimpan formulir', async () => {
         tampil(Component)

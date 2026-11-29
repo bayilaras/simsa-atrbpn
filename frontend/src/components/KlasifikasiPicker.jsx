@@ -167,6 +167,9 @@ function JRAGroupHeader({ item }) {
 }
 
 // JRA suggestion item component (selectable, with retention info)
+// Jumlah butir JRA yang dirender sekaligus di tab "Semua".
+export const BATAS_JRA_SEMUA = 100
+
 function JRAItem({ item, isSelected, onSelect }) {
     const triggerGuidance = typeof item.triggerGuidance === 'string'
         ? item.triggerGuidance.split(';')
@@ -431,6 +434,15 @@ export function KlasifikasiPicker({ value, onChange, label = "Pilih Klasifikasi 
         if (jraTab !== 'all') return []
         return filterJraPickerItems(allJRA, jraSearchQuery)
     }, [allJRA, jraTab, jraSearchQuery])
+    // Tab "Semua" memuat ratusan butir; yang dirender dibatasi dan ditambah
+    // atas permintaan. Batas kembali ke awal setiap kata pencarian diatur.
+    const [jumlahJraTampil, setJumlahJraTampil] = useState(BATAS_JRA_SEMUA)
+    const aturPencarianJra = (kata) => {
+        setJraSearchQuery(kata)
+        setJumlahJraTampil(BATAS_JRA_SEMUA)
+    }
+    const jraTampil = useMemo(() => filteredAllJRA.slice(0, jumlahJraTampil), [filteredAllJRA, jumlahJraTampil])
+    const jraTersembunyi = filteredAllJRA.length - jraTampil.length
 
     const handleActiveTabChange = (nextTab) => {
         setActiveTab(nextTab)
@@ -458,7 +470,7 @@ export function KlasifikasiPicker({ value, onChange, label = "Pilih Klasifikasi 
         setLoadingAllJRA(false)
         // Reset JRA selection state
         setJraTab('suggested')
-        setJraSearchQuery('')
+        aturPencarianJra('')
     }
 
     const handleConfirm = () => {
@@ -488,7 +500,7 @@ export function KlasifikasiPicker({ value, onChange, label = "Pilih Klasifikasi 
             setLoadingAllJRA(false)
             setShowJRAPanel(Boolean(displayedClassification))
             setJraTab('suggested')
-            setJraSearchQuery('')
+            aturPencarianJra('')
             setSearchQuery('')
             setVisibleResultLimit(RESULT_PAGE_SIZE)
         }
@@ -759,7 +771,7 @@ export function KlasifikasiPicker({ value, onChange, label = "Pilih Klasifikasi 
                                                 aria-label="Cari jadwal retensi arsip"
                                                 placeholder="Cari JRA..."
                                                 value={jraSearchQuery}
-                                                onChange={(e) => setJraSearchQuery(e.target.value)}
+                                                onChange={(e) => aturPencarianJra(e.target.value)}
                                                 className="h-10 bg-card pl-8 text-xs"
                                             />
                                         </div>
@@ -811,14 +823,31 @@ export function KlasifikasiPicker({ value, onChange, label = "Pilih Klasifikasi 
                                                     Tidak ditemukan
                                                 </div>
                                             ) : (
-                                                filteredAllJRA.map((item) => (
-                                                    <JRAItem
-                                                        key={ruleItemIdentity(item)}
-                                                        item={item}
-                                                        isSelected={isSameRuleItem(selectedJRA, item)}
-                                                        onSelect={item => { if (!disabled && item.isSelectable !== false) setSelectedJRA(item) }}
-                                                    />
-                                                ))
+                                                <>
+                                                    {jraTampil.map((item) => (
+                                                        <JRAItem
+                                                            key={ruleItemIdentity(item)}
+                                                            item={item}
+                                                            isSelected={isSameRuleItem(selectedJRA, item)}
+                                                            onSelect={item => { if (!disabled && item.isSelectable !== false) setSelectedJRA(item) }}
+                                                        />
+                                                    ))}
+                                                    {jraTersembunyi > 0 && (
+                                                        <div className="space-y-2 py-3 text-center">
+                                                            <p className="text-xs text-muted-foreground">
+                                                                Menampilkan {jraTampil.length} dari {filteredAllJRA.length} butir. Ketik kata pencarian untuk mempersempit.
+                                                            </p>
+                                                            <Button
+                                                                type="button"
+                                                                variant="outline"
+                                                                size="sm"
+                                                                onClick={() => setJumlahJraTampil(jumlahJraTampil + BATAS_JRA_SEMUA)}
+                                                            >
+                                                                Tampilkan {Math.min(BATAS_JRA_SEMUA, jraTersembunyi)} butir berikutnya
+                                                            </Button>
+                                                        </div>
+                                                    )}
+                                                </>
                                             )}
                                         </div>
                                     )}
