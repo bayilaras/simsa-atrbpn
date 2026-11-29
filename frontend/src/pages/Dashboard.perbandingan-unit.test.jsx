@@ -1,8 +1,9 @@
-import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MemoryRouter } from 'react-router-dom'
 import Dashboard from './Dashboard'
 import dashboardService from '@/services/dashboard.service'
+import settingsService from '@/services/settings.service'
 
 const mocks = vi.hoisted(() => ({ user: {}, charts: [] }))
 vi.mock('@/hooks/use-menunggu-keputusan-count', () => ({ useMenungguKeputusanCount: () => ({ permohonanAkses: 0, akunBaru: 0, total: 0 }) }))
@@ -59,5 +60,32 @@ describe('grafik Perbandingan Unit Kerja', () => {
             expect(grafik.data.labels).toEqual(['Ditjen PTPP', 'Sekretariat Ditjen', 'BPPT'])
             expect(grafik.data.datasets.map((dataset) => dataset.data)).toEqual([[1, 3, 5], [0, 1, 0]])
         })
+    })
+})
+
+const PESAN_UNIT_GAGAL = 'Daftar unit kerja gagal dimuat, pemilih unit belum tersedia.'
+
+describe('pemilih unit kerja di Dashboard', () => {
+    it('daftar unit yang gagal dimuat diberitahukan, dan Coba lagi memunculkan pemilihnya', async () => {
+        settingsService.getAllUnitKerja.mockReset()
+            .mockRejectedValueOnce(new Error('Tidak dapat terhubung ke server.'))
+            .mockResolvedValue([{ id: 'unit-a', name: 'Unit A' }])
+        render(<MemoryRouter><Dashboard /></MemoryRouter>)
+
+        expect(await screen.findByText(PESAN_UNIT_GAGAL)).toBeInTheDocument()
+        expect(screen.queryByRole('combobox', { name: 'Unit kerja Dashboard' })).toBeNull()
+
+        fireEvent.click(screen.getByRole('button', { name: 'Coba lagi' }))
+
+        expect(await screen.findByRole('combobox', { name: 'Unit kerja Dashboard' })).toBeInTheDocument()
+        expect(screen.queryByText(PESAN_UNIT_GAGAL)).toBeNull()
+    })
+
+    it('daftar unit kosong yang berhasil dimuat tidak menampilkan pesan gagal', async () => {
+        settingsService.getAllUnitKerja.mockReset().mockResolvedValue([])
+        render(<MemoryRouter><Dashboard /></MemoryRouter>)
+
+        await screen.findByRole('img', { name: LABEL_GRAFIK })
+        expect(screen.queryByText(PESAN_UNIT_GAGAL)).toBeNull()
     })
 })

@@ -38,7 +38,8 @@ import {
 import { Line, Bar, Doughnut } from 'react-chartjs-2'
 import { Link, useNavigate, useLocation } from 'react-router-dom'
 import dashboardService from '@/services/dashboard.service'
-import settingsService from '@/services/settings.service'
+import { useDaftarUnitKerja } from '@/hooks/use-daftar-unit-kerja'
+import { GagalMuatUnitKerja } from '@/components/GagalMuatUnitKerja'
 import { DashboardSkeleton } from '@/components/skeletons'
 import { useAuth } from '@/context/AuthContext'
 import { useAppConfig } from '@/context/app-config-context'
@@ -136,7 +137,8 @@ export default function Dashboard() {
     // Tahun yang dihitung grafik perbandingan unit, ditampilkan di labelnya.
     const [unitKerjaYear, setUnitKerjaYear] = useState(() => new Date().getFullYear());
     const [widgetData, setWidgetData] = useState(null);
-    const [unitKerjaList, setUnitKerjaList] = useState([]);
+    // Only fills the unit selector; it loads in parallel with the dashboard.
+    const { daftar: unitKerjaList, gagal: unitKerjaGagal, cobaLagi: muatUlangUnitKerja } = useDaftarUnitKerja(user?.role === 'super_admin');
     // undefined = uninitialized. A super admin starts on "Semua Unit Kerja"
     // right away, so the dashboard requests do not wait for the unit list.
     const [selectedUnitKerja, setSelectedUnitKerja] = useState(() => (user?.role === 'super_admin' ? 'all' : undefined));
@@ -155,16 +157,6 @@ export default function Dashboard() {
     const hasOverdueCount = !error && !widgetError && Number.isFinite(overdueCount) && overdueCount >= 0;
     const scopeKey = user && requestedUnit !== undefined
         ? JSON.stringify([user.id, user.role, requestedUnit]) : null;
-
-    // Only fills the unit selector; it loads in parallel with the dashboard.
-    const loadUnitKerjaList = useCallback(async () => {
-        try {
-            const result = await settingsService.getAllUnitKerja();
-            setUnitKerjaList(result.data || result || []);
-        } catch (err) {
-            console.error('Failed to load unit kerja list:', err);
-        }
-    }, []);
 
     // Full loads and background refreshes share a generation. Only a complete
     // response for the current user/unit may replace its displayed snapshot.
@@ -245,12 +237,11 @@ export default function Dashboard() {
         if (isSuperAdmin) {
             // Default to "Semua Unit Kerja"
             setSelectedUnitKerja('all');
-            loadUnitKerjaList();
         } else {
             // Regular user: lock to their unit (use 'none' if no unitKerjaId)
             setSelectedUnitKerja(effectiveUserUnitKerjaId || 'none');
         }
-    }, [user, isSuperAdmin, effectiveUserUnitKerjaId, loadUnitKerjaList]);
+    }, [user, isSuperAdmin, effectiveUserUnitKerjaId]);
 
     // A new scope uses a full load. Cleanup invalidates even an older silent
     // refresh, including requests that finish after unmount or a unit change.
@@ -400,6 +391,7 @@ export default function Dashboard() {
                             <CalendarClock className="h-4 w-4 shrink-0" />
                             <span>{new Date().toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</span>
                         </div>
+                        {unitKerjaGagal && unitKerjaList.length === 0 && <GagalMuatUnitKerja onCobaLagi={muatUlangUnitKerja} />}
                         {isSuperAdmin && unitKerjaList.length > 0 && (
                             <Select value={selectedUnitKerja} onValueChange={setSelectedUnitKerja}>
                                 <SelectTrigger aria-label="Unit kerja Dashboard" className="h-9 w-full sm:w-[260px]">

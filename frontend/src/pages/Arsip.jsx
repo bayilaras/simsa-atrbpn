@@ -61,7 +61,8 @@ import {
     PaginationItem,
 } from "@/components/ui/pagination"
 import { arsipService } from '@/services/arsip.service'
-import settingsService from '@/services/settings.service'
+import { useDaftarUnitKerja } from '@/hooks/use-daftar-unit-kerja'
+import { GagalMuatUnitKerja } from '@/components/GagalMuatUnitKerja'
 import storageLocationService from '@/services/storage-location.service'
 import { tautanArsipLokasi } from '@/components/arsip/lokasi-simpan'
 import { keteranganRetensiKosong, keteranganRetensiSingkat } from '@/components/arsip/retensi-arsip'
@@ -141,16 +142,7 @@ export default function Arsip() {
     const previewTrigger = useRef(null)
 
     // Unit kerja filter for super admin
-    const [unitKerjaList, setUnitKerjaList] = useState([])
-
-    // Load unit kerja list for super admin
-    useEffect(() => {
-        if (isSuperAdmin) {
-            settingsService.getAllUnitKerja().then(result => {
-                setUnitKerjaList(result.data || result || [])
-            }).catch(err => console.error('Failed to load unit kerja list:', err))
-        }
-    }, [isSuperAdmin])
+    const { daftar: unitKerjaList, gagal: unitKerjaGagal, cobaLagi: muatUlangUnitKerja } = useDaftarUnitKerja(isSuperAdmin)
 
     // Resolve effective unitKerjaId
     const resolvedUnitKerjaId = isSuperAdmin
@@ -253,6 +245,7 @@ export default function Arsip() {
                         Kelola pusat arsip surat dan pantau jadwal retensi
                     </p>
                 </div>
+                {unitKerjaGagal && unitKerjaList.length === 0 && <GagalMuatUnitKerja onCobaLagi={muatUlangUnitKerja} />}
                 {/* Unit Kerja Selector for Super Admin */}
                 {isSuperAdmin && unitKerjaList.length > 0 && (
                     <div className="w-full space-y-1.5 sm:w-auto">
