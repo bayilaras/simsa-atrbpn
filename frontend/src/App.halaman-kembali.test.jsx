@@ -16,6 +16,7 @@ vi.mock('@/context/AuthContext', async () => {
         return {
             loading: false, isAuthenticated: Boolean(auth.user), user: auth.user, checkAuth: vi.fn(), signOut: vi.fn(),
             halamanKembali: auth.halamanKembali, hapusHalamanKembali: state.hapusHalamanKembali,
+            sesiTakTerjawab: Boolean(auth.sesiTakTerjawab),
         }
     } }
 })
@@ -110,6 +111,21 @@ describe('halaman kembali setelah sesi berakhir', () => {
 
         // Pengguna yang sama mendapat halaman itu kembali; pengguna lain tidak.
         expect(ambilHalamanKembali('u-1')).toBe('/surat/masuk?status=baru&halaman=2')
+    })
+
+    it('pemeriksaan sesi yang tidak terjawab menawarkan Coba lagi, bukan halaman masuk', async () => {
+        state.path = '/surat/masuk?status=baru'
+        state.auth = { user: null, halamanKembali: null, sesiTakTerjawab: true }
+        render(<App />)
+
+        expect(await screen.findByRole('heading', { name: 'Belum dapat terhubung ke server' })).toBeInTheDocument()
+        expect(screen.getByRole('button', { name: 'Coba lagi' })).toBeInTheDocument()
+        expect(screen.queryByRole('heading', { name: 'Masuk kembali' })).toBeNull()
+        expect(alamat()).toBe('/surat/masuk?status=baru')
+
+        // Server menjawab lagi dan sesinya masih sah: halaman yang dituju terbuka.
+        await ubahSesi({ user: PENGGUNA, sesiTakTerjawab: false })
+        expect(await screen.findByRole('heading', { name: 'Surat tersedia' })).toBeInTheDocument()
     })
 
     it('rute cetak juga diingat', async () => {

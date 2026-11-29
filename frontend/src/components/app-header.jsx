@@ -32,6 +32,8 @@ import { useAppConfig } from '@/context/app-config-context'
 import { useNotificationUnitScope } from '@/hooks/use-notification-unit-scope'
 import { useNamaUnitKerja } from '@/hooks/use-nama-unit-kerja'
 import { OperationsStatusIndicator } from '@/components/OperationsStatusIndicator'
+import { useKonfirmasi } from '@/hooks/use-konfirmasi'
+import { adaPerubahanBelumDisimpan } from '@/lib/perubahan-belum-disimpan'
 
 // Role label mapping for display in Indonesian
 const ROLE_LABELS = {
@@ -59,6 +61,20 @@ export function AppHeader() {
     const { user: authUser, signOut } = useAuth()
     const { capabilities } = useAppConfig()
     const navigate = useNavigate()
+    const [konfirmasi, dialogKonfirmasi] = useKonfirmasi()
+
+    // Keluar menghapus draf isian; formulir yang sedang diisi ditanya dulu,
+    // sama seperti saat berpindah menu.
+    const keluar = async () => {
+        if (adaPerubahanBelumDisimpan() && !(await konfirmasi({
+            judul: 'Keluar dari SIMSA?',
+            pesan: 'Anda memiliki isian yang belum disimpan. Bila keluar sekarang, isian tersebut hilang dan tidak dapat dipulihkan.',
+            aksi: 'Keluar',
+            batal: 'Tetap di halaman',
+            berbahaya: true,
+        }))) return
+        signOut()
+    }
 
     const [searchOpen, setSearchOpen] = useState(false)
     const [activeTab, setActiveTab] = useState('all') // 'all', 'surat-masuk', 'arsip-retensi'
@@ -508,7 +524,7 @@ export function AppHeader() {
                             Panduan Pengguna
                         </DropdownMenuItem>
                         <DropdownMenuSeparator />
-                        <DropdownMenuItem onClick={signOut} className="text-destructive focus:text-destructive cursor-pointer rounded-md bg-destructive/5 focus:bg-destructive/10">
+                        <DropdownMenuItem onSelect={keluar} className="text-destructive focus:text-destructive cursor-pointer rounded-md bg-destructive/5 focus:bg-destructive/10">
                             <LogOut className="mr-2 h-4 w-4" />
                             Keluar
                         </DropdownMenuItem>
@@ -518,6 +534,7 @@ export function AppHeader() {
 
             {/* Global Search Dialog */}
             <GlobalSearch open={searchOpen} onOpenChange={setSearchOpen} />
+            {dialogKonfirmasi}
         </>
     )
 }

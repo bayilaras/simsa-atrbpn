@@ -67,9 +67,12 @@ function ImportFileFlow({ type, unitKerjaId, onImportComplete, onBusyChange, onD
         if (chosen && !/\.(csv|xlsx)$/i.test(chosen.name)) {
             setFile(null)
             setError('Pilih berkas .csv atau .xlsx. Simpan berkas .xls atau .xlsm sebagai Excel Workbook (.xlsx) terlebih dahulu.')
+            // Berkas bernama sama dapat dipilih lagi setelah diperbaiki.
+            event.target.value = ''
         } else if (chosen && chosen.size > IMPORT_FILE_MAX_BYTES) {
             setFile(null)
             setError(IMPORT_FILE_TOO_LARGE)
+            event.target.value = ''
         } else setFile(chosen)
     }
     const chooseSheet = name => { version.current++; setPreview(null); setError(''); setSheet(name) }
