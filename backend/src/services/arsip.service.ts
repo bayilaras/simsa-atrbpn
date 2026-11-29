@@ -217,7 +217,7 @@ function lokasiDanSubLokasi(storageLocationId: string): SQL {
     return sql`${arsip.storageLocationId} in (
         with recursive cabang as (
             select sl.id from storage_locations sl where sl.id = ${storageLocationId}::uuid
-            union all
+            union
             select anak.id from storage_locations anak join cabang on anak.parent_id = cabang.id
         )
         select id from cabang)`;

@@ -113,6 +113,8 @@ router.get('/suggestions', async (req: AuthRequest, res, next) => {
             unitKerjaId: unitKerjaId as string,
             limit: 5,
             securityClassifications: allowedSecurityClassifications(req.user),
+            // Suggestions show only the first rows; skip the per-module counts.
+            withCounts: false,
         });
 
         const suggestions = result.results.map(r => ({

@@ -437,7 +437,7 @@ export const userManagementService = {
                 .where(and(
                     eq(suratKeluar.currentApproverId, userId),
                     eq(suratKeluar.approvalStatus, 'pending'),
-                    eq(suratKeluar.isDeleted, false),
+                    sql`${suratKeluar.isDeleted} IS NOT TRUE`,
                 ))
                 .limit(1)
                 .for('update');

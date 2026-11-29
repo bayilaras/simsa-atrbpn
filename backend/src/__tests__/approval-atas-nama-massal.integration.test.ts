@@ -361,3 +361,28 @@ describe('riwayat dan daftar persetujuan mengikuti hak baca surat', () => {
         expect(baris[SK.terbatasNonaktif]).toMatchObject({ masked: false, nomorSurat: 'ND-27/BPPT/2026', perihal: 'Terbatas pembuat nonaktif' });
     });
 });
+
+describe('baris lama dengan is_deleted / is_archived NULL', () => {
+    // NULL bukan TRUE: daftar memperlakukan baris ini sebagai aktif, jadi
+    // statistik dan alur persetujuan harus sama.
+    it('dihitung statistik serta dapat diajukan dan disetujui', async () => {
+        const total = async () => (await request(app).get('/api/surat-keluar/stats?unitKerjaId=dir_bppt')
+            .set(sebagai(PENGGUNA.bppt)).expect(200)).body.data.total;
+        const sebelum = await total();
+        await database.exec(`UPDATE surat_keluar SET is_deleted = NULL, is_archived = NULL WHERE id = '${SK.milik1}'`);
+        expect(await total()).toBe(sebelum);
+
+        await ajukan(PENGGUNA.bppt, SK.milik1, ORANG.bppt2).expect(200);
+        expect(await statusSurat(SK.milik1)).toEqual({ approval_status: 'pending', current_approver_id: ORANG.bppt2 });
+        await request(app).post('/api/approval/approve').set(sebagai(BPPT2)).send({ suratId: SK.milik1 }).expect(200);
+        expect((await statusSurat(SK.milik1)).approval_status).toBe('approved');
+    });
+
+    it('dapat ditolak', async () => {
+        await database.exec(`UPDATE surat_keluar SET is_deleted = NULL, is_archived = NULL WHERE id = '${SK.milik2}'`);
+        await ajukan(PENGGUNA.bppt, SK.milik2, ORANG.bppt2).expect(200);
+        await request(app).post('/api/approval/reject').set(sebagai(BPPT2))
+            .send({ suratId: SK.milik2, notes: 'Perlu perbaikan isi surat' }).expect(200);
+        expect((await statusSurat(SK.milik2)).approval_status).toBe('rejected');
+    });
+});
