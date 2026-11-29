@@ -1,4 +1,5 @@
 import { FileText, Calendar, Hash, Building, User, Sparkles, Link2, ExternalLink, Send } from 'lucide-react';
+import { tautanDokumenAman } from '@/lib/surat-form-payload';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Separator } from '@/components/ui/separator';
@@ -153,13 +154,23 @@ export function InfoSection({ surat }) {
                 <SuratRetentionSummary surat={surat} />
 
                 {/* Link Dokumen */}
-                {capabilities.files && surat.linkDokumen && (
+                {capabilities.files && surat.linkDokumen && !tautanDokumenAman(surat.linkDokumen) && (
+                    <>
+                        <Separator />
+                        <div className="space-y-2">
+                            <span className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Link Dokumen</span>
+                            <p className="break-all text-sm">{surat.linkDokumen}</p>
+                            <p className="text-xs text-muted-foreground">Alamat ini bukan alamat web (http atau https), jadi tidak dijadikan tautan.</p>
+                        </div>
+                    </>
+                )}
+                {capabilities.files && tautanDokumenAman(surat.linkDokumen) && (
                     <>
                         <Separator />
                         <div className="space-y-2">
                             <label className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Link Dokumen</label>
                             <a
-                                href={surat.linkDokumen}
+                                href={tautanDokumenAman(surat.linkDokumen)}
                                 target="_blank"
                                 rel="noopener noreferrer"
                                 className="flex items-center gap-3 p-3 bg-blue-50 dark:bg-blue-950/30 rounded-lg border border-blue-100 dark:border-blue-900/50 hover:bg-blue-100 dark:hover:bg-blue-950/50 transition-colors group"

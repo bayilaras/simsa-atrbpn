@@ -41,7 +41,8 @@ const Formulir33 = lazy(() => import('@/components/formulir/Formulir33'));
 
 const FormulirTemplate = () => {
     const { id } = useParams();
-    const formId = parseInt(id);
+    // "5abc" bukan Formulir 5: hanya bilangan bulat yang dikenali.
+    const formId = /^\d+$/.test(id ?? '') ? Number(id) : NaN;
     const metadata = getFormulirMetadata(formId);
     // Hanya formulir yang dibuat dari data aplikasi di halaman lain yang diberi tautan.
     const moduleLink = metadata?.path ? metadata : null;

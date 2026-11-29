@@ -19,6 +19,21 @@ describe('InfoSection', () => {
         keterangan: 'Harap hadir tepat waktu',
     };
 
+    it('link dokumen yang bukan alamat web ditampilkan sebagai teks, bukan tautan', () => {
+        render(<InfoSection surat={{ ...mockSurat, linkDokumen: 'javascript:alert(1)' }} />);
+
+        expect(screen.getByText('javascript:alert(1)')).toBeInTheDocument();
+        expect(screen.getByText(/bukan alamat web/)).toBeInTheDocument();
+        expect(screen.queryByRole('link', { name: /javascript/ })).toBeNull();
+    });
+
+    it('link dokumen berupa alamat web tetap menjadi tautan', () => {
+        render(<InfoSection surat={mockSurat} />);
+
+        expect(screen.getByRole('link', { name: /example\.com\/doc/ })).toHaveAttribute('href', 'https://example.com/doc');
+        expect(screen.queryByText(/bukan alamat web/)).toBeNull();
+    });
+
     it('menampilkan kolom surat_masuk yang nyata', () => {
         render(<InfoSection surat={mockSurat} />);
 
