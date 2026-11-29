@@ -60,6 +60,7 @@ const URUTAN_JENIS: Record<GlobalSearchResult['type'], number> = { surat_masuk: 
 class GlobalSearchService {
     private readonly DEFAULT_LIMIT = 20;
     private readonly MAX_LIMIT = 100;
+    private readonly MAX_TERMS = 8;
     // Upper bound on rows pulled per module before merging; caps the cost of deep paging
     private readonly MAX_SCAN = 1000;
 
@@ -95,6 +96,9 @@ class GlobalSearchService {
         }
 
         const searchTerms = this.extractSearchTerms(query);
+        // Without a word the module queries would carry no text predicate and
+        // return every record in scope as a match.
+        if (searchTerms.length === 0) return this.emptyResponse();
         const results: GlobalSearchResult[] = [];
         const counts = { surat_masuk: 0, surat_keluar: 0, arsip: 0, dosir: 0, total: 0 };
 
@@ -478,14 +482,17 @@ class GlobalSearchService {
     }
 
     /**
-     * Extract search terms from query
+     * Words of the query: letters and digits only, so no term carries a LIKE
+     * wildcard (% or _) or escape, at least two characters, no repeats, and
+     * at most MAX_TERMS because each word adds predicates to every module query.
      */
     private extractSearchTerms(query: string): string[] {
-        return query
+        const terms = query
             .toLowerCase()
-            .replace(/[^\w\s]/g, ' ')
+            .replace(/[^\p{L}\p{N}\s]/gu, ' ')
             .split(/\s+/)
             .filter(term => term.length > 1);
+        return [...new Set(terms)].slice(0, this.MAX_TERMS);
     }
 
     /**

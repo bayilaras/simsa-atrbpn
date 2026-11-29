@@ -11,7 +11,7 @@ import { barisFormulirArsip, rincianItemDicetak, totalFormulirArsip, uraianFormu
 import { AppError } from '../utils/errors.js';
 import { loadExcelJS, loadPdfKit } from '../utils/lazy-libraries.js';
 import { tanggalCetakWib, waktuWib } from '../utils/jakarta-date.js';
-import { batasBawahPdf, CATATAN_TEKS_DIPOTONG, lebarPenuh, tinggiBarisPdf, tulisBarisPdf } from './export-pdf-tabel.js';
+import { batasBawahPdf, CATATAN_TEKS_DIPOTONG, isiPdf, jedaTiapBaris, lebarPenuh, tulisBarisPdf, ukurBarisPdf } from './export-pdf-tabel.js';
 import { klasifikasiSuratKeluar, labelKelasKeamanan, labelSifatSuratMasuk, labelStatusSuratMasuk } from './export-label.js';
 import { CENTER_ALIGN, DATA_FONT, HEADER_FILL, HEADER_FONT, LEBAR_TABEL_PDF, LEFT_ALIGN, SUBTITLE_FONT, THIN_BORDER, TITLE_FONT } from './export-gaya.js';
 
@@ -132,7 +132,8 @@ export class ExportService {
         worksheet.getRow(headerRow).height = 25;
 
         // Data rows
-        data.forEach((item, index) => {
+        for (const [index, item] of data.entries()) {
+            await jedaTiapBaris(index);
             const rowNum = headerRow + 1 + index;
             const rowData = [
                 item.id || '',
@@ -159,7 +160,7 @@ export class ExportService {
                 cell.border = THIN_BORDER;
                 cell.alignment = i === 7 || i === 8 || i === 9 || i === 11 || i === 14 ? LEFT_ALIGN : CENTER_ALIGN;
             });
-        });
+        }
 
         const buffer = await workbook.xlsx.writeBuffer();
         return Buffer.from(buffer);
@@ -228,7 +229,8 @@ export class ExportService {
         worksheet.getRow(headerRow).height = 25;
 
         // Data rows
-        data.forEach((item, index) => {
+        for (const [index, item] of data.entries()) {
+            await jedaTiapBaris(index);
             const rowNum = headerRow + 1 + index;
             const klasifikasi = klasifikasiSuratKeluar(item);
 
@@ -258,7 +260,7 @@ export class ExportService {
                 cell.border = THIN_BORDER;
                 cell.alignment = i === 5 || i === 6 || i === 7 || i === 11 || i === 15 ? LEFT_ALIGN : CENTER_ALIGN;
             });
-        });
+        }
 
         const buffer = await workbook.xlsx.writeBuffer();
         return Buffer.from(buffer);
@@ -670,74 +672,69 @@ export class ExportService {
         const namaUnit = await namaUnitPerBaris(filters.unitKerjaId, data);
 
         const PDFDocument = await loadPdfKit();
-        return new Promise((resolve, reject) => {
-            const doc = new PDFDocument({ size: 'A4', layout: 'landscape', margin: 30 });
-            const chunks: Buffer[] = [];
+        const doc = new PDFDocument({ size: 'A4', layout: 'landscape', margin: 30 });
+        const selesai = isiPdf(doc);
 
-            doc.on('data', (chunk) => chunks.push(chunk));
-            doc.on('end', () => resolve(Buffer.concat(chunks)));
-            doc.on('error', reject);
+        // Header
+        doc.fontSize(16).font('Helvetica-Bold').text('DAFTAR SURAT MASUK', { align: 'center' });
+        doc.fontSize(10).font('Helvetica').text(unitPengolah, { align: 'center' });
+        doc.fontSize(9).text(`${opsi.keteranganPeriode || `Tahun: ${filters.tahun || 'Semua'}`} | Dicetak: ${tanggalCetakWib()}`, { align: 'center' });
+        doc.moveDown(1.5);
 
-            // Header
-            doc.fontSize(16).font('Helvetica-Bold').text('DAFTAR SURAT MASUK', { align: 'center' });
-            doc.fontSize(10).font('Helvetica').text(unitPengolah, { align: 'center' });
-            doc.fontSize(9).text(`${opsi.keteranganPeriode || `Tahun: ${filters.tahun || 'Semua'}`} | Dicetak: ${tanggalCetakWib()}`, { align: 'center' });
-            doc.moveDown(1.5);
+        // Table
+        const tableTop = doc.y;
+        const colWidths = lebarPenuh([25, 40, 100, 80, 200, 90, 90, 90, ...(namaUnit ? [90] : [])], 4, LEBAR_TABEL_PDF);
+        const headers = ['No', 'No.Urut', 'Nomor Surat', 'Tanggal', 'Perihal', 'Dari', 'Kepada', 'Status', ...(namaUnit ? ['Unit Kerja'] : [])];
 
-            // Table
-            const tableTop = doc.y;
-            const colWidths = lebarPenuh([25, 40, 100, 80, 200, 90, 90, 90, ...(namaUnit ? [90] : [])], 4, LEBAR_TABEL_PDF);
-            const headers = ['No', 'No.Urut', 'Nomor Surat', 'Tanggal', 'Perihal', 'Dari', 'Kepada', 'Status', ...(namaUnit ? ['Unit Kerja'] : [])];
+        doc.rect(30, tableTop - 5, LEBAR_TABEL_PDF, 20).fill('#1E3A5F');
+        let xPos = 30;
+        doc.font('Helvetica-Bold').fontSize(8).fillColor('white');
+        headers.forEach((header, i) => {
+            doc.text(header, xPos + 2, tableTop, { width: colWidths[i] - 4, align: 'left' });
+            xPos += colWidths[i];
+        });
 
-            doc.rect(30, tableTop - 5, LEBAR_TABEL_PDF, 20).fill('#1E3A5F');
-            let xPos = 30;
-            doc.font('Helvetica-Bold').fontSize(8).fillColor('white');
-            headers.forEach((header, i) => {
-                doc.text(header, xPos + 2, tableTop, { width: colWidths[i] - 4, align: 'left' });
-                xPos += colWidths[i];
-            });
+        // Teks panjang dibungkus; tinggi baris mengikuti sel tertinggi.
+        const batasBawah = batasBawahPdf(doc);
+        const tata = { padX: 2, padY: 3, minimal: 15 };
+        let yPos = tableTop + 17;
+        let adaDipotong = false;
+        doc.font('Helvetica').fontSize(7).fillColor('black');
 
-            // Teks panjang dibungkus; tinggi baris mengikuti sel tertinggi.
-            const batasBawah = batasBawahPdf(doc);
-            const tata = { padX: 2, padY: 3, minimal: 15 };
-            let yPos = tableTop + 17;
-            let adaDipotong = false;
-            doc.font('Helvetica').fontSize(7).fillColor('black');
+        data.forEach((item, index) => {
+            const rowData = [
+                String(index + 1),
+                String(item.noUrut),
+                item.nomorSurat || '',
+                item.tanggalSurat || '',
+                item.perihal || '',
+                item.dari || '',
+                item.kepada || '',
+                labelStatusSuratMasuk(item.status),
+                ...(namaUnit ? [namaUnitBaris(namaUnit, item.unitKerjaId)] : []),
+            ];
 
-            data.forEach((item, index) => {
-                const rowData = [
-                    String(index + 1),
-                    String(item.noUrut),
-                    item.nomorSurat || '',
-                    item.tanggalSurat || '',
-                    item.perihal || '',
-                    item.dari || '',
-                    item.kepada || '',
-                    labelStatusSuratMasuk(item.status),
-                    ...(namaUnit ? [namaUnitBaris(namaUnit, item.unitKerjaId)] : []),
-                ];
-
-                const tinggi = tinggiBarisPdf(doc, rowData, colWidths, tata);
-                if (yPos + tinggi > batasBawah) {
-                    doc.addPage();
-                    yPos = doc.page.margins.top;
-                }
-                if (index % 2 === 0) {
-                    doc.rect(30, yPos, LEBAR_TABEL_PDF, tinggi).fill('#F5F5F5');
-                }
-                doc.fillColor('black');
-                adaDipotong = tulisBarisPdf(doc, rowData, colWidths, 30, yPos, tata, tinggi) || adaDipotong;
-                yPos += tinggi;
-            });
-
-            if (yPos + 45 > batasBawah) {
+            const { tinggi, tinggiSel } = ukurBarisPdf(doc, rowData, colWidths, tata);
+            if (yPos + tinggi > batasBawah) {
                 doc.addPage();
                 yPos = doc.page.margins.top;
             }
-            doc.fontSize(8).text(`Total: ${data.length} surat`, 30, yPos + 20);
-            if (adaDipotong) doc.fontSize(7).text(CATATAN_TEKS_DIPOTONG, 30, yPos + 33);
-            doc.end();
+            if (index % 2 === 0) {
+                doc.rect(30, yPos, LEBAR_TABEL_PDF, tinggi).fill('#F5F5F5');
+            }
+            doc.fillColor('black');
+            adaDipotong = tulisBarisPdf(doc, rowData, colWidths, 30, yPos, tata, tinggi, tinggiSel) || adaDipotong;
+            yPos += tinggi;
         });
+
+        if (yPos + 45 > batasBawah) {
+            doc.addPage();
+            yPos = doc.page.margins.top;
+        }
+        doc.fontSize(8).text(`Total: ${data.length} surat`, 30, yPos + 20);
+        if (adaDipotong) doc.fontSize(7).text(CATATAN_TEKS_DIPOTONG, 30, yPos + 33);
+        doc.end();
+        return selesai;
     }
 
     async generatePdfSuratKeluar(filters: SuratKeluarFilters, opsi: OpsiEksporSurat = {}): Promise<Buffer> {
@@ -751,72 +748,67 @@ export class ExportService {
         const namaUnit = await namaUnitPerBaris(filters.unitKerjaId, data);
 
         const PDFDocument = await loadPdfKit();
-        return new Promise((resolve, reject) => {
-            const doc = new PDFDocument({ size: 'A4', layout: 'landscape', margin: 30 });
-            const chunks: Buffer[] = [];
+        const doc = new PDFDocument({ size: 'A4', layout: 'landscape', margin: 30 });
+        const selesai = isiPdf(doc);
 
-            doc.on('data', (chunk) => chunks.push(chunk));
-            doc.on('end', () => resolve(Buffer.concat(chunks)));
-            doc.on('error', reject);
+        doc.fontSize(16).font('Helvetica-Bold').text('DAFTAR SURAT KELUAR', { align: 'center' });
+        doc.fontSize(10).font('Helvetica').text(unitPengolah, { align: 'center' });
+        doc.fontSize(9).text(`${opsi.keteranganPeriode || `Tahun: ${filters.tahun || 'Semua'}`} | Dicetak: ${tanggalCetakWib()}`, { align: 'center' });
+        doc.moveDown(1.5);
 
-            doc.fontSize(16).font('Helvetica-Bold').text('DAFTAR SURAT KELUAR', { align: 'center' });
-            doc.fontSize(10).font('Helvetica').text(unitPengolah, { align: 'center' });
-            doc.fontSize(9).text(`${opsi.keteranganPeriode || `Tahun: ${filters.tahun || 'Semua'}`} | Dicetak: ${tanggalCetakWib()}`, { align: 'center' });
-            doc.moveDown(1.5);
+        const tableTop = doc.y;
+        const colWidths = lebarPenuh([25, 40, 110, 80, 90, 220, 100, 100, ...(namaUnit ? [90] : [])], 5, LEBAR_TABEL_PDF);
+        const headers = ['No', 'No.Urut', 'Nomor Surat', 'Tanggal', 'Jenis Surat', 'Perihal', 'Kepada', 'Klasifikasi', ...(namaUnit ? ['Unit Kerja'] : [])];
 
-            const tableTop = doc.y;
-            const colWidths = lebarPenuh([25, 40, 110, 80, 90, 220, 100, 100, ...(namaUnit ? [90] : [])], 5, LEBAR_TABEL_PDF);
-            const headers = ['No', 'No.Urut', 'Nomor Surat', 'Tanggal', 'Jenis Surat', 'Perihal', 'Kepada', 'Klasifikasi', ...(namaUnit ? ['Unit Kerja'] : [])];
+        doc.rect(30, tableTop - 5, LEBAR_TABEL_PDF, 20).fill('#1E3A5F');
+        let xPos = 30;
+        doc.font('Helvetica-Bold').fontSize(8).fillColor('white');
+        headers.forEach((header, i) => {
+            doc.text(header, xPos + 2, tableTop, { width: colWidths[i] - 4, align: 'left' });
+            xPos += colWidths[i];
+        });
 
-            doc.rect(30, tableTop - 5, LEBAR_TABEL_PDF, 20).fill('#1E3A5F');
-            let xPos = 30;
-            doc.font('Helvetica-Bold').fontSize(8).fillColor('white');
-            headers.forEach((header, i) => {
-                doc.text(header, xPos + 2, tableTop, { width: colWidths[i] - 4, align: 'left' });
-                xPos += colWidths[i];
-            });
+        // Teks panjang dibungkus; tinggi baris mengikuti sel tertinggi.
+        const batasBawah = batasBawahPdf(doc);
+        const tata = { padX: 2, padY: 3, minimal: 15 };
+        let yPos = tableTop + 17;
+        let adaDipotong = false;
+        doc.font('Helvetica').fontSize(7).fillColor('black');
 
-            // Teks panjang dibungkus; tinggi baris mengikuti sel tertinggi.
-            const batasBawah = batasBawahPdf(doc);
-            const tata = { padX: 2, padY: 3, minimal: 15 };
-            let yPos = tableTop + 17;
-            let adaDipotong = false;
-            doc.font('Helvetica').fontSize(7).fillColor('black');
+        data.forEach((item, index) => {
+            const rowData = [
+                String(index + 1),
+                String(item.noUrut),
+                item.nomorSurat || '',
+                item.tanggalSurat || '',
+                item.naskahDinas || '',
+                item.perihal || '',
+                item.kepada || '',
+                teksKlasifikasiSuratKeluar(item),
+                ...(namaUnit ? [namaUnitBaris(namaUnit, item.unitKerjaId)] : []),
+            ];
 
-            data.forEach((item, index) => {
-                const rowData = [
-                    String(index + 1),
-                    String(item.noUrut),
-                    item.nomorSurat || '',
-                    item.tanggalSurat || '',
-                    item.naskahDinas || '',
-                    item.perihal || '',
-                    item.kepada || '',
-                    teksKlasifikasiSuratKeluar(item),
-                    ...(namaUnit ? [namaUnitBaris(namaUnit, item.unitKerjaId)] : []),
-                ];
-
-                const tinggi = tinggiBarisPdf(doc, rowData, colWidths, tata);
-                if (yPos + tinggi > batasBawah) {
-                    doc.addPage();
-                    yPos = doc.page.margins.top;
-                }
-                if (index % 2 === 0) {
-                    doc.rect(30, yPos, LEBAR_TABEL_PDF, tinggi).fill('#F5F5F5');
-                }
-                doc.fillColor('black');
-                adaDipotong = tulisBarisPdf(doc, rowData, colWidths, 30, yPos, tata, tinggi) || adaDipotong;
-                yPos += tinggi;
-            });
-
-            if (yPos + 45 > batasBawah) {
+            const { tinggi, tinggiSel } = ukurBarisPdf(doc, rowData, colWidths, tata);
+            if (yPos + tinggi > batasBawah) {
                 doc.addPage();
                 yPos = doc.page.margins.top;
             }
-            doc.fontSize(8).text(`Total: ${data.length} surat`, 30, yPos + 20);
-            if (adaDipotong) doc.fontSize(7).text(CATATAN_TEKS_DIPOTONG, 30, yPos + 33);
-            doc.end();
+            if (index % 2 === 0) {
+                doc.rect(30, yPos, LEBAR_TABEL_PDF, tinggi).fill('#F5F5F5');
+            }
+            doc.fillColor('black');
+            adaDipotong = tulisBarisPdf(doc, rowData, colWidths, 30, yPos, tata, tinggi, tinggiSel) || adaDipotong;
+            yPos += tinggi;
         });
+
+        if (yPos + 45 > batasBawah) {
+            doc.addPage();
+            yPos = doc.page.margins.top;
+        }
+        doc.fontSize(8).text(`Total: ${data.length} surat`, 30, yPos + 20);
+        if (adaDipotong) doc.fontSize(7).text(CATATAN_TEKS_DIPOTONG, 30, yPos + 33);
+        doc.end();
+        return selesai;
     }
 
     /**
@@ -829,169 +821,166 @@ export class ExportService {
         const namaUnit = await namaUnitPerBaris(filters.unitKerjaId, data.map((baris) => baris.berkas));
 
         const PDFDocument = await loadPdfKit();
-        return new Promise((resolve, reject) => {
-            const doc = new PDFDocument({ size: 'A4', layout: 'landscape', margin: 30 });
-            const chunks: Buffer[] = [];
+        const doc = new PDFDocument({ size: 'A4', layout: 'landscape', margin: 30 });
+        const selesai = isiPdf(doc);
 
-            doc.on('data', (chunk) => chunks.push(chunk));
-            doc.on('end', () => resolve(Buffer.concat(chunks)));
-            doc.on('error', reject);
+        if (formulirType === 'formulir6') {
+            // Formulir 6 – Daftar Arsip Inaktif (Kertas)
+            doc.fontSize(16).font('Helvetica-Bold').text('DAFTAR ARSIP INAKTIF (KERTAS)', { align: 'center' });
+            doc.moveDown(0.5);
+            doc.fontSize(10).font('Helvetica').text(`Pencipta Arsip      : Kementerian ATR/BPN`, 30);
+            doc.text(`Unit Pengolah        : ${unitPengolah}`, 30);
+        } else {
+            // Formulir 4 – Daftar Arsip Aktif; tanpa formulirType (ekspor
+            // Laporan) isinya semua arsip sehingga judulnya netral.
+            doc.fontSize(16).font('Helvetica-Bold').text(formulirType === undefined ? JUDUL_DAFTAR_ARSIP : JUDUL_FORMULIR4, { align: 'center' });
+            doc.moveDown(0.5);
+            doc.fontSize(10).font('Helvetica').text(`Unit Pengolah : ${unitPengolah}`, 30);
+        }
 
-            if (formulirType === 'formulir6') {
-                // Formulir 6 – Daftar Arsip Inaktif (Kertas)
-                doc.fontSize(16).font('Helvetica-Bold').text('DAFTAR ARSIP INAKTIF (KERTAS)', { align: 'center' });
-                doc.moveDown(0.5);
-                doc.fontSize(10).font('Helvetica').text(`Pencipta Arsip      : Kementerian ATR/BPN`, 30);
-                doc.text(`Unit Pengolah        : ${unitPengolah}`, 30);
-            } else {
-                // Formulir 4 – Daftar Arsip Aktif; tanpa formulirType (ekspor
-                // Laporan) isinya semua arsip sehingga judulnya netral.
-                doc.fontSize(16).font('Helvetica-Bold').text(formulirType === undefined ? JUDUL_DAFTAR_ARSIP : JUDUL_FORMULIR4, { align: 'center' });
-                doc.moveDown(0.5);
-                doc.fontSize(10).font('Helvetica').text(`Unit Pengolah : ${unitPengolah}`, 30);
-            }
+        doc.fontSize(9).text(`Dicetak: ${tanggalCetakWib()}`, { align: 'right' });
+        doc.moveDown(1);
 
-            doc.fontSize(9).text(`Dicetak: ${tanggalCetakWib()}`, { align: 'right' });
-            doc.moveDown(1);
+        const tableTop = doc.y;
 
-            const tableTop = doc.y;
+        // Tinggi tiap baris mengikuti sel tertinggi agar nomor berkas,
+        // uraian, dan kurun waktu yang panjang tidak menimpa baris berikutnya.
+        const batasBawah = batasBawahPdf(doc);
+        // Ruang untuk baris Total, catatan, dan label formulir di bawah tabel.
+        const ruangKaki = 45;
+        let adaDipotong = false;
 
-            // Tinggi tiap baris mengikuti sel tertinggi agar nomor berkas,
-            // uraian, dan kurun waktu yang panjang tidak menimpa baris berikutnya.
-            const batasBawah = batasBawahPdf(doc);
-            // Ruang untuk baris Total, catatan, dan label formulir di bawah tabel.
-            const ruangKaki = 45;
-            let adaDipotong = false;
+        if (formulirType === 'formulir6') {
+            // Formulir 6 columns: No, Kode Klas, Uraian, Kurun Waktu, Tk.Perkembangan, Jumlah, Lokasi, Keamanan, Jangka Simpan, Kategori, Ket
+            const colWidths = lebarPenuh([20, 50, 180, 70, 55, 30, 70, 55, 80, 50, 70, ...(namaUnit ? [70] : [])], 2, LEBAR_TABEL_PDF);
+            const headers = ['No', 'Kode\nKlas.', 'Uraian Informasi Arsip/Berkas', 'Kurun\nWaktu', 'Tk.\nPrkbg.', 'Jml', 'Lokasi Simpan', 'Keamanan\n& Akses', 'Jangka Simpan\n& Nasib Akhir', 'Kategori\nArsip', 'Ket.', ...(namaUnit ? ['Unit\nKerja'] : [])];
 
-            if (formulirType === 'formulir6') {
-                // Formulir 6 columns: No, Kode Klas, Uraian, Kurun Waktu, Tk.Perkembangan, Jumlah, Lokasi, Keamanan, Jangka Simpan, Kategori, Ket
-                const colWidths = lebarPenuh([20, 50, 180, 70, 55, 30, 70, 55, 80, 50, 70, ...(namaUnit ? [70] : [])], 2, LEBAR_TABEL_PDF);
-                const headers = ['No', 'Kode\nKlas.', 'Uraian Informasi Arsip/Berkas', 'Kurun\nWaktu', 'Tk.\nPrkbg.', 'Jml', 'Lokasi Simpan', 'Keamanan\n& Akses', 'Jangka Simpan\n& Nasib Akhir', 'Kategori\nArsip', 'Ket.', ...(namaUnit ? ['Unit\nKerja'] : [])];
+            doc.rect(30, tableTop - 5, LEBAR_TABEL_PDF, 25).fill('#1E3A5F');
+            let xPos = 30;
+            doc.font('Helvetica-Bold').fontSize(7).fillColor('white');
+            headers.forEach((header, i) => {
+                doc.text(header, xPos + 2, tableTop, { width: colWidths[i] - 4, align: 'center' });
+                xPos += colWidths[i];
+            });
 
-                doc.rect(30, tableTop - 5, LEBAR_TABEL_PDF, 25).fill('#1E3A5F');
-                let xPos = 30;
-                doc.font('Helvetica-Bold').fontSize(7).fillColor('white');
-                headers.forEach((header, i) => {
-                    doc.text(header, xPos + 2, tableTop, { width: colWidths[i] - 4, align: 'center' });
-                    xPos += colWidths[i];
-                });
+            let yPos = tableTop + 25;
+            doc.font('Helvetica').fontSize(6).fillColor('black');
+            const tata = { padX: 2, padY: 3, minimal: 15 };
 
-                let yPos = tableTop + 25;
-                doc.font('Helvetica').fontSize(6).fillColor('black');
-                const tata = { padX: 2, padY: 3, minimal: 15 };
+            for (const [index, baris] of data.entries()) {
+                await jedaTiapBaris(index);
+                const item = baris.berkas;
+                const rowData = [
+                    String(index + 1),
+                    item.kodeKlasifikasi || '',
+                    uraianFormulir6(baris, ' '),
+                    item.kurunWaktu || String(item.tahun),
+                    baris.tingkatPerkembangan,
+                    String(baris.jumlah),
+                    baris.lokasi,
+                    labelKelasKeamanan(item.klasifikasiKeamanan),
+                    jangkaSimpanFormulir6(item),
+                    kategoriFormulir6(item),
+                    item.keterangan || '',
+                    ...(namaUnit ? [namaUnitBaris(namaUnit, item.unitKerjaId)] : []),
+                ];
 
-                data.forEach((baris, index) => {
-                    const item = baris.berkas;
-                    const rowData = [
-                        String(index + 1),
-                        item.kodeKlasifikasi || '',
-                        uraianFormulir6(baris, ' '),
-                        item.kurunWaktu || String(item.tahun),
-                        baris.tingkatPerkembangan,
-                        String(baris.jumlah),
-                        baris.lokasi,
-                        labelKelasKeamanan(item.klasifikasiKeamanan),
-                        jangkaSimpanFormulir6(item),
-                        kategoriFormulir6(item),
-                        item.keterangan || '',
-                        ...(namaUnit ? [namaUnitBaris(namaUnit, item.unitKerjaId)] : []),
-                    ];
-
-                    const tinggi = tinggiBarisPdf(doc, rowData, colWidths, tata);
-                    if (yPos + tinggi > batasBawah) {
-                        doc.addPage();
-                        yPos = doc.page.margins.top;
-                    }
-                    if (index % 2 === 0) {
-                        doc.rect(30, yPos, LEBAR_TABEL_PDF, tinggi).fill('#F5F5F5');
-                    }
-                    doc.fillColor('black');
-                    adaDipotong = tulisBarisPdf(doc, rowData, colWidths, 30, yPos, tata, tinggi) || adaDipotong;
-                    yPos += tinggi;
-                });
-
-                if (yPos + ruangKaki > batasBawah) {
+                const { tinggi, tinggiSel } = ukurBarisPdf(doc, rowData, colWidths, tata);
+                if (yPos + tinggi > batasBawah) {
                     doc.addPage();
                     yPos = doc.page.margins.top;
                 }
-                doc.fontSize(8).text(totalFormulirArsip(jumlahArsip, data.length), 30, yPos + 20);
-                if (adaDipotong) doc.fontSize(7).text(CATATAN_TEKS_DIPOTONG, 30, yPos + 35, { width: 540 });
-                doc.fontSize(7).text('Formulir 6. Daftar Arsip Inaktif (Kertas)', 600, yPos + 35, { align: 'right' });
-            } else {
-                // Formulir 4 columns
-                // Ekspor Semua Unit Kerja: kedua kolom uraian menyempit untuk kolom Unit Kerja.
-                const colWidths = lebarPenuh(namaUnit
-                    ? [45, 45, 115, 67, 30, 25, 115, 40, 25, 50, 55, 55, 55, 60]
-                    : [45, 45, 145, 67, 30, 25, 145, 40, 25, 50, 55, 55, 55], 2, LEBAR_TABEL_PDF);
-                const headers = ['No.\nBrks', 'Kode\nKlas.', 'Uraian Info.\nBerkas', 'Kurun\nWktu', 'Jml\nBrks', 'No.\nItem', 'Uraian Info.\nArsip', 'Tgl', 'Jml', 'Tk.\nPrkbg.', 'Lokasi\nSimpan', 'Keamanan\n& Akses', 'Ket.', ...(namaUnit ? ['Unit\nKerja'] : [])];
-
-                doc.rect(30, tableTop - 5, LEBAR_TABEL_PDF, 25).fill('#1E3A5F');
-                let xPos = 30;
-                doc.font('Helvetica-Bold').fontSize(6).fillColor('white');
-                headers.forEach((header, i) => {
-                    doc.text(header, xPos + 1, tableTop, { width: colWidths[i] - 2, align: 'center' });
-                    xPos += colWidths[i];
-                });
-
-                let yPos = tableTop + 25;
-                doc.font('Helvetica').fontSize(6).fillColor('black');
-                const tata = { padX: 1, padY: 3, minimal: 15 };
-
-                // Kolom berkas dicetak pada baris pertama tiap berkas, dan
-                // diulang bila berkas itu bersambung ke halaman berikutnya.
-                const kolomBerkas = [0, 1, 2, 3, 4, 11, 12, 13];
-                let awalHalaman = true;
-                data.forEach((baris) => {
-                    const item = baris.berkas;
-                    const rowData = [
-                        item.nomorBerkas || String(baris.urutBerkas),
-                        item.kodeKlasifikasi || '',
-                        item.uraianBerkas || '',
-                        item.kurunWaktu || String(item.tahun),
-                        String(baris.jumlahBerkas),
-                        baris.nomorItem,
-                        baris.uraianItem,
-                        baris.tanggal,
-                        String(baris.jumlah),
-                        baris.tingkatPerkembangan,
-                        baris.lokasi,
-                        labelKelasKeamanan(item.klasifikasiKeamanan),
-                        item.keterangan || '',
-                        ...(namaUnit ? [namaUnitBaris(namaUnit, item.unitKerjaId)] : []),
-                    ];
-                    const isiBaris = (cetakBerkas: boolean) =>
-                        rowData.map((teks, i) => (cetakBerkas || !kolomBerkas.includes(i) ? teks : ''));
-
-                    let isi = isiBaris(baris.itemKe === 0 || awalHalaman);
-                    let tinggi = tinggiBarisPdf(doc, isi, colWidths, tata);
-                    if (yPos + tinggi > batasBawah) {
-                        doc.addPage();
-                        yPos = doc.page.margins.top;
-                        isi = isiBaris(true);
-                        tinggi = tinggiBarisPdf(doc, isi, colWidths, tata);
-                    }
-                    awalHalaman = false;
-                    if (baris.urutBerkas % 2 === 1) {
-                        doc.rect(30, yPos, LEBAR_TABEL_PDF, tinggi).fill('#F5F5F5');
-                    }
-                    doc.fillColor('black');
-                    adaDipotong = tulisBarisPdf(doc, isi, colWidths, 30, yPos, tata, tinggi) || adaDipotong;
-                    yPos += tinggi;
-                });
-
-                if (yPos + ruangKaki > batasBawah) {
-                    doc.addPage();
-                    yPos = doc.page.margins.top;
+                if (index % 2 === 0) {
+                    doc.rect(30, yPos, LEBAR_TABEL_PDF, tinggi).fill('#F5F5F5');
                 }
-                doc.fontSize(8).text(totalFormulirArsip(jumlahArsip, data.length), 30, yPos + 20);
-                if (adaDipotong) doc.fontSize(7).text(CATATAN_TEKS_DIPOTONG, 30, yPos + 35, { width: 540 });
-                if (formulirType !== undefined) {
-                    doc.fontSize(7).text('Formulir 4. Daftar Arsip Aktif', 600, yPos + 35, { align: 'right' });
-                }
+                doc.fillColor('black');
+                adaDipotong = tulisBarisPdf(doc, rowData, colWidths, 30, yPos, tata, tinggi, tinggiSel) || adaDipotong;
+                yPos += tinggi;
             }
 
-            doc.end();
-        });
+            if (yPos + ruangKaki > batasBawah) {
+                doc.addPage();
+                yPos = doc.page.margins.top;
+            }
+            doc.fontSize(8).text(totalFormulirArsip(jumlahArsip, data.length), 30, yPos + 20);
+            if (adaDipotong) doc.fontSize(7).text(CATATAN_TEKS_DIPOTONG, 30, yPos + 35, { width: 540 });
+            doc.fontSize(7).text('Formulir 6. Daftar Arsip Inaktif (Kertas)', 600, yPos + 35, { align: 'right' });
+        } else {
+            // Formulir 4 columns
+            // Ekspor Semua Unit Kerja: kedua kolom uraian menyempit untuk kolom Unit Kerja.
+            const colWidths = lebarPenuh(namaUnit
+                ? [45, 45, 115, 67, 30, 25, 115, 40, 25, 50, 55, 55, 55, 60]
+                : [45, 45, 145, 67, 30, 25, 145, 40, 25, 50, 55, 55, 55], 2, LEBAR_TABEL_PDF);
+            const headers = ['No.\nBrks', 'Kode\nKlas.', 'Uraian Info.\nBerkas', 'Kurun\nWktu', 'Jml\nBrks', 'No.\nItem', 'Uraian Info.\nArsip', 'Tgl', 'Jml', 'Tk.\nPrkbg.', 'Lokasi\nSimpan', 'Keamanan\n& Akses', 'Ket.', ...(namaUnit ? ['Unit\nKerja'] : [])];
+
+            doc.rect(30, tableTop - 5, LEBAR_TABEL_PDF, 25).fill('#1E3A5F');
+            let xPos = 30;
+            doc.font('Helvetica-Bold').fontSize(6).fillColor('white');
+            headers.forEach((header, i) => {
+                doc.text(header, xPos + 1, tableTop, { width: colWidths[i] - 2, align: 'center' });
+                xPos += colWidths[i];
+            });
+
+            let yPos = tableTop + 25;
+            doc.font('Helvetica').fontSize(6).fillColor('black');
+            const tata = { padX: 1, padY: 3, minimal: 15 };
+
+            // Kolom berkas dicetak pada baris pertama tiap berkas, dan
+            // diulang bila berkas itu bersambung ke halaman berikutnya.
+            const kolomBerkas = [0, 1, 2, 3, 4, 11, 12, 13];
+            let awalHalaman = true;
+            for (const [urutan, baris] of data.entries()) {
+                await jedaTiapBaris(urutan);
+                const item = baris.berkas;
+                const rowData = [
+                    item.nomorBerkas || String(baris.urutBerkas),
+                    item.kodeKlasifikasi || '',
+                    item.uraianBerkas || '',
+                    item.kurunWaktu || String(item.tahun),
+                    String(baris.jumlahBerkas),
+                    baris.nomorItem,
+                    baris.uraianItem,
+                    baris.tanggal,
+                    String(baris.jumlah),
+                    baris.tingkatPerkembangan,
+                    baris.lokasi,
+                    labelKelasKeamanan(item.klasifikasiKeamanan),
+                    item.keterangan || '',
+                    ...(namaUnit ? [namaUnitBaris(namaUnit, item.unitKerjaId)] : []),
+                ];
+                const isiBaris = (cetakBerkas: boolean) =>
+                    rowData.map((teks, i) => (cetakBerkas || !kolomBerkas.includes(i) ? teks : ''));
+
+                let isi = isiBaris(baris.itemKe === 0 || awalHalaman);
+                let { tinggi, tinggiSel } = ukurBarisPdf(doc, isi, colWidths, tata);
+                if (yPos + tinggi > batasBawah) {
+                    doc.addPage();
+                    yPos = doc.page.margins.top;
+                    isi = isiBaris(true);
+                    ({ tinggi, tinggiSel } = ukurBarisPdf(doc, isi, colWidths, tata));
+                }
+                awalHalaman = false;
+                if (baris.urutBerkas % 2 === 1) {
+                    doc.rect(30, yPos, LEBAR_TABEL_PDF, tinggi).fill('#F5F5F5');
+                }
+                doc.fillColor('black');
+                adaDipotong = tulisBarisPdf(doc, isi, colWidths, 30, yPos, tata, tinggi, tinggiSel) || adaDipotong;
+                yPos += tinggi;
+            }
+
+            if (yPos + ruangKaki > batasBawah) {
+                doc.addPage();
+                yPos = doc.page.margins.top;
+            }
+            doc.fontSize(8).text(totalFormulirArsip(jumlahArsip, data.length), 30, yPos + 20);
+            if (adaDipotong) doc.fontSize(7).text(CATATAN_TEKS_DIPOTONG, 30, yPos + 35, { width: 540 });
+            if (formulirType !== undefined) {
+                doc.fontSize(7).text('Formulir 4. Daftar Arsip Aktif', 600, yPos + 35, { align: 'right' });
+            }
+        }
+
+        doc.end();
+        return selesai;
     }
 }
 

@@ -2038,8 +2038,9 @@ export class ArsipService {
                 archiveSecurityCondition(securityClassifications),
             ));
 
-        const selectedArchives = requestedIds
-            ? (rows as ArchiveWithRuleSnapshot[]).filter(a => requestedIds.includes(a.id))
+        const wanted = requestedIds ? new Set(requestedIds) : null;
+        const selectedArchives = wanted
+            ? (rows as ArchiveWithRuleSnapshot[]).filter(a => wanted.has(a.id))
             : rows as ArchiveWithRuleSnapshot[];
 
         if (requestedIds) {
