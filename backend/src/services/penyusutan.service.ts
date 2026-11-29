@@ -31,6 +31,7 @@ import { isFileReleased } from './file-release-policy';
 import { buildDestructionEvidenceSnapshot, destructionDocumentIds, parseDestructionEvidence } from './penyusutan-execution-evidence';
 import { recoverInactiveTransferSchema } from '../validators/penyusutan-evidence.schemas';
 import { fileAttachmentService } from './file-attachment.service';
+import { batchSecurityCondition } from './access/batch-penyusutan.js';
 import { lockDispositionActor, type DispositionActor } from './penyusutan-authority';
 
 const jakartaCalendar = new Intl.DateTimeFormat('en-CA', {
@@ -124,19 +125,6 @@ function archiveSecurityCondition(classes: string[] | null | undefined) {
         sql<string>`lower(coalesce(${arsip.klasifikasiKeamanan}, 'biasa'))`,
         classes,
     );
-}
-
-function batchSecurityCondition(classes: string[] | null | undefined) {
-    if (classes === undefined || classes === null) return undefined;
-    if (classes.length === 0) return sql`false`;
-    const allowed = sql.join(classes.map(value => sql`${value}`), sql`, `);
-    return sql`NOT EXISTS (
-        SELECT 1
-        FROM penyusutan_items security_item
-        INNER JOIN arsip security_arsip ON security_arsip.id = security_item.arsip_id
-        WHERE security_item.penyusutan_id = ${penyusutanArsip.id}
-          AND lower(coalesce(security_arsip.klasifikasi_keamanan, 'biasa')) NOT IN (${allowed})
-    )`;
 }
 
 function isAllowedArchiveClass(

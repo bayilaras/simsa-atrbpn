@@ -248,10 +248,8 @@ router.get('/qr/arsip/:arsipId', async (req: AuthRequest, res, next) => {
             arsipId as string,
             getFrontendOrigin(),
             unitKerjaId,
+            (klasifikasiKeamanan) => isAllowedForClassification(req.user, klasifikasiKeamanan),
         );
-        if (!result.arsip || !isAllowedForClassification(req.user, result.arsip.klasifikasiKeamanan)) {
-            return res.status(404).json({ error: 'Arsip not found', message: 'Arsip tidak ditemukan.' });
-        }
         res.json({ success: true, data: result });
     } catch (error) {
         next(error);

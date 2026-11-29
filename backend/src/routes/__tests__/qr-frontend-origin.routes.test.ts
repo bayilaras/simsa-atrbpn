@@ -32,11 +32,11 @@ app.use((error: unknown, _req: any, res: any, _next: any) => {
 });
 const id = '550e8400-e29b-41d4-a716-446655440020';
 const endpoints = [
-    { name: 'location', route: `/api/storage-locations/${id}/qr`, call: () => state.location },
-    { name: 'archive', route: `/api/archive-lending/qr/arsip/${id}`, call: () => state.archive },
+    { name: 'location', route: `/api/storage-locations/${id}/qr`, call: () => state.location, extra: [] as unknown[] },
+    { name: 'archive', route: `/api/archive-lending/qr/arsip/${id}`, call: () => state.archive, extra: [expect.any(Function)] as unknown[] },
 ];
 
-describe.each(endpoints)('$name QR public destination', ({ route, call }) => {
+describe.each(endpoints)('$name QR public destination', ({ route, call, extra }) => {
     beforeEach(() => {
         vi.clearAllMocks();
         state.env.FRONTEND_URL = 'https://simsa-frontend.example.test';
@@ -51,7 +51,7 @@ describe.each(endpoints)('$name QR public destination', ({ route, call }) => {
         const response = await request(app).get(route).set('Host', 'simsa-backend-immutable.vercel.app');
         expect(response.status).toBe(200);
         expect(new URL(response.body.data.qrUrl).origin).toBe(state.env.FRONTEND_URL);
-        expect(call()).toHaveBeenCalledWith(id, state.env.FRONTEND_URL, 'sesditjen');
+        expect(call()).toHaveBeenCalledWith(id, state.env.FRONTEND_URL, 'sesditjen', ...extra);
     });
 
     it('ignores spoofed Host, Origin and proxy headers', async () => {
@@ -64,7 +64,7 @@ describe.each(endpoints)('$name QR public destination', ({ route, call }) => {
     it('normalizes the configured trailing slash', async () => {
         state.env.FRONTEND_URL += '/';
         expect((await request(app).get(route)).status).toBe(200);
-        expect(call()).toHaveBeenCalledWith(id, 'https://simsa-frontend.example.test', 'sesditjen');
+        expect(call()).toHaveBeenCalledWith(id, 'https://simsa-frontend.example.test', 'sesditjen', ...extra);
     });
 
     it('preserves explicitly configured HTTP for local development', async () => {
@@ -72,7 +72,7 @@ describe.each(endpoints)('$name QR public destination', ({ route, call }) => {
         state.env.NODE_ENV = 'development';
         state.env.VERCEL_ENV = '';
         expect((await request(app).get(route)).status).toBe(200);
-        expect(call()).toHaveBeenCalledWith(id, 'http://localhost:3000', 'sesditjen');
+        expect(call()).toHaveBeenCalledWith(id, 'http://localhost:3000', 'sesditjen', ...extra);
     });
 
     it.each(['', 'invalid', 'javascript:alert(1)', 'https://user:secret@example.test',
@@ -88,7 +88,7 @@ describe.each(endpoints)('$name QR public destination', ({ route, call }) => {
 
     it('keeps assigned-unit authorization despite a forged query unit', async () => {
         expect((await request(app).get(route + '?unitKerjaId=ditjen')).status).toBe(200);
-        expect(call()).toHaveBeenCalledWith(id, expect.any(String), 'sesditjen');
+        expect(call()).toHaveBeenCalledWith(id, expect.any(String), 'sesditjen', ...extra);
     });
 
     it('requires an explicit unit for super_admin', async () => {
@@ -96,7 +96,7 @@ describe.each(endpoints)('$name QR public destination', ({ route, call }) => {
         expect((await request(app).get(route)).status).toBe(400);
         expect(call()).not.toHaveBeenCalled();
         expect((await request(app).get(route + '?unitKerjaId=ditjen')).status).toBe(200);
-        expect(call()).toHaveBeenCalledWith(id, expect.any(String), 'ditjen');
+        expect(call()).toHaveBeenCalledWith(id, expect.any(String), 'ditjen', ...extra);
     });
 
     it('keeps an inaccessible record as 404 without returning a QR', async () => {
@@ -107,12 +107,17 @@ describe.each(endpoints)('$name QR public destination', ({ route, call }) => {
     });
 });
 
-it('keeps archive classification restrictions after generating its destination', async () => {
+it('passes the caller classification gate to the archive QR service', async () => {
     state.env.FRONTEND_URL = 'https://simsa-frontend.example.test';
     state.user = { id: 'actor', role: 'admin_unit', unitKerjaId: 'sesditjen' };
-    state.archive.mockResolvedValue({ qrUrl: 'https://simsa-frontend.example.test/arsip/detail/' + id,
-        arsip: { klasifikasiKeamanan: 'rahasia' } });
+    state.archive.mockImplementation(async (_id, _origin, _unit, isAllowedClass) => {
+        if (!isAllowedClass('rahasia')) throw new AppError('Arsip tidak ditemukan.', 404);
+        return { qrUrl: 'https://simsa-frontend.example.test/arsip/detail/' + id, arsip: { klasifikasiKeamanan: 'rahasia' } };
+    });
     const response = await request(app).get(`/api/archive-lending/qr/arsip/${id}`);
     expect(response.status).toBe(404);
     expect(response.body.data).toBeUndefined();
+    const isAllowedClass = state.archive.mock.calls[0][3];
+    expect(isAllowedClass('terbatas')).toBe(true);
+    expect(isAllowedClass(null)).toBe(true);
 });

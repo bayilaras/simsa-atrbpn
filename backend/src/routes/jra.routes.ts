@@ -68,12 +68,15 @@ export function normalizeStructuredJraFields(data: Record<string, any>) {
 // Apply auth middleware to all routes
 router.use(authMiddleware);
 
+// Editions other than the active one are opened only in the super_admin editor.
+const readsInactiveRuleSets = (req: AuthRequest) => req.user?.role === 'super_admin';
+
 router.get('/', async (req: AuthRequest, res: Response, next) => {
     try {
         const { tipe, search, format, ruleSetId } = req.query;
 
         if (format === 'tree') {
-            const tree = await jraService.getTree(tipe as string, ruleSetId as string);
+            const tree = await jraService.getTree(tipe as string, ruleSetId as string, readsInactiveRuleSets(req));
             res.setHeader('Cache-Control', CATALOG_CACHE_CONTROL);
             return res.json({ success: true, data: tree });
         }
@@ -82,6 +85,7 @@ router.get('/', async (req: AuthRequest, res: Response, next) => {
             tipe: tipe as string,
             search: search as string,
             ruleSetId: ruleSetId as string,
+            includeInactive: readsInactiveRuleSets(req),
         });
 
         res.setHeader('Cache-Control', CATALOG_CACHE_CONTROL);
@@ -95,7 +99,7 @@ router.get('/', async (req: AuthRequest, res: Response, next) => {
 router.get('/:kode', async (req: AuthRequest, res: Response, next) => {
     try {
         const kode = req.params.kode as string;
-        const item = await jraService.getByKode(kode, req.query.ruleSetId as string);
+        const item = await jraService.getByKode(kode, req.query.ruleSetId as string, readsInactiveRuleSets(req));
 
         if (!item) {
             return res.status(404).json({ error: 'JRA not found', message: 'Butir JRA tidak ditemukan.' });
@@ -119,7 +123,7 @@ router.post('/', roleMiddleware(['super_admin']), async (req: AuthRequest, res: 
             return res.status(400).json({ error: 'ruleSetId, kode, uraian, and tipe are required', message: 'Versi aturan, kode, uraian, dan tipe wajib diisi.' });
         }
 
-        const existing = await jraService.getByKode(kode, ruleSetId);
+        const existing = await jraService.getByKode(kode, ruleSetId, true);
         if (existing) {
             return res.status(400).json({ error: 'Kode already exists', message: 'Kode sudah dipakai.' });
         }
