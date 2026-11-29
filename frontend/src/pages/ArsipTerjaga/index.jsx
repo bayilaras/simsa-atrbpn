@@ -17,19 +17,10 @@ import ArsipTerjagaTable from './ArsipTerjagaTable'
 import ArsipTerjagaForm from './ArsipTerjagaForm'
 import ArsipTerjagaDetail from './ArsipTerjagaDetail'
 import ReportingDialog from './ReportingDialog'
+import { buildCreatePayload, buildUpdatePayload, formFromItem, galatPeriode, makeInitialForm } from './payload'
+import { useKunciSimpan } from '@/hooks/use-kunci-simpan'
 import { useRequiredUnitKerjaScope } from '@/hooks/use-required-unit-kerja-scope'
 import { RequiredUnitKerjaScope } from '@/components/RequiredUnitKerjaScope'
-
-const INITIAL_FORM = {
-    arsipId: '',
-    kategoriTerjaga: '',
-    dasarHukum: '',
-    uraianIsi: '',
-    tanggalPenetapan: new Date().toISOString().split('T')[0],
-    tanggalReviewSelanjutnya: '',
-    periodePelaporanHari: 365,
-    catatan: ''
-}
 
 export default function ArsipTerjaga() {
     const { user } = useAuth()
@@ -59,7 +50,8 @@ export default function ArsipTerjaga() {
 
     // Forms
     const [selectedItem, setSelectedItem] = useState(null)
-    const [form, setForm] = useState(INITIAL_FORM)
+    const [form, setForm] = useState(makeInitialForm)
+    const [menyimpan, jalankanSimpan] = useKunciSimpan()
 
     // Load Data
     const loadData = useCallback(async () => {
@@ -90,28 +82,40 @@ export default function ArsipTerjaga() {
     useEffect(() => { loadData(); loadStats() }, [loadData, loadStats])
 
     // Handlers
-    const resetForm = () => setForm({ ...INITIAL_FORM, tanggalReviewSelanjutnya: new Date(new Date().setFullYear(new Date().getFullYear() + 1)).toISOString().split('T')[0] })
+    const resetForm = () => setForm(makeInitialForm())
+
+    const periodeSah = () => {
+        const galat = galatPeriode(form.periodePelaporanHari)
+        if (galat) toast({ title: 'Validasi Gagal', description: galat, variant: 'destructive' })
+        return !galat
+    }
 
     const handleCreate = async () => {
         if (!form.arsipId || !form.kategoriTerjaga) {
             toast({ title: 'Validasi Gagal', description: 'Mohon lengkapi arsip dan kategori', variant: 'destructive' })
             return
         }
-        try {
-            await arsipTerjagaService.create({ ...form, unitKerjaId })
-            toast({ title: 'Berhasil', description: 'Arsip terjaga berhasil ditetapkan' })
-            setShowCreateDialog(false); loadData(); loadStats()
-        } catch (err) { toast({ title: 'Gagal', description: err.message, variant: 'destructive' }) }
+        if (!periodeSah()) return
+        await jalankanSimpan(async () => {
+            try {
+                await arsipTerjagaService.create(buildCreatePayload(form, unitKerjaId))
+                toast({ title: 'Berhasil', description: 'Arsip terjaga berhasil ditetapkan' })
+                setShowCreateDialog(false); loadData(); loadStats()
+            } catch (err) { toast({ title: 'Gagal', description: err.message, variant: 'destructive' }) }
+        })
     }
 
     const handleUpdate = async () => {
-        try {
-            const { arsipId: _arsipId, ...metadata } = form
-            if (metadata.kategoriTerjaga === selectedItem.kategoriTerjaga && KATEGORI_CONFIG[metadata.kategoriTerjaga]?.legacy) delete metadata.kategoriTerjaga
-            await arsipTerjagaService.update(selectedItem.id, metadata)
-            toast({ title: 'Berhasil', description: 'Data berhasil diperbarui' })
-            setShowDetailDialog(false); setIsEditing(false); loadData()
-        } catch (err) { toast({ title: 'Gagal', description: err.message, variant: 'destructive' }) }
+        if (!periodeSah()) return
+        await jalankanSimpan(async () => {
+            try {
+                const metadata = buildUpdatePayload(form, formFromItem(selectedItem))
+                if (metadata.kategoriTerjaga === selectedItem.kategoriTerjaga && KATEGORI_CONFIG[metadata.kategoriTerjaga]?.legacy) delete metadata.kategoriTerjaga
+                await arsipTerjagaService.update(selectedItem.id, metadata)
+                toast({ title: 'Berhasil', description: 'Data berhasil diperbarui' })
+                setShowDetailDialog(false); setIsEditing(false); loadData()
+            } catch (err) { toast({ title: 'Gagal', description: err.message, variant: 'destructive' }) }
+        })
     }
 
     const handleDelete = async (id) => {
@@ -125,13 +129,7 @@ export default function ArsipTerjaga() {
 
     const openDetail = (item) => {
         setSelectedItem(item)
-        setForm({
-            arsipId: item.arsipId, kategoriTerjaga: item.kategoriTerjaga,
-            dasarHukum: item.dasarHukum, uraianIsi: item.uraianIsi,
-            tanggalPenetapan: item.tanggalPenetapan?.split('T')[0],
-            tanggalReviewSelanjutnya: item.tanggalReviewSelanjutnya?.split('T')[0],
-            periodePelaporanHari: item.periodePelaporanHari, catatan: item.catatan
-        })
+        setForm(formFromItem(item))
         setIsEditing(false); setShowDetailDialog(true)
     }
 
@@ -365,6 +363,7 @@ export default function ArsipTerjaga() {
             <ArsipTerjagaForm
                 open={showCreateDialog} onOpenChange={setShowCreateDialog}
                 form={form} setForm={setForm} onSubmit={handleCreate} unitKerjaId={unitKerjaId}
+                menyimpan={menyimpan}
             />
 
             {/* Detail/Edit Dialog → extracted component */}
@@ -372,6 +371,7 @@ export default function ArsipTerjaga() {
                 open={showDetailDialog} onOpenChange={setShowDetailDialog}
                 selectedItem={selectedItem} isEditing={isEditing} setIsEditing={setIsEditing}
                 form={form} setForm={setForm} onUpdate={handleUpdate} onOpenReport={openReport}
+                menyimpan={menyimpan}
             />
 
             {showReportDialog && selectedItem && <ReportingDialog
