@@ -164,6 +164,25 @@ function ambilAktivitasTersimpan() {
     }
 }
 
+// Keluar di satu tab menutup sesi server untuk semua tab. Tab yang keluar
+// menulis waktunya di sini; tab lain membaca peristiwa `storage`-nya dan ikut
+// menutup tampilannya, tanpa menunggu permintaan berikutnya ditolak server.
+export const KUNCI_KELUAR_BERSAMA = 'simsa:keluar'
+export const PESAN_KELUAR_DI_TAB_LAIN = 'Sesi ditutup dari tab lain. Silakan masuk kembali.'
+
+/** Beri tahu tab lain bahwa sesi di peramban ini baru saja ditutup. */
+export function siarkanKeluar(waktu = Date.now()) {
+    try {
+        window.localStorage.setItem(KUNCI_KELUAR_BERSAMA, String(waktu))
+    } catch {
+        // Penyimpanan diblokir: tab lain tahu saat permintaan berikutnya ditolak.
+    }
+}
+
+// Pemeriksaan sesi yang tidak terjawab (jaringan putus, server 5xx) bukan
+// berarti sesi berakhir; galat dengan kode ini membedakannya.
+export const KODE_SESI_TAK_TERJAWAB = 'SESI_TAK_TERJAWAB'
+
 /**
  * Sesi yang ditolak server berakhir karena tidak dipakai bila server sudah
  * paling sedikit 30 menit (masa sesi dikurangi selang perpanjangan) tidak
