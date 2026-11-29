@@ -1,3 +1,10 @@
+export const PESAN_KURUN_WAKTU_TERBALIK = 'Kurun waktu tidak valid: tanggal akhir tidak boleh lebih awal dari tanggal awal.'
+
+/** Benar bila kedua tanggal terisi dan tanggal akhirnya mendahului tanggal awal (format YYYY-MM-DD). */
+export function kurunWaktuTerbalik(dari, sampai) {
+    return Boolean(dari && sampai) && String(sampai) < String(dari)
+}
+
 export function validateArchiveRegistration(formData, items) {
     const missing = []
     if (!formData.nomorBerkas?.trim()) missing.push('nomor berkas')
@@ -24,7 +31,8 @@ export function validateArchiveRegistration(formData, items) {
         })
     }
 
-    return missing.length > 0
-        ? `Lengkapi field wajib: ${missing.join(', ')}.`
-        : ''
+    if (missing.length > 0) return `Lengkapi field wajib: ${missing.join(', ')}.`
+    // Pengarsipan mengunci surat, jadi rentang yang terbalik ditolak sebelum tersimpan.
+    if (kurunWaktuTerbalik(formData.kurunWaktuDari, formData.kurunWaktuSampai)) return PESAN_KURUN_WAKTU_TERBALIK
+    return ''
 }

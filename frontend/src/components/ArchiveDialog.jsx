@@ -674,6 +674,7 @@ export function ArchiveDialog({
                                                     aria-describedby={idPetunjuk('arsip-kurun-waktu-dari')}
                                                     type="date"
                                                     required
+                                                    max={formData.kurunWaktuSampai || undefined}
                                                     value={formData.kurunWaktuDari}
                                                     onChange={(e) => handleChange('kurunWaktuDari', e.target.value)}
                                                     className="bg-muted/50 border-border h-10 focus:border-teal-500 focus:ring-teal-500"
@@ -686,6 +687,7 @@ export function ArchiveDialog({
                                                     aria-label="Kurun Waktu sampai tanggal"
                                                     type="date"
                                                     required
+                                                    min={formData.kurunWaktuDari || undefined}
                                                     value={formData.kurunWaktuSampai}
                                                     onChange={(e) => handleChange('kurunWaktuSampai', e.target.value)}
                                                     className="bg-muted/50 border-border h-10 focus:border-teal-500 focus:ring-teal-500"
