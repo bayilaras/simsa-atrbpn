@@ -3,11 +3,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 const sdk = vi.hoisted(() => ({
     get: vi.fn(),
     list: vi.fn(),
+    del: vi.fn(),
 }));
 
 vi.mock('@vercel/blob', () => ({
     put: vi.fn(),
-    del: vi.fn(),
+    del: sdk.del,
     get: sdk.get,
     head: vi.fn(),
     copy: vi.fn(),
@@ -40,6 +41,29 @@ describe('BlobStorageService data-plane configuration', () => {
         await expect(new BlobStorageService().listFiles('worker-probe/'))
             .rejects.toThrow('BLOB_READ_WRITE_TOKEN');
         expect(sdk.list).not.toHaveBeenCalled();
+    });
+
+    it('bounds an object delete, which callers make inside an open transaction', async () => {
+        vi.stubEnv('BLOB_READ_WRITE_TOKEN', 'vercel_blob_rw_worker_test_value');
+        const service = new BlobStorageService();
+        const locator = 'https://store.private.blob.vercel-storage.com/surat-masuk/lama.pdf';
+
+        sdk.del.mockResolvedValueOnce(undefined);
+        await expect(service.deleteFile(locator)).resolves.toBe(true);
+        expect(sdk.del).toHaveBeenCalledWith(locator, { abortSignal: expect.any(AbortSignal) });
+
+        // A provider that never answers is cut off, and the delete counts as unconfirmed.
+        vi.useFakeTimers();
+        try {
+            sdk.del.mockImplementationOnce((_url: string, options: { abortSignal: AbortSignal }) => new Promise((_resolve, reject) => {
+                options.abortSignal.addEventListener('abort', () => reject(options.abortSignal.reason));
+            }));
+            const pending = service.deleteFileGeneration(locator, null);
+            await vi.advanceTimersByTimeAsync(15_000);
+            await expect(pending).resolves.toBe(false);
+        } finally {
+            vi.useRealTimers();
+        }
     });
 
     it('keeps a missing object distinct from transient provider failures', async () => {

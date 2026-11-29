@@ -1,4 +1,5 @@
 import { AppError, CatalogNotReadyError, DataSudahBerubahError } from './errors.js';
+import { hasPostgresErrorCode } from './postgres-errors.js';
 
 const codes: Record<number, string> = {
     400: 'VALIDATION_ERROR', 401: 'UNAUTHORIZED', 403: 'FORBIDDEN',
@@ -7,7 +8,12 @@ const codes: Record<number, string> = {
     502: 'UPSTREAM_UNAVAILABLE', 503: 'SERVICE_UNAVAILABLE', 504: 'UPSTREAM_TIMEOUT',
 };
 
+// statement_timeout, lock_timeout and idle_in_transaction_session_timeout
+// (config/database.ts): the request was cut off under load, not refused.
+const POSTGRES_WAIT_LIMIT_CODES = ['57014', '55P03', '25P03'] as const;
+
 export function publicErrorStatus(error: unknown): number {
+    if (POSTGRES_WAIT_LIMIT_CODES.some(code => hasPostgresErrorCode(error, code))) return 503;
     return error instanceof AppError && error.isOperational
         && Number.isInteger(error.statusCode) && error.statusCode >= 400 && error.statusCode <= 599
         ? error.statusCode : 500;

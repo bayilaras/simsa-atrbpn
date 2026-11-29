@@ -33,8 +33,26 @@ function strictBoolean(
     throw new Error(`${name} must be true or false`);
 }
 
-function utcSessionOptions(configuredOptions: string | undefined): string {
-    return [configuredOptions?.trim(), '-c timezone=UTC'].filter(Boolean).join(' ');
+/**
+ * Wait limits for every connection, in milliseconds (0 switches one off).
+ * Without them a slow statement, a row-lock wait or a transaction left open
+ * around a hung network call holds one of the few pooled connections until
+ * the function ends (maxDuration 300 s), and requests queued behind it fail
+ * after the 5 s connect timeout although the database is healthy. A
+ * transaction can still shorten a limit with SET LOCAL.
+ */
+function waitLimitOptions(source: NodeJS.ProcessEnv): string {
+    const limit = (name: string, fallback: number) => boundedInteger(source[name], fallback, 0, 600_000, name);
+    return [
+        `-c statement_timeout=${limit('DB_STATEMENT_TIMEOUT_MS', 60_000)}`,
+        `-c lock_timeout=${limit('DB_LOCK_TIMEOUT_MS', 15_000)}`,
+        `-c idle_in_transaction_session_timeout=${limit('DB_IDLE_IN_TRANSACTION_TIMEOUT_MS', 120_000)}`,
+    ].join(' ');
+}
+
+/** Wait limits first, so operator options (PGOPTIONS or the URL) win; UTC last, so nothing overrides it. */
+function sessionOptions(source: NodeJS.ProcessEnv, configuredOptions: string | undefined): string {
+    return [waitLimitOptions(source), configuredOptions?.trim(), '-c timezone=UTC'].filter(Boolean).join(' ');
 }
 
 export function buildDatabasePoolConfig(
@@ -64,7 +82,7 @@ export function buildDatabasePoolConfig(
         // JavaScript Dates as UTC. Set the session before its first query so
         // PostgreSQL defaultNow() values follow the same convention, regardless
         // of the host/cluster timezone. Preserve other operator startup options.
-        options: utcSessionOptions(source.PGOPTIONS),
+        options: sessionOptions(source, source.PGOPTIONS),
     };
 
     const connectionString = source.DATABASE_URL?.trim();
@@ -88,7 +106,7 @@ export function buildDatabasePoolConfig(
             // An empty final URL value falls back to PGOPTIONS in the driver;
             // retain that fallback so read-only and timeout settings survive.
             const configuredOptions = url.searchParams.getAll('options').at(-1) || source.PGOPTIONS;
-            url.searchParams.set('options', utcSessionOptions(configuredOptions));
+            url.searchParams.set('options', sessionOptions(source, configuredOptions));
             return { ...shared, connectionString: url.toString() };
         }
         return { ...shared, connectionString };

@@ -34,7 +34,7 @@ import { jakartaTanggalPanjang } from '../utils/jakarta-date.js';
 import { isAllowedForClassification, recordAccessService } from './record-access.service';
 import { barisDari, kelasSumberSurat, normalizeSecurityClassification, rankKelas } from './access/visibility-spec';
 import { alasanArsipTerkunci } from './access/arsip-aksi';
-import { ARSIP_KOLOM_DAFTAR } from './access/kolom-rekaman';
+import { ARSIP_KOLOM_DAFTAR, KOLOM_ARSIP, proyeksiTanpaIsi } from './access/kolom-rekaman';
 import { uuidArraySql } from './rangkaian/sql-rows';
 import type { JenisPenyusutanLama } from './arsip-fase';
 import {
@@ -900,8 +900,10 @@ export class ArsipService {
                     entityType: 'arsip',
                     entityId: id,
                     changes: {
-                        before: existing,
-                        after: result,
+                        // The audit log is append-only and super admins read it
+                        // without a record grant: no 'isi' columns (OCR text).
+                        before: proyeksiTanpaIsi(existing, KOLOM_ARSIP),
+                        after: proyeksiTanpaIsi(result, KOLOM_ARSIP),
                         fields: requestedFields,
                         items: sinkronItem.items,
                         itemSync: sinkronItem.status,
