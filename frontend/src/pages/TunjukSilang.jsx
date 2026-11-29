@@ -6,6 +6,7 @@ import {
 } from 'lucide-react'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
+import { GagalMuatDaftar } from '@/components/GagalMuatDaftar'
 import { Badge } from '@/components/ui/badge'
 import {
     Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
@@ -34,6 +35,8 @@ export default function TunjukSilang() {
     const [data, setData] = useState([])
     const [stats, setStats] = useState(null)
     const [loading, setLoading] = useState(false)
+    // Gagal dimuat tidak boleh tampak sebagai "tidak ada data".
+    const [gagalMuat, setGagalMuat] = useState(false)
     const [page, setPage] = useState(1)
     const [totalPages, setTotalPages] = useState(1)
     const [filterRelasi, setFilterRelasi] = useState('all')
@@ -55,8 +58,11 @@ export default function TunjukSilang() {
             const result = await tunjukSilangService.getAll(filters)
             setData(result.data || [])
             setTotalPages(result.totalPages || 1)
+            setGagalMuat(false)
         } catch (err) {
             console.error('Error:', err)
+            setData([])
+            setGagalMuat(true)
         }
         setLoading(false)
     }, [page, filterRelasi])
@@ -279,6 +285,12 @@ export default function TunjukSilang() {
                                                     <RefreshCw className="h-6 w-6 animate-spin" />
                                                     <span className="text-sm">Memuat data...</span>
                                                 </div>
+                                            </TableCell>
+                                        </TableRow>
+                                    ) : gagalMuat ? (
+                                        <TableRow>
+                                            <TableCell colSpan={7}>
+                                                <GagalMuatDaftar judul="Daftar tunjuk silang gagal dimuat" onCobaLagi={fetchData} />
                                             </TableCell>
                                         </TableRow>
                                     ) : data.length === 0 ? (
