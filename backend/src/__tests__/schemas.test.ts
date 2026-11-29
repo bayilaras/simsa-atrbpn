@@ -371,6 +371,12 @@ describe('retention and legal hold schemas', () => {
         expect(dateSchema.safeParse('2026-02-31').success).toBe(false);
     });
 
+    it('rejects dates before 1900, which Date.UTC would read as 19xx', () => {
+        expect(dateSchema.safeParse('1900-01-01').success).toBe(true);
+        expect(dateSchema.safeParse('1899-12-31').success).toBe(false);
+        expect(dateSchema.safeParse('0050-01-01').success).toBe(false);
+    });
+
     it('rejects every raw retention trigger on generic archive updates', () => {
         expect(updateArsipSchema.safeParse({
             retentionTriggerType: 'serah_terima',

@@ -1,6 +1,8 @@
+import { PgDialect } from 'drizzle-orm/pg-core';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const resultQueue: any[] = [];
+const whereCalls: any[] = [];
 function enqueue(...results: any[]) { resultQueue.push(...results); }
 
 const mockChain: any = new Proxy({}, {
@@ -9,7 +11,10 @@ const mockChain: any = new Proxy({}, {
             const value = resultQueue.shift() ?? [];
             return (resolve: any) => resolve(value);
         }
-        return (..._args: any[]) => mockChain;
+        return (...args: any[]) => {
+            if (prop === 'where') whereCalls.push(args[0]);
+            return mockChain;
+        };
     },
 });
 
@@ -94,6 +99,47 @@ describe('SupervisionService retention compliance', () => {
             unverifiedElectronic: 1,
             newArchivesThisMonth: 3,
         });
+    });
+
+    it('uses the Jakarta date for retention deadlines and the start of the month', async () => {
+        const tzAsli = process.env.TZ;
+        process.env.TZ = 'UTC';
+        vi.useFakeTimers({ toFake: ['Date'] });
+        // 31 Dec 20:00 UTC = 1 Jan 03:00 WIB.
+        vi.setSystemTime(new Date('2026-12-31T20:00:00.000Z'));
+        try {
+            const evaluation = (expiry: string) => ({
+                verified: true,
+                blockReason: null,
+                calculationEligible: true,
+                calculationBlockReason: null,
+                normalizedRetention: { dispositionCode: 'musnah' },
+                dates: { tanggalAktifBerakhir: null, tanggalInaktifBerakhir: expiry, tanggalKadaluarsa: expiry },
+                status: 'kadaluarsa',
+                effectiveDispositionCode: 'musnah',
+                effectiveDecisionSource: 'jra',
+                effectiveAppraisalDecisionId: null,
+                dispositionEligible: true,
+                dispositionBlockReason: null,
+            });
+            enqueue([
+                { id: 'hari-ini', ruleProvenanceStatus: 'verified', jraItemId: 1, currentRetentionTriggerEventId: 'e1', legalHold: false, disposalStatus: 'active', jraRuleSetStatus: 'active', evaluation: evaluation('2027-01-01') },
+                { id: 'hari-ke-30', ruleProvenanceStatus: 'verified', jraItemId: 1, currentRetentionTriggerEventId: 'e2', legalHold: false, disposalStatus: 'active', jraRuleSetStatus: 'active', evaluation: evaluation('2027-01-31') },
+            ]);
+            enqueue([{ manualRules: 0 }]);
+            enqueue([{ count: 0 }]);
+            enqueue([{ count: 0 }]);
+            whereCalls.length = 0;
+
+            const result = await supervisionService.getComplianceStats();
+            expect(result).toMatchObject({ overdueRetention: 1, dueWithin30Days: 1, dueWithin90Days: 0 });
+            // 1 Jan 00:00 WIB = 31 Dec 17:00 UTC; created_at is stored as UTC.
+            const { params } = new PgDialect().sqlToQuery(whereCalls.at(-1));
+            expect(params).toContain('2026-12-31T17:00:00.000Z');
+        } finally {
+            vi.useRealTimers();
+            if (tzAsli === undefined) delete process.env.TZ; else process.env.TZ = tzAsli;
+        }
     });
 
     it('labels every issue in the quality work queue', async () => {

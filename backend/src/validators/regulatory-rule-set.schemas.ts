@@ -144,8 +144,9 @@ export const importedJraRuleSchema = z.object({
     retensiAktif: nullableText(150),
     retensiInaktif: nullableText(150),
     keterangan: nullableText(8000),
-    activeMonths: z.coerce.number().int().min(0).nullable().optional(),
-    inactiveMonths: z.coerce.number().int().min(0).nullable().optional(),
+    // Paling lama 1200 bulan (100 tahun) per masa simpan.
+    activeMonths: z.coerce.number().int().min(0).max(1200).nullable().optional(),
+    inactiveMonths: z.coerce.number().int().min(0).max(1200).nullable().optional(),
     calculationMode: z.enum(['duration', 'manual']),
     dispositionCode: z.enum(['musnah', 'permanen', 'dinilai_kembali', 'manual_review']),
     triggerGuidance: nullableText(4000),

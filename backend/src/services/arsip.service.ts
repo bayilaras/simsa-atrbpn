@@ -30,7 +30,7 @@ import { hasPermission, type Role } from '../config/permissions';
 import { lockAuthorizationMandatesShared } from '../utils/authorization-mandate-lock';
 import { pastikanBelumBerubah } from '../utils/versi-rekaman.js';
 import { hasPostgresErrorCode } from '../utils/postgres-errors.js';
-import { jakartaTanggalPanjang } from '../utils/jakarta-date.js';
+import { jakartaDate, jakartaTanggalPanjang } from '../utils/jakarta-date.js';
 import { isAllowedForClassification, recordAccessService } from './record-access.service';
 import { barisDari, kelasSumberSurat, normalizeSecurityClassification, rankKelas } from './access/visibility-spec';
 import { alasanArsipTerkunci } from './access/arsip-aksi';
@@ -1530,9 +1530,9 @@ export class ArsipService {
         daysAhead: number = 30,
         securityClassifications?: string[] | null,
     ) {
-        const today = new Date();
-        const futureDate = new Date();
-        futureDate.setDate(today.getDate() + daysAhead);
+        // Hari ini dan batas ke depan menurut kalender WIB, bukan jam server.
+        const todayIso = jakartaDate();
+        const futureIso = new Date(Date.parse(`${todayIso}T00:00:00.000Z`) + daysAhead * 86_400_000).toISOString().slice(0, 10);
 
         const rows = await db
             .select(ARCHIVE_LIST_WITH_RULE_SNAPSHOT)
@@ -1553,8 +1553,6 @@ export class ArsipService {
                 isNotNull(arsip.currentRetentionTriggerEventId)
             ));
 
-        const todayIso = today.toISOString().slice(0, 10);
-        const futureIso = futureDate.toISOString().slice(0, 10);
         return rows.flatMap(row => {
             // The cache check is only an additional fail-closed invariant; all
             // dates and eligibility below still come from canonical evidence.

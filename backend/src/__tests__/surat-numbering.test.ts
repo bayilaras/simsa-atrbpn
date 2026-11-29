@@ -9,6 +9,20 @@ describe('surat numbering calendar contract', () => {
         });
     });
 
+    it('falls back to the Jakarta calendar when no letter date is supplied', () => {
+        // 31 Dec 20:00 UTC = 1 Jan 03:00 WIB; the server clock runs in UTC.
+        const tzAsli = process.env.TZ;
+        process.env.TZ = 'UTC';
+        try {
+            expect(resolveSuratCalendar({}, new Date('2026-12-31T20:00:00.000Z'))).toEqual({
+                tahun: 2027,
+                bulan: 1,
+            });
+        } finally {
+            if (tzAsli === undefined) delete process.env.TZ; else process.env.TZ = tzAsli;
+        }
+    });
+
     it('rejects a year that disagrees with the letter date', () => {
         expect(() => resolveSuratCalendar({
             tahun: 2025,

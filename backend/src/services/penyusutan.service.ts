@@ -32,6 +32,7 @@ import { buildDestructionEvidenceSnapshot, destructionDocumentIds, parseDestruct
 import { recoverInactiveTransferSchema } from '../validators/penyusutan-evidence.schemas';
 import { fileAttachmentService } from './file-attachment.service';
 import { lockDispositionActor, type DispositionActor } from './penyusutan-authority';
+import { jakartaYearMonth, tanggalPanjangWib } from '../utils/jakarta-date.js';
 
 const jakartaCalendar = new Intl.DateTimeFormat('en-CA', {
     timeZone: 'Asia/Jakarta', year: 'numeric', month: '2-digit', day: '2-digit',
@@ -567,9 +568,9 @@ class PenyusutanService {
         assertArchiveIdList(arsipIds);
 
         // Generate nomor BA
-        const now = new Date();
+        const now = jakartaYearMonth();
         const nomorBA = data.nomorBA ||
-            `BA-${data.jenisPenyusutan.toUpperCase().substring(0, 3)}-${data.unitKerjaId}/${now.getFullYear()}/${String(now.getMonth() + 1).padStart(2, '0')}`;
+            `BA-${data.jenisPenyusutan.toUpperCase().substring(0, 3)}-${data.unitKerjaId}/${now.year}/${String(now.month).padStart(2, '0')}`;
 
         return await db.transaction(async (tx: any) => {
             if (arsipIds.length > 0) {
@@ -1381,8 +1382,8 @@ class PenyusutanService {
 
         return {
             unitKerjaId,
-            tahun: tahun || new Date().getFullYear(),
-            tanggalCetak: new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' }),
+            tahun: tahun || 'Semua tahun',
+            tanggalCetak: tanggalPanjangWib(),
             totalBerkas: aktifArchives.length,
             daftarArsip: aktifArchives.map((arch, index) => ({
                 no: index + 1,
@@ -1431,8 +1432,8 @@ class PenyusutanService {
 
         return {
             unitKerjaId,
-            tahun: tahun || new Date().getFullYear(),
-            tanggalCetak: new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' }),
+            tahun: tahun || 'Semua tahun',
+            tanggalCetak: tanggalPanjangWib(),
             totalBerkas: inaktifArchives.length,
             daftarArsip: inaktifArchives.map((arch, index) => ({
                 no: index + 1,

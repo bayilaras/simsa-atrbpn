@@ -212,6 +212,22 @@ describe('importing already-parsed rows from any source', () => {
             expect(fetch).not.toHaveBeenCalled();
         });
 
+    it.each([['surat-masuk', mocks.incoming], ['surat-keluar', mocks.outgoing]] as const)(
+        'gives a %s row without a letter date the Jakarta year', async (type, create) => {
+            const tzAsli = process.env.TZ;
+            process.env.TZ = 'UTC';
+            vi.useFakeTimers({ toFake: ['Date'] });
+            // 31 Dec 20:00 UTC = 1 Jan 03:00 WIB.
+            vi.setSystemTime(new Date('2026-12-31T20:00:00.000Z'));
+            try {
+                await new GoogleDriveImportService().importRows(type, [headers, ['7', 'SM-tanpa-tanggal', '', 'Tanpa tanggal', 'Kantah A', 'Ditjen']], 'unit-a', audit);
+            } finally {
+                vi.useRealTimers();
+                if (tzAsli === undefined) delete process.env.TZ; else process.env.TZ = tzAsli;
+            }
+            expect(create).toHaveBeenCalledWith(expect.objectContaining({ nomorSurat: 'SM-tanpa-tanggal', tahun: 2027 }), audit, {});
+        });
+
     it('reads Tanggal Diterima for surat masuk; an unusable one is left out with a note, never rejecting the row', async () => {
         const service = new GoogleDriveImportService();
         const kepala = [...headers, 'Tgl Terima'];

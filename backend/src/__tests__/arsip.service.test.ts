@@ -719,6 +719,30 @@ describe('ArsipService', () => {
         });
     });
 
+    describe('getExpiring', () => {
+        it('builds the window from the Jakarta date, not the UTC server date', async () => {
+            const tzAsli = process.env.TZ;
+            process.env.TZ = 'UTC';
+            vi.useFakeTimers({ toFake: ['Date'] });
+            // 31 Dec 20:00 UTC = 1 Jan 03:00 WIB.
+            vi.setSystemTime(new Date('2026-12-31T20:00:00.000Z'));
+            try {
+                // 24 + 36 months after each trigger.
+                enqueue([
+                    { id: 'lewat', legalHold: false, retentionTriggerDate: '2021-12-31' },
+                    { id: 'hari-ini', legalHold: false, retentionTriggerDate: '2022-01-01' },
+                    { id: 'hari-ke-30', legalHold: false, retentionTriggerDate: '2022-01-31' },
+                ]);
+                const rows = await svc.getExpiring('u1', 30);
+                expect(rows.map((row: any) => row.tanggalKadaluarsa))
+                    .toEqual(['2027-01-01', '2027-01-31']);
+            } finally {
+                vi.useRealTimers();
+                if (tzAsli === undefined) delete process.env.TZ; else process.env.TZ = tzAsli;
+            }
+        });
+    });
+
     describe('archiveFromSuratMasuk retention trigger', () => {
         it('rechecks deleted/archived state after locking the incoming source', async () => {
             enqueue([{
