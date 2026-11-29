@@ -22,6 +22,9 @@ let service: typeof import('../services/terjaga-report.service').terjagaReportSe
 let designations: typeof import('../services/arsip-terjaga.service').arsipTerjagaService;
 const actor = (n: number) => ({ id: `10000000-0000-4000-8000-00000000000${n}`, email: `user${n}@example.test`, role: 'super_admin' });
 const archiveId = '20000000-0000-4000-8000-000000000001';
+// An archive without a designation yet: one archive has at most one (migration 0057).
+const otherArchiveId = '20000000-0000-4000-8000-000000000002';
+const insertOtherArchive = () => database.exec(`INSERT INTO arsip(id,unit_kerja_id,jenis_arsip,tahun,klasifikasi_keamanan) VALUES ('${otherArchiveId}','ditjen','masuk',2026,'biasa')`);
 const designationId = '30000000-0000-4000-8000-000000000001';
 const attachmentId = (n: number) => `40000000-0000-4000-8000-00000000000${n}`;
 const bytes = Buffer.from('controlled reporting evidence');
@@ -208,7 +211,8 @@ describe('controlled terjaga reporting', () => {
     });
     it('allows authorized designation CRUD and attributes creation to the current actor', async () => {
         const audit = { userId: actor(1).id, userEmail: actor(1).email };
-        const created = await designations.create({ arsipId: archiveId, unitKerjaId: 'ditjen', kategoriTerjaga: 'kepulauan', createdBy: actor(3).id }, audit);
+        await insertOtherArchive();
+        const created = await designations.create({ arsipId: otherArchiveId, unitKerjaId: 'ditjen', kategoriTerjaga: 'kepulauan', createdBy: actor(3).id }, audit);
         expect(created.createdBy).toBe(actor(1).id);
         expect(created.statusKepatuhan).toBe('belum_dinilai');
         await expect(designations.update(created.id, { catatan: 'Catatan diperbarui' }, 'ditjen', audit)).resolves.toMatchObject({ catatan: 'Catatan diperbarui' });
@@ -218,6 +222,7 @@ describe('controlled terjaga reporting', () => {
         expect((await database.query("SELECT action FROM audit_log WHERE changes->>'designationId'=$1", [created.id])).rows.map((row: any) => row.action).sort()).toEqual(['create', 'delete', 'update']);
     });
     it.each(['no_grant', 'held', 'proposed', 'revoked'])('denies designation metadata/removal and creation when %s', async restriction => {
+        await insertOtherArchive();
         if (restriction === 'no_grant') await database.exec("UPDATE arsip SET klasifikasi_keamanan='rahasia'");
         if (restriction === 'held') await database.exec("UPDATE arsip SET legal_hold=true,legal_hold_reason='Pemeriksaan arsip masih berlangsung',legal_hold_placed_at=now()");
         if (restriction === 'proposed') await database.exec("UPDATE arsip SET disposal_status='proposed_musnah'");
@@ -225,7 +230,8 @@ describe('controlled terjaga reporting', () => {
         const audit = { userId: actor(1).id, userEmail: actor(1).email };
         await expect(designations.update(designationId, { dasarHukum: 'Changed without authority' }, null, audit)).rejects.toThrow();
         await expect(designations.delete(designationId, null, audit)).rejects.toThrow();
-        await expect(designations.create({ arsipId: archiveId, unitKerjaId: 'ditjen', kategoriTerjaga: 'kepulauan', createdBy: actor(1).id }, audit)).rejects.toThrow();
+        // Creation is refused by the restriction, not by an existing designation.
+        await expect(designations.create({ arsipId: otherArchiveId, unitKerjaId: 'ditjen', kategoriTerjaga: 'kepulauan', createdBy: actor(1).id }, audit)).rejects.not.toThrow(/sudah ditetapkan/);
         expect((await database.query<any>('SELECT dasar_hukum FROM arsip_terjaga')).rows).toEqual([{ dasar_hukum: null }]);
     });
     it('rechecks same-unit staff downgrade for designation CRUD, report drafting and UI permissions', async () => {

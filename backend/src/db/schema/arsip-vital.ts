@@ -1,4 +1,4 @@
-import { pgTable, uuid, varchar, text, date, timestamp } from 'drizzle-orm/pg-core';
+import { pgTable, uniqueIndex, uuid, varchar, text, date, timestamp } from 'drizzle-orm/pg-core';
 import { relations } from 'drizzle-orm';
 import { arsip } from './arsip';
 import { unitKerja } from './unit-kerja';
@@ -44,7 +44,10 @@ export const arsipVital = pgTable('arsip_vital', {
     createdBy: uuid('created_by').references(() => users.id),
     createdAt: timestamp('created_at').defaultNow().notNull(),
     updatedAt: timestamp('updated_at').defaultNow().notNull(),
-});
+}, (table) => [
+    // One designation per archive (migration 0057).
+    uniqueIndex('arsip_vital_arsip_uidx').on(table.arsipId),
+]);
 
 // Relations
 export const arsipVitalRelations = relations(arsipVital, ({ one }) => ({
