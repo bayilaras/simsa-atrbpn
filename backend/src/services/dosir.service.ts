@@ -9,6 +9,7 @@ import {
 } from '../utils/record-unit-scope.js';
 import auditLogService, { type CriticalAuditContext } from './audit-log.service.js';
 import { ConflictError, ValidationError } from '../utils/errors';
+import { jakartaYearMonth } from '../utils/jakarta-date.js';
 
 interface CreateDosirInput {
     unitKerjaId: string;
@@ -97,7 +98,7 @@ async function kodeDosirTerpakai(
 
 /** UNIT-TAHUN-NNN dengan nomor setelah nomor terbesar yang pernah dipakai unit pada tahun berjalan. */
 async function kodeDosirBerikutnya(executor: Pick<typeof db, 'select'>, unitKerjaId: string): Promise<string> {
-    const awalan = `${unitKerjaId}-${new Date().getFullYear()}-`;
+    const awalan = `${unitKerjaId}-${jakartaYearMonth().year}-`;
     let terbesar = 0;
     for (const kode of await kodeDosirTerpakai(executor, unitKerjaId, awalan)) {
         const nomor = kode.slice(awalan.length);

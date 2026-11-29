@@ -1670,6 +1670,59 @@ describe('PostgreSQL migration chain', () => {
         await database.exec(`ALTER TABLE surat_masuk DROP COLUMN diimpor_at; ALTER TABLE surat_keluar DROP COLUMN diimpor_at;`);
     }, PGLITE_MIGRATION_TIMEOUT_MS);
 
+    it('0056 menjaga riwayat persetujuan dari cascade dan dari perubahan', async () => {
+        const database = await createDatabase();
+        const index0056 = journal.entries.findIndex(({ tag }) => tag === '0056_riwayat_persetujuan_tetap');
+        expect(index0056).toBe(journal.entries.findIndex(({ tag }) => tag === '0055_surat_diimpor_at') + 1);
+        for (const entry of journal.entries.slice(0, index0056)) {
+            await applyMigration(database, entry);
+        }
+        const SK = '7a000000-0000-4000-8000-000000000001';
+        const REQ = '7a000000-0000-4000-8000-000000000002';
+        const STEP = '7a000000-0000-4000-8000-000000000003';
+        const PENGGUNA = '7a000000-0000-4000-8000-000000000004';
+        await database.exec(`
+            INSERT INTO unit_kerja (id, name) VALUES ('unit-a', 'Unit A') ON CONFLICT DO NOTHING;
+            INSERT INTO users (id, email, role, unit_kerja_id) VALUES ('${PENGGUNA}', 'penyetuju@example.test', 'admin_unit', 'unit-a');
+            INSERT INTO surat_keluar (id, unit_kerja_id, no_urut, tahun, perihal) VALUES ('${SK}', 'unit-a', 1, 2026, 'Surat dengan persetujuan');
+            INSERT INTO approval_requests (id, entity_type, entity_id, requester_id) VALUES ('${REQ}', 'surat_keluar', '${SK}', '${PENGGUNA}');
+            INSERT INTO approval_steps (id, request_id, step_order, approver_id) VALUES ('${STEP}', '${REQ}', 1, '${PENGGUNA}');
+            INSERT INTO approval_history (request_id, step_id, user_id, action, notes) VALUES ('${REQ}', '${STEP}', '${PENGGUNA}', 'SUBMIT', 'Diajukan');
+            INSERT INTO digital_signatures (entity_type, entity_id, signer_id) VALUES ('surat_keluar', '${SK}', '${PENGGUNA}');
+        `);
+        await applyMigration(database, journal.entries[index0056]);
+        // Menjalankan ulang tidak gagal dan tidak menggandakan trigger.
+        await applyMigration(database, journal.entries[index0056]);
+
+        const { rows: aksi } = await database.query<{ conname: string; confdeltype: string }>(`
+            SELECT conname, confdeltype FROM pg_constraint
+             WHERE conname IN ('approval_history_request_id_approval_requests_id_fk', 'approval_steps_request_id_approval_requests_id_fk',
+                               'approval_requests_entity_id_surat_keluar_id_fk', 'digital_signatures_entity_id_surat_keluar_id_fk')
+             ORDER BY conname`);
+        expect(aksi.map(({ confdeltype }) => confdeltype)).toEqual(['r', 'r', 'r', 'r']);
+        const { rows: trigger } = await database.query<{ n: number }>(
+            `SELECT count(*)::int AS n FROM pg_trigger WHERE tgname = 'approval_history_append_only' AND NOT tgisinternal`);
+        expect(trigger[0].n).toBe(1);
+
+        // Sebelumnya setiap penghapusan ini membawa riwayat ikut terhapus.
+        await expect(database.exec(`DELETE FROM surat_keluar WHERE id = '${SK}'`)).rejects.toThrow(/foreign key/i);
+        await expect(database.exec(`DELETE FROM approval_requests WHERE id = '${REQ}'`)).rejects.toThrow(/foreign key/i);
+        await expect(database.exec(`DELETE FROM approval_history WHERE request_id = '${REQ}'`)).rejects.toThrow(/Riwayat persetujuan/);
+        await expect(database.exec(`UPDATE approval_history SET notes = 'Diubah' WHERE request_id = '${REQ}'`)).rejects.toThrow(/Riwayat persetujuan/);
+        const { rows: sisa } = await database.query<{ n: number }>(`SELECT count(*)::int AS n FROM approval_history`);
+        expect(sisa[0].n).toBe(1);
+
+        // Alur aplikasi tetap: riwayat baru, langkah dan permintaan diperbarui, surat dihapus lunak.
+        await database.exec(`
+            INSERT INTO approval_history (request_id, step_id, user_id, action) VALUES ('${REQ}', '${STEP}', '${PENGGUNA}', 'APPROVE');
+            UPDATE approval_steps SET status = 'approved' WHERE id = '${STEP}';
+            UPDATE approval_requests SET status = 'approved' WHERE id = '${REQ}';
+            UPDATE surat_keluar SET is_deleted = true WHERE id = '${SK}';
+        `);
+        // Pemulihan dan fixture uji memakai TRUNCATE, yang tidak memicu trigger baris.
+        await database.exec(`TRUNCATE approval_history, approval_steps, approval_requests, digital_signatures, surat_keluar CASCADE`);
+    }, PGLITE_MIGRATION_TIMEOUT_MS);
+
     it('memodelkan setiap kolom integrasi rangkaian di skema Drizzle', async () => {
         const database = await createDatabase();
         for (const entry of journal.entries) {

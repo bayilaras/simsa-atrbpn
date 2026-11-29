@@ -147,7 +147,7 @@ describe('pengajuan atas nama pembuat yang tidak lagi bertugas', () => {
         const [audit] = await auditSurat(SK.pembuatPindah);
         expect(audit.changes).toMatchObject({ before: { approvalStatus: 'rejected' }, atasNamaPembuat: USER_ID.ptep });
         // Pembuat lama (kini di unit lain) tidak lagi dapat mengajukan.
-        await database.exec(`UPDATE surat_keluar SET approval_status = 'draft', current_approver_id = NULL WHERE id = '${SK.pembuatPindah}'; DELETE FROM approval_requests WHERE entity_id = '${SK.pembuatPindah}';`);
+        await database.exec(`UPDATE surat_keluar SET approval_status = 'draft', current_approver_id = NULL WHERE id = '${SK.pembuatPindah}';`);
         await ajukan(PENGGUNA.ptep, SK.pembuatPindah, USER_ID.superAdmin).expect(404);
     });
 

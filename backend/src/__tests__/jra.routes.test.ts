@@ -56,6 +56,16 @@ describe('normalizeStructuredJraFields', () => {
         })).toThrow(/mode manual/i);
     });
 
+    it('caps each retention period at 1200 months (100 years)', () => {
+        const base = { calculationMode: 'duration', dispositionCode: 'musnah' };
+        expect(normalizeStructuredJraFields({ ...base, activeMonths: 1200, inactiveMonths: 1200 }))
+            .toMatchObject({ activeMonths: 1200, inactiveMonths: 1200 });
+        expect(() => normalizeStructuredJraFields({ ...base, activeMonths: 1201, inactiveMonths: 12 }))
+            .toThrow(/Bulan aktif.*1200/);
+        expect(() => normalizeStructuredJraFields({ ...base, activeMonths: 12, inactiveMonths: 4_000_000 }))
+            .toThrow(/Bulan inaktif.*1200/);
+    });
+
     it('requires explicit mode, disposition, and trigger evidence guidance', () => {
         expect(() => normalizeStructuredJraFields({
             calculationMode: 'manual',

@@ -6,7 +6,7 @@ import { relations } from 'drizzle-orm';
 export const digitalSignatures = pgTable('digital_signatures', {
     id: uuid('id').primaryKey().defaultRandom(),
     entityType: varchar('entity_type', { length: 50 }).notNull(), // 'surat_keluar'
-    entityId: uuid('entity_id').notNull().references(() => suratKeluar.id, { onDelete: 'cascade' }),
+    entityId: uuid('entity_id').notNull().references(() => suratKeluar.id, { onDelete: 'restrict' }),
 
     signerId: uuid('signer_id').notNull().references(() => users.id),
     certificateId: varchar('certificate_id', { length: 255 }), // ID Sertifikat Elektronik
