@@ -22,6 +22,9 @@ vi.stubEnv('DATABASE_URL', 'postgresql://bootstrap.invalid/simsa');
 const { buildDatabasePoolConfig } = await import('../config/database.js');
 vi.unstubAllEnvs();
 
+// Bounded waits on every API connection (see buildDatabasePoolConfig).
+const BATAS = "-c statement_timeout=60000 -c lock_timeout=15000 -c idle_in_transaction_session_timeout=120000";
+
 describe('database pool configuration', () => {
     it('registers the single Vercel pool for suspension cleanup without creating request pools', async () => {
         const { attachDatabasePool } = await import('@vercel/functions');
@@ -57,7 +60,7 @@ describe('database pool configuration', () => {
             idleTimeoutMillis: 30_000,
             connectionTimeoutMillis: 5_000,
             application_name: 'simsa-backend',
-            options: '-c timezone=UTC',
+            options: `${BATAS} -c timezone=UTC`,
             connectionString: 'postgresql://user:pass@db.example.test/simsa',
         });
     });
@@ -166,7 +169,30 @@ describe('database pool configuration', () => {
         const { Client } = await vi.importActual<typeof import('pg')>('pg');
         const config = buildDatabasePoolConfig(authority);
         const client = new Client(config) as unknown as { getStartupConf(): { options: string } };
-        expect(client.getStartupConf().options).toBe('-c timezone=UTC');
+        expect(client.getStartupConf().options).toBe(`${BATAS} -c timezone=UTC`);
+    });
+
+    it('lets the environment change or switch off each wait limit', async () => {
+        const { Client } = await vi.importActual<typeof import('pg')>('pg');
+        const config = buildDatabasePoolConfig({
+            DATABASE_URL: 'postgresql://user:pass@db.example.test/simsa',
+            DB_STATEMENT_TIMEOUT_MS: '30000',
+            DB_LOCK_TIMEOUT_MS: '0',
+            DB_IDLE_IN_TRANSACTION_TIMEOUT_MS: '45000',
+        });
+        const client = new Client(config) as unknown as { getStartupConf(): { options: string } };
+        expect(client.getStartupConf().options)
+            .toBe('-c statement_timeout=30000 -c lock_timeout=0 -c idle_in_transaction_session_timeout=45000 -c timezone=UTC');
+    });
+
+    it.each([
+        ['DB_STATEMENT_TIMEOUT_MS', '-1'],
+        ['DB_STATEMENT_TIMEOUT_MS', '600001'],
+        ['DB_LOCK_TIMEOUT_MS', '1.5'],
+        ['DB_IDLE_IN_TRANSACTION_TIMEOUT_MS', 'satu menit'],
+    ])('rejects %s=%j', (name, value) => {
+        expect(() => buildDatabasePoolConfig({ DATABASE_URL: 'postgresql://db/simsa', [name]: value }))
+            .toThrow(new RegExp(`${name} must be an integer between 0 and 600000`));
     });
 
     it('preserves other PGOPTIONS while making UTC the final session setting', async () => {
@@ -177,7 +203,7 @@ describe('database pool configuration', () => {
         });
         const client = new Client(config) as unknown as { getStartupConf(): { options: string } };
         expect(client.getStartupConf().options)
-            .toBe('-c statement_timeout=9000 -c timezone=Asia/Bangkok -c timezone=UTC');
+            .toBe(`${BATAS} -c statement_timeout=9000 -c timezone=Asia/Bangkok -c timezone=UTC`);
     });
 
     it('preserves URL startup settings and TLS without letting a URL timezone override UTC', async () => {
@@ -190,7 +216,7 @@ describe('database pool configuration', () => {
         expect(url.searchParams.get('sslmode')).toBe('verify-full');
         const client = new Client(config) as unknown as { getStartupConf(): { options: string } };
         expect(client.getStartupConf().options)
-            .toBe('-c statement_timeout=9000 -c timezone=Asia/Bangkok -c timezone=UTC');
+            .toBe(`${BATAS} -c statement_timeout=9000 -c timezone=Asia/Bangkok -c timezone=UTC`);
     });
 
     it.each([
@@ -202,7 +228,7 @@ describe('database pool configuration', () => {
             DATABASE_URL: `postgresql://user:pass@db.example.test/simsa${query}`,
         });
         const client = new Client(config) as unknown as { getStartupConf(): { options: string } };
-        expect(client.getStartupConf().options).toBe('-c statement_timeout=9000 -c timezone=UTC');
+        expect(client.getStartupConf().options).toBe(`${BATAS} -c statement_timeout=9000 -c timezone=UTC`);
         expect(new URL(config.connectionString!).searchParams.getAll('options')).toHaveLength(1);
     });
 
@@ -215,7 +241,7 @@ describe('database pool configuration', () => {
             });
             const client = new Client(config) as unknown as { getStartupConf(): { options: string } };
             expect(client.getStartupConf().options)
-                .toBe('-c default_transaction_read_only=on -c timezone=Asia/Bangkok -c timezone=UTC');
+                .toBe(`${BATAS} -c default_transaction_read_only=on -c timezone=Asia/Bangkok -c timezone=UTC`);
         },
     );
 });
