@@ -153,6 +153,13 @@ describe('read model daftar arsip tanpa isi OCR', () => {
         const layanan = await layananArsipService.findById(layananId, { unitScope: 'sesditjen', canReviewUnit: true });
         expect(layanan?.arsip.id).toBe(ARSIP.rahasia);
         tanpaIsi(layanan);
+        // Pemohon dan penyetuju hanya sebatas yang ditampilkan layar, seperti di daftar.
+        await database.exec(`UPDATE layanan_arsip SET disetujui_oleh = '${USER_ID.superAdmin}' WHERE id = '${layananId}';`);
+        const disetujui = await layananArsipService.findById(layananId, { unitScope: 'sesditjen', canReviewUnit: true });
+        expect(disetujui?.pemohon).toMatchObject({ id: USER_ID.tu, unitKerjaId: 'sesditjen' });
+        expect(Object.keys(disetujui!.pemohon).sort()).toEqual(['id', 'name', 'unitKerjaId']);
+        expect(disetujui?.penyetuju).toMatchObject({ id: USER_ID.superAdmin });
+        expect(Object.keys(disetujui!.penyetuju!).sort()).toEqual(['id', 'name']);
 
         const autentikasi = await autentikasiService.findById(autentikasiId);
         expect(autentikasi?.itemArsip.map(item => item.arsip.uraianBerkas)).toEqual(['Uraian berkas rahasia']);

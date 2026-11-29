@@ -179,6 +179,17 @@ describe('penyaring kerja persetujuan', () => {
         expect(screen.getByRole('link', { name: 'SK-10/2026 — Kelas lebih tinggi dua' })).toHaveAttribute('href', '/surat/keluar/sk-10')
     })
 
+    it('surat menunggu yang disamarkan server tidak tampil sebagai Draft', async () => {
+        mocks.keluar.getAll.mockResolvedValue({ success: true, data: baris.slice(0, 4), pagination: { page: 1, limit: 10, total: 4, totalPages: 1 } })
+        mocks.approval.getPending.mockResolvedValue([
+            ...baris.slice(0, 4).map(item => ({ requestId: `req-${item.id}`, suratId: item.id, nomorSurat: item.nomorSurat, perihal: item.perihal, masked: false })),
+            { requestId: 'req-11', suratId: 'sk-11', nomorSurat: null, perihal: null, masked: true },
+        ])
+        await tampil('/surat/keluar?persetujuan=menunggu_saya')
+        expect(await screen.findByRole('link', { name: 'Surat terkendali — perlu persetujuan akses' })).toHaveAttribute('href', '/surat/keluar/sk-11')
+        expect(screen.queryByRole('link', { name: 'Draft — Tanpa perihal' })).toBeNull()
+    })
+
     it('daftar tersaring yang lengkap tidak menampilkan keterangan itu', async () => {
         mocks.keluar.getAll.mockResolvedValue({ success: true, data: baris, pagination: { page: 1, limit: 10, total: 1, totalPages: 1 } })
         await tampil('/surat/keluar?persetujuan=menunggu_saya')

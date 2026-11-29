@@ -173,6 +173,7 @@ router.get(
         try {
             const history = await approvalService.getHistory(
                 req.params.suratId as string,
+                actorFrom(req),
                 resolveRecordUnitScope(req),
             );
             res.json({ success: true, data: history });

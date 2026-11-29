@@ -319,3 +319,45 @@ describe('GET /api/surat-keluar?persetujuan= mempersempit daftar kerja persetuju
         await request(app).get('/api/surat-keluar').query({ persetujuan: 'lainnya' }).set(sebagai(BPPT2)).expect(400);
     });
 });
+
+describe('riwayat dan daftar persetujuan mengikuti hak baca surat', () => {
+    const izin = (id: string, pengguna: string, mode: 'view' | 'manage') => database.exec(`INSERT INTO record_access_grants (id, requester_id, target_user_id, entity_type, entity_id, unit_kerja_id, required_classification, purpose, access_mode, status, decided_by, decided_at, decision_reason, expires_at)
+        VALUES ('${id}','${pengguna}','${pengguna}','surat_keluar','${SK.terbatasNonaktif}','dir_bppt','terbatas','Tindak lanjut surat terbatas','${mode}','approved','${USER_ID.approver}','2026-09-01T00:00:00Z','Kebutuhan kerja terverifikasi','2099-01-01T00:00:00Z');`);
+    const ajukanTerbatas = async () => {
+        await izin('73000000-0000-4000-8000-000000000010', USER_ID.bppt, 'manage');
+        await ajukan(PENGGUNA.bppt, SK.terbatasNonaktif, ORANG.bppt2, 'Catatan pengajuan surat terbatas').expect(200);
+    };
+    const riwayat = (user: object, id = SK.terbatasNonaktif) => request(app).get(`/api/approval/history/${id}`).set(sebagai(user));
+
+    it('riwayat surat terkendali hanya untuk yang dapat membaca suratnya, dan tidak untuk surat terhapus', async () => {
+        await ajukanTerbatas();
+        // Admin unit yang sama tanpa izin: sama dengan surat yang tidak ada.
+        const tanpaIzin = await riwayat(BPPT2).expect(404);
+        expect(JSON.stringify(tanpaIzin.body)).not.toContain('Catatan pengajuan');
+        await riwayat(BPPT2, ID_ACAK).expect(404);
+
+        const pengaju = await riwayat(PENGGUNA.bppt).expect(200);
+        expect(JSON.stringify(pengaju.body.data)).toContain('Catatan pengajuan surat terbatas');
+
+        await database.exec(`UPDATE surat_keluar SET is_deleted = true WHERE id = '${SK.terbatasNonaktif}';`);
+        await riwayat(PENGGUNA.bppt).expect(404);
+    });
+
+    it('surat menunggu yang belum dapat dibaca penyetuju tampil tanpa nomor dan perihal', async () => {
+        await ajukanTerbatas();
+        await ajukan(PENGGUNA.bppt, SK.milik1, ORANG.bppt2).expect(200);
+        const menunggu = async () => {
+            const res = await request(app).get('/api/approval/pending').set(sebagai(BPPT2)).expect(200);
+            return Object.fromEntries(res.body.data.map((row: any) => [row.suratId, row]));
+        };
+
+        let baris = await menunggu();
+        expect(baris[SK.milik1]).toMatchObject({ masked: false, nomorSurat: 'ND-21/BPPT/2026', perihal: 'Milik sendiri satu' });
+        expect(baris[SK.terbatasNonaktif]).toMatchObject({ masked: true, nomorSurat: null, perihal: null, unitKerjaId: 'dir_bppt' });
+        expect(JSON.stringify(baris[SK.terbatasNonaktif])).not.toContain('Terbatas pembuat nonaktif');
+
+        await izin('73000000-0000-4000-8000-000000000011', ORANG.bppt2, 'view');
+        baris = await menunggu();
+        expect(baris[SK.terbatasNonaktif]).toMatchObject({ masked: false, nomorSurat: 'ND-27/BPPT/2026', perihal: 'Terbatas pembuat nonaktif' });
+    });
+});
