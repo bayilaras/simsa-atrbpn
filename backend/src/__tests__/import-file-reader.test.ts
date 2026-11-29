@@ -92,6 +92,14 @@ describe('XLSX import files', () => {
         const file = upload(repackage(parts, { 'xl/worksheets/sheet1.xml': sheetXml }));
         expect((await readImportFile(file)).rows).toEqual([['Nomor Surat']]);
     }, 10_000);
+
+    it('skips column formats instead of creating every column they claim to reach', async () => {
+        const parts = unpackXlsx(await singleSheetWorkbook(sheet => sheet.addRow(['Nomor Surat'])));
+        const sheetXml = parts.get('xl/worksheets/sheet1.xml')!.toString('utf8').replace('<sheetData',
+            '<cols><col min="1" max="50000000" width="12" customWidth="1"/></cols><sheetData');
+        const file = upload(repackage(parts, { 'xl/worksheets/sheet1.xml': sheetXml }));
+        expect((await readImportFile(file)).rows).toEqual([['Nomor Surat']]);
+    }, 10_000);
 });
 
 describe('XLSX packages are checked before exceljs reads them', () => {
@@ -170,6 +178,49 @@ describe('XLSX packages are checked before exceljs reads them', () => {
         await expect(readImportFile(upload(repackage(await parts(), many)))).rejects.toThrow(PayloadTooLargeError);
         const tabs = Object.fromEntries(Array.from({ length: IMPORT_FILE_LIMITS.sheets }, (_v, i) => [`xl/worksheets/sheet${i + 2}.xml`, '<worksheet/>']));
         await expect(readImportFile(upload(repackage(await parts(), tabs)))).rejects.toThrow('100 lembar');
+    });
+
+    // exceljs creates an object for every cell a merge or a defined name covers, and checks each merge
+    // against every earlier one, while it reads the package: a few-KB file could exhaust the function.
+    const SHEET = 'xl/worksheets/sheet1.xml';
+    const withMerges = async (refs: string[]) => {
+        const all = await parts();
+        const xml = all.get(SHEET)!.toString('utf8').replace('</sheetData>',
+            `</sheetData><mergeCells count="${refs.length}">${refs.map(ref => `<mergeCell ref="${ref}"/>`).join('')}</mergeCells>`);
+        return upload(repackage(all, { [SHEET]: xml }));
+    };
+    const withDefinedNames = async (names: string) => {
+        const all = await parts();
+        const xml = all.get('xl/workbook.xml')!.toString('utf8').replace('</sheets>', `</sheets><definedNames>${names}</definedNames>`);
+        return upload(repackage(all, { 'xl/workbook.xml': xml }));
+    };
+
+    it('reads a workbook whose merges and defined names stay within the limits', async () => {
+        const merges = Array.from({ length: IMPORT_FILE_LIMITS.merges }, (_v, i) => `A${i + 2}:B${i + 2}`);
+        expect((await readImportFile(await withMerges(merges))).rows).toEqual([['a']]);
+        const filter = await withDefinedNames('<definedName name="_xlnm._FilterDatabase" localSheetId="0" hidden="1">Data!$A$1:$H$1005</definedName>'
+            + '<definedName name="Daftar">\'Data\'!$A$2:$A$1000,Data!$C$1</definedName>');
+        expect((await readImportFile(filter)).rows).toEqual([['a']]);
+    }, 10_000);
+
+    it.each([
+        ['a merge over a large range', ['A1:CV10000']],
+        ['a merge written with character references', ['A1:CV&#49;0000']],
+        ['many small merges', Array.from({ length: IMPORT_FILE_LIMITS.merges + 1 }, (_v, i) => `A${i + 2}:B${i + 2}`)],
+    ])('rejects %s before exceljs reads the package', async (_case, refs) => {
+        await expect(readImportFile(await withMerges(refs))).rejects.toThrow('sel gabungan');
+    }, 10_000);
+
+    it.each([
+        ['a large range', '<definedName name="Semua">Data!$A$1:$CV$10000</definedName>'],
+        ['character references', '<definedName name="Semua">Data!&#36;A&#36;1:&#36;CV&#36;10000</definedName>'],
+        ['ranges split across several names', Array.from({ length: 3 }, (_v, i) => `<definedName name="N${i}">Data!$A$1:$Z$2000</definedName>`).join('')],
+    ])('rejects a defined name over %s before exceljs reads the package', async (_case, names) => {
+        await expect(readImportFile(await withDefinedNames(names))).rejects.toThrow('nama rentang');
+    }, 10_000);
+
+    it.each([['A1:'], ['A1:XFD1048577'], ['R1C1']])('rejects the merge reference %j as a damaged file', async ref => {
+        await expect(readImportFile(await withMerges([ref]))).rejects.toThrow('rusak');
     });
 
     it('rejects a file that is not a ZIP package or not readable as a workbook', async () => {
