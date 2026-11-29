@@ -4,7 +4,7 @@ import { authMiddleware, AuthRequest } from '../middlewares/auth.middleware';
 import { canWriteMiddleware } from '../middlewares/role.middleware';
 import { resolveUnitKerjaId } from '../utils/resolve-unit-kerja.js';
 import { canAccessUnit, Role } from '../config/permissions';
-import { validateBody, validateQuery, uuidParamValidator } from '../middlewares/validate.middleware';
+import { validateBody, validateQuery, validateIdParam, uuidParamValidator } from '../middlewares/validate.middleware';
 import { createDistributionSchema, processDistributionSchema, rejectDistributionSchema, type CreateDistribution } from '../validators/schemas';
 import { INSTRUKSI_DISPOSISI } from '../config/instruksi-disposisi.js';
 import { isAjukanAksesEnabled } from '../services/rangkaian/deps.js';
@@ -191,7 +191,7 @@ router.get('/export/:kotak/:format', exportLimiter, permissionMiddleware('report
  * @route GET /api/distributions/surat/:suratId
  * @desc Get distribution history for a specific surat
  */
-router.get('/surat/:suratId', async (req: AuthRequest, res, next) => {
+router.get('/surat/:suratId', validateIdParam('suratId'), async (req: AuthRequest, res, next) => {
     try {
         const suratId = req.params.suratId as string;
         // Siapa pun yang boleh membuka surat boleh mencetak lembar disposisinya:

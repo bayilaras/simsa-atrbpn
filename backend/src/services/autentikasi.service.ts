@@ -2,7 +2,9 @@ import { db } from '../config/database.js';
 import { autentikasi } from '../db/schema/autentikasi.js';
 import { arsipElektronik } from '../db/schema/arsip-elektronik.js';
 import { fileAttachments } from '../db/schema/file-attachments.js';
-import { eq, desc, ilike, and, gte, lte, inArray, isNull, sql } from 'drizzle-orm';
+import { eq, desc, and, gte, lte, inArray, isNull, sql } from 'drizzle-orm';
+import { memuatTeks } from '../utils/cari-teks.js';
+import { ConflictError, ValidationError } from '../utils/errors.js';
 import { CreateAutentikasi, QueryAutentikasi } from '../validators/schemas.js';
 import crypto from 'node:crypto';
 import { blobStorageService } from './blob-storage.service.js';
@@ -43,7 +45,7 @@ export class AutentikasiService {
             return await db.transaction(async (tx: any) => {
                 const uniqueItemIds = [...new Set(data.itemArsipIds)];
                 if (uniqueItemIds.length !== data.itemArsipIds.length) {
-                    throw new Error('Item arsip autentikasi tidak boleh duplikat');
+                    throw new ValidationError('Item arsip autentikasi tidak boleh duplikat');
                 }
 
                 const [newAutentikasi] = await tx.insert(autentikasi).values({
@@ -71,7 +73,7 @@ export class AutentikasiService {
                     ))
                     .for('update');
                 if (eligibleItems.length !== uniqueItemIds.length) {
-                    throw new Error(
+                    throw new ConflictError(
                         'Arsip harus terverifikasi, immutable, bersih dari malware, dan lolos pemeriksaan integritas',
                     );
                 }
@@ -86,7 +88,7 @@ export class AutentikasiService {
                     ))
                     .returning({ id: arsipElektronik.id });
                 if (linkedItems.length !== uniqueItemIds.length) {
-                    throw new Error('Sebagian item arsip tidak ditemukan atau sudah diautentikasi');
+                    throw new ConflictError('Sebagian item arsip tidak ditemukan atau sudah diautentikasi');
                 }
 
                 const pdfBuffer = await this.generateBeritaAcaraPdfBuffer(newAutentikasi.id, tx);
@@ -137,7 +139,7 @@ export class AutentikasiService {
         const offset = (page - 1) * limit;
 
         const whereClause = and(
-            search ? ilike(autentikasi.nomorBeritaAcara, `%${search}%`) : undefined,
+            search ? memuatTeks(autentikasi.nomorBeritaAcara, search) : undefined,
             tanggalDari ? gte(autentikasi.tanggalAutentikasi, tanggalDari) : undefined,
             tanggalSampai ? lte(autentikasi.tanggalAutentikasi, tanggalSampai) : undefined,
         );

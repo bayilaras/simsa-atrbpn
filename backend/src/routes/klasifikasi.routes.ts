@@ -4,6 +4,8 @@ import { permissionMiddleware } from '../middlewares/role.middleware';
 import { klasifikasiService } from '../services/klasifikasi.service';
 import { createLogger } from '../utils/logger';
 import { randomUUID } from 'node:crypto';
+import { validateBody, validateQuery } from '../middlewares/validate.middleware';
+import { katalogQuerySchema, klasifikasiBodySchema } from '../validators/katalog-aturan.schemas';
 
 const log = createLogger('KlasifikasiRoutes');
 
@@ -17,7 +19,7 @@ const CATALOG_CACHE_CONTROL = 'private, no-cache';
 // Apply auth middleware to all routes
 router.use(authMiddleware);
 
-router.get('/', async (req: AuthRequest, res: Response, next) => {
+router.get('/', validateQuery(katalogQuerySchema), async (req: AuthRequest, res: Response, next) => {
     try {
         const { tipe, search, format, ruleSetId, scope } = req.query;
         const organizationalScope = (scope === 'kanwil' || scope === 'kantah')
@@ -49,7 +51,7 @@ router.get('/', async (req: AuthRequest, res: Response, next) => {
     }
 });
 
-router.get('/stats', async (req: AuthRequest, res: Response, next) => {
+router.get('/stats', validateQuery(katalogQuerySchema), async (req: AuthRequest, res: Response, next) => {
     try {
         const stats = await klasifikasiService.getStats(req.query.ruleSetId as string);
         res.json({ success: true, data: stats });
@@ -59,7 +61,7 @@ router.get('/stats', async (req: AuthRequest, res: Response, next) => {
     }
 });
 
-router.get('/:kode', async (req: AuthRequest, res: Response, next) => {
+router.get('/:kode', validateQuery(katalogQuerySchema), async (req: AuthRequest, res: Response, next) => {
     try {
         const kode = req.params.kode as string;
         const ruleSetId = req.query.ruleSetId as string;
@@ -82,7 +84,7 @@ router.get('/:kode', async (req: AuthRequest, res: Response, next) => {
     }
 });
 
-router.post('/', permissionMiddleware('klasifikasi', 'create'), async (req: AuthRequest, res: Response, next) => {
+router.post('/', permissionMiddleware('klasifikasi', 'create'), validateBody(klasifikasiBodySchema), async (req: AuthRequest, res: Response, next) => {
     try {
         const {
             ruleSetId, kode, sourceCode, sourceRecordKey, organizationalScope,
@@ -122,7 +124,7 @@ router.post('/', permissionMiddleware('klasifikasi', 'create'), async (req: Auth
     }
 });
 
-router.put('/items/:id', permissionMiddleware('klasifikasi', 'update'), async (req: AuthRequest, res: Response, next) => {
+router.put('/items/:id', permissionMiddleware('klasifikasi', 'update'), validateBody(klasifikasiBodySchema), async (req: AuthRequest, res: Response, next) => {
     try {
         const id = Number(req.params.id);
         if (!Number.isInteger(id) || id <= 0 || !req.body.ruleSetId) {
@@ -148,7 +150,7 @@ router.put('/items/:id', permissionMiddleware('klasifikasi', 'update'), async (r
     }
 });
 
-router.delete('/items/:id', permissionMiddleware('klasifikasi', 'delete'), async (req: AuthRequest, res: Response, next) => {
+router.delete('/items/:id', permissionMiddleware('klasifikasi', 'delete'), validateQuery(katalogQuerySchema), async (req: AuthRequest, res: Response, next) => {
     try {
         const id = Number(req.params.id);
         const ruleSetId = req.query.ruleSetId as string;

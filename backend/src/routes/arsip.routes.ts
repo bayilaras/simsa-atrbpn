@@ -20,6 +20,7 @@ import {
 import { fullTextSearchService } from '../services/fulltext-search.service';
 import { resolveUnitKerjaId } from '../utils/resolve-unit-kerja.js';
 import { boundedPositiveInteger } from '../utils/bounded-positive-integer.js';
+import { tahunQuerySchema } from '../validators/daftar-query.schemas.js';
 import {
     allowedSecurityClassifications,
     isAllowedForClassification,
@@ -87,10 +88,10 @@ router.get('/expiring', async (req: AuthRequest, res, next) => {
 });
 
 // GET /api/arsip/stats
-router.get('/stats', async (req: AuthRequest, res, next) => {
+router.get('/stats', validateQuery(tahunQuerySchema), async (req: AuthRequest, res, next) => {
     try {
         const unitKerjaId = resolveUnitKerjaId(req) || req.user?.unitKerjaId || null;
-        const { tahun } = req.query;
+        const tahun: number | undefined = res.locals.validatedQuery?.tahun;
 
         // A super administrator may intentionally request an aggregate across
         // all units. Every scoped role must still resolve to one authoritative

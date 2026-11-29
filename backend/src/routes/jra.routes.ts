@@ -4,6 +4,8 @@ import { roleMiddleware } from '../middlewares/role.middleware';
 import { jraService } from '../services/klasifikasi.service';
 import { createLogger } from '../utils/logger';
 import { ValidationError } from '../utils/errors';
+import { validateBody, validateQuery } from '../middlewares/validate.middleware';
+import { jraBodySchema, katalogQuerySchema } from '../validators/katalog-aturan.schemas';
 
 const log = createLogger('JraRoutes');
 
@@ -68,7 +70,7 @@ export function normalizeStructuredJraFields(data: Record<string, any>) {
 // Apply auth middleware to all routes
 router.use(authMiddleware);
 
-router.get('/', async (req: AuthRequest, res: Response, next) => {
+router.get('/', validateQuery(katalogQuerySchema), async (req: AuthRequest, res: Response, next) => {
     try {
         const { tipe, search, format, ruleSetId } = req.query;
 
@@ -92,7 +94,7 @@ router.get('/', async (req: AuthRequest, res: Response, next) => {
     }
 });
 
-router.get('/:kode', async (req: AuthRequest, res: Response, next) => {
+router.get('/:kode', validateQuery(katalogQuerySchema), async (req: AuthRequest, res: Response, next) => {
     try {
         const kode = req.params.kode as string;
         const item = await jraService.getByKode(kode, req.query.ruleSetId as string);
@@ -108,7 +110,7 @@ router.get('/:kode', async (req: AuthRequest, res: Response, next) => {
     }
 });
 
-router.post('/', roleMiddleware(['super_admin']), async (req: AuthRequest, res: Response, next) => {
+router.post('/', roleMiddleware(['super_admin']), validateBody(jraBodySchema), async (req: AuthRequest, res: Response, next) => {
     try {
         const {
             ruleSetId, kode, uraian, retensiAktif, retensiInaktif, keterangan,
@@ -153,7 +155,7 @@ router.post('/', roleMiddleware(['super_admin']), async (req: AuthRequest, res: 
     }
 });
 
-router.put('/items/:id', roleMiddleware(['super_admin']), async (req: AuthRequest, res: Response, next) => {
+router.put('/items/:id', roleMiddleware(['super_admin']), validateBody(jraBodySchema), async (req: AuthRequest, res: Response, next) => {
     try {
         const id = Number(req.params.id);
         if (!Number.isInteger(id) || id <= 0 || !req.body.ruleSetId) {
@@ -180,7 +182,7 @@ router.put('/items/:id', roleMiddleware(['super_admin']), async (req: AuthReques
     }
 });
 
-router.delete('/items/:id', roleMiddleware(['super_admin']), async (req: AuthRequest, res: Response, next) => {
+router.delete('/items/:id', roleMiddleware(['super_admin']), validateQuery(katalogQuerySchema), async (req: AuthRequest, res: Response, next) => {
     try {
         const id = Number(req.params.id);
         const ruleSetId = req.query.ruleSetId as string;

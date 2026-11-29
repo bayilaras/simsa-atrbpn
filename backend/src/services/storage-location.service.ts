@@ -1,7 +1,8 @@
 import { AppError, ValidationError, ConflictError } from '../utils/errors';
 import { db } from '../config/database';
 import { storageLocations, NewStorageLocation, StorageLocation, arsip, archiveLending } from '../db/schema';
-import { eq, and, sql, isNull, isNotNull, ilike, inArray, or } from 'drizzle-orm';
+import { eq, and, sql, isNull, isNotNull, inArray, or } from 'drizzle-orm';
+import { memuatTeks } from '../utils/cari-teks.js';
 import type { RecordUnitScope } from '../utils/record-unit-scope.js';
 import auditLogService, { type CriticalAuditContext } from './audit-log.service.js';
 import { hasPostgresErrorCode } from '../utils/postgres-errors.js';
@@ -154,10 +155,10 @@ export class StorageLocationService {
             conditions.push(eq(storageLocations.parentId, parentId));
         }
         if (search?.trim()) {
-            const pattern = `%${search.trim()}%`;
+            const cari = search.trim();
             conditions.push(or(
-                ilike(storageLocations.code, pattern),
-                ilike(storageLocations.name, pattern),
+                memuatTeks(storageLocations.code, cari),
+                memuatTeks(storageLocations.name, cari),
             ));
         }
 

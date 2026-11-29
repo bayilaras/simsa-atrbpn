@@ -23,6 +23,12 @@ export const daftarQuerySchema = z.object({
     daysAhead: queryInteger(1, 3_650).optional(),
 }).passthrough();
 
+/** Optional year filter; an empty value means no filter, anything else must be 2000-2100. */
+export const tahunQuery = z.union([z.literal('').transform(() => undefined), queryInteger(2000, 2100)]).optional();
+
+/** Endpoints that read only `tahun` from the query string. */
+export const tahunQuerySchema = z.object({ tahun: tahunQuery }).passthrough();
+
 const uuid = z.string().uuid();
 const teksCari = z.string().max(200);
 

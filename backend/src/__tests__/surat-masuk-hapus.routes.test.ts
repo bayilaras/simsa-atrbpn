@@ -50,4 +50,37 @@ describe('DELETE /api/surat-masuk/:id yang tidak menemukan surat', () => {
         const res = await request(app).delete(`/api/surat-masuk/${ID}`).send({ alasan: ALASAN }).expect(404);
         expect(res.body).toEqual({ error: 'Surat masuk not found', message: 'Surat tidak ditemukan atau sudah dihapus. Muat ulang daftar.' });
     });
+
+    it.each([
+        ['terlalu pendek', 'salah'],
+        ['lebih dari 2000 karakter', 'a'.repeat(2001)],
+    ])('menolak alasan yang %s tanpa menghapus', async (_label, alasan) => {
+        await request(app).delete(`/api/surat-masuk/${ID}`).send({ alasan }).expect(400);
+        expect(mocks.del).not.toHaveBeenCalled();
+    });
+
+    it('meneruskan alasan yang sudah dirapikan', async () => {
+        await request(app).delete(`/api/surat-masuk/${ID}`).send({ alasan: `  ${ALASAN}  ` }).expect(200);
+        expect(mocks.del).toHaveBeenCalledWith(ID, 'user-tu', 'sesditjen', expect.anything(), { alasan: ALASAN });
+    });
+});
+
+describe('surat masuk yang sudah diarsipkan', () => {
+    beforeEach(() => {
+        mocks.findById.mockReset().mockResolvedValue({ id: ID, unitKerjaId: 'sesditjen', isArchived: true, sifatSurat: 'biasa' });
+        mocks.del.mockReset();
+        mocks.check.mockReset().mockResolvedValue({ exists: true, allowed: true, mutable: false });
+    });
+
+    it('pembaca surat mendapat 409 saat menghapus atau mengubah', async () => {
+        await request(app).delete(`/api/surat-masuk/${ID}`).send({ alasan: ALASAN }).expect(409);
+        await request(app).put(`/api/surat-masuk/${ID}`).send({ perihal: 'Perihal baru' }).expect(409);
+        expect(mocks.del).not.toHaveBeenCalled();
+    });
+
+    it('yang tidak boleh membaca surat tetap mendapat 404', async () => {
+        mocks.check.mockResolvedValue({ exists: true, allowed: false, mutable: false });
+        await request(app).delete(`/api/surat-masuk/${ID}`).send({ alasan: ALASAN }).expect(404);
+        await request(app).put(`/api/surat-masuk/${ID}`).send({ perihal: 'Perihal baru' }).expect(404);
+    });
 });

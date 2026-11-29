@@ -8,6 +8,7 @@ import {
     regulatoryRuleSets,
 } from '../db/schema';
 import { eq, and, like, or } from 'drizzle-orm';
+import { memuatTeks } from '../utils/cari-teks.js';
 import { CatalogNotReadyError, ConflictError, NotFoundError } from '../utils/errors';
 import {
     appendRegulatoryEvents,
@@ -146,8 +147,8 @@ class KlasifikasiService {
         if (filters.activeOnly !== false) conditions.push(eq(klasifikasiArsip.isActive, true));
         if (filters.search) {
             conditions.push(or(
-                like(klasifikasiArsip.kode, `%${filters.search}%`),
-                like(klasifikasiArsip.jenis, `%${filters.search}%`),
+                memuatTeks(klasifikasiArsip.kode, filters.search, { pekaHuruf: true }),
+                memuatTeks(klasifikasiArsip.jenis, filters.search, { pekaHuruf: true }),
             )!);
         }
         const rows = await db.select().from(klasifikasiArsip)
@@ -309,8 +310,8 @@ class JRAService {
         if (filters.activeOnly !== false) conditions.push(eq(jadwalRetensiArsip.isActive, true));
         if (filters.search) {
             conditions.push(or(
-                like(jadwalRetensiArsip.kode, `%${filters.search}%`),
-                like(jadwalRetensiArsip.uraian, `%${filters.search}%`),
+                memuatTeks(jadwalRetensiArsip.kode, filters.search, { pekaHuruf: true }),
+                memuatTeks(jadwalRetensiArsip.uraian, filters.search, { pekaHuruf: true }),
             )!);
         }
         const rows = await db.select().from(jadwalRetensiArsip)

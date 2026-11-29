@@ -1,4 +1,5 @@
-import { and, desc, eq, ilike, or, sql, type SQL } from 'drizzle-orm';
+import { and, desc, eq, or, sql, type SQL } from 'drizzle-orm';
+import { memuatTeks } from '../utils/cari-teks.js';
 import { db } from '../config/database';
 import { suratKeluar, suratMasuk } from '../db/schema';
 import { ConflictError, NotFoundError } from '../utils/errors.js';
@@ -88,8 +89,7 @@ function kondisiDaftar(jenis: JenisSuratTerhapus, filter: DaftarSuratTerhapusFil
     if (kondisiKelas) conditions.push(kondisiKelas);
     const cari = filter.search?.trim();
     if (cari) {
-        const pola = `%${cari}%`;
-        conditions.push(or(ilike(tabel.perihal, pola), ilike(tabel.nomorSurat, pola))!);
+        conditions.push(or(memuatTeks(tabel.perihal, cari), memuatTeks(tabel.nomorSurat, cari))!);
     }
     return conditions;
 }

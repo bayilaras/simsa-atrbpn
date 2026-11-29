@@ -634,7 +634,7 @@ export const createAutentikasiSchema = z.object({
     nomorBeritaAcara: z.string().min(1, 'Nomor berita acara wajib diisi').max(100),
     tanggalAutentikasi: dateSchema,
     kegiatan: z.string().min(1, 'Kegiatan wajib diisi').max(255),
-    itemArsipIds: z.array(uuidSchema).min(1, 'Pilih minimal satu arsip'),
+    itemArsipIds: z.array(uuidSchema).min(1, 'Pilih minimal satu arsip').max(200, 'Pilih paling banyak 200 arsip dalam satu berita acara'),
     // Optional overrides for PDF generation if needed
     jabatanPenandaTangan: z.string().max(100).optional(),
     tempatDilakukan: z.string().max(150).optional(),

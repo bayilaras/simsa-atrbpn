@@ -45,7 +45,7 @@ describe('catalog read error boundaries', () => {
         expect(response.body.code).toBe('INTERNAL_ERROR');
         expect(response.text).not.toContain('private-database-query');
     });
-    it.each(['/klasifikasi?ruleSetId=missing', '/jra?ruleSetId=missing'])('preserves an explicitly missing version as 404 on %s', async path => {
+    it.each(['/klasifikasi?ruleSetId=99999999-0000-4000-8000-000000000000', '/jra?ruleSetId=99999999-0000-4000-8000-000000000000'])('preserves an explicitly missing version as 404 on %s', async path => {
         mocks.read.mockRejectedValue(new NotFoundError('Versi aturan'));
         const response = await request(app).get(path);
         expect(response.status).toBe(404);

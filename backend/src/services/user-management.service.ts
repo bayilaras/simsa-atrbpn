@@ -138,7 +138,7 @@ async function validateCreatePrerequisites(
     const [existingUser] = await tx
         .select({ id: users.id })
         .from(users)
-        .where(ilike(users.email, normalizedEmail))
+        .where(sql`lower(${users.email}) = ${normalizedEmail}`)
         .limit(1);
     if (existingUser) throw new ValidationError('Email sudah terdaftar');
 

@@ -257,6 +257,7 @@ router.post('/', canWriteMiddleware(), async (req: AuthRequest, res: Response, n
         }
 
         if (!ENTITY_TYPES.has(sourceType) || !ENTITY_TYPES.has(targetType) ||
+            typeof sourceId !== 'string' || typeof targetId !== 'string' ||
             !UUID_PATTERN.test(sourceId) || !UUID_PATTERN.test(targetId) ||
             !RELATION_TYPES.has(jenisRelasi) ||
             (keterangan !== undefined && (typeof keterangan !== 'string' || keterangan.length > 2000))) {
