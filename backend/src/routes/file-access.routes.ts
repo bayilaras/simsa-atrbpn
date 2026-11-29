@@ -11,6 +11,7 @@ import { recordAccessService, RecordEntityType } from '../services/record-access
 import { isFileReleased, quarantinedFileScanState } from '../services/file-release-policy.js';
 import { berkasHanyaTayang } from '../services/access/berkas-akses.js';
 import { createLogger } from '../utils/logger';
+import { contentDisposition } from '../utils/content-disposition.js';
 import {
     normalizeStoredObjectLocator,
     requireImmutableObjectGeneration,
@@ -24,10 +25,6 @@ router.use('/:entityType/:entityId', validateIdParam('entityId'));
 
 function normalizeBlobLocator(value: string | null | undefined): string | null {
     return normalizeStoredObjectLocator(value);
-}
-
-function safeFileName(value: string | null | undefined, fallback: string): string {
-    return (value || fallback).replace(/[\r\n"\\/]/g, '_');
 }
 
 async function streamAuthorizedFile(
@@ -112,10 +109,8 @@ async function streamAuthorizedFile(
         }
         if (!stored) return res.status(404).json({ error: 'File not found', message: 'Berkas tidak ditemukan.' });
 
-        const disposition = download ? 'attachment' : 'inline';
-        const fileName = safeFileName(details.fileName, stored.fileName);
         res.setHeader('Content-Type', stored.mimeType);
-        res.setHeader('Content-Disposition', `${disposition}; filename="${fileName}"; filename*=UTF-8''${encodeURIComponent(fileName)}`);
+        res.setHeader('Content-Disposition', contentDisposition(download ? 'attachment' : 'inline', details.fileName, stored.fileName));
         res.setHeader('Cache-Control', 'private, no-store, max-age=0');
         res.setHeader('Pragma', 'no-cache');
         res.setHeader('X-Content-Type-Options', 'nosniff');

@@ -2,6 +2,7 @@ import { Router, type NextFunction, type Response } from 'express';
 import multer from 'multer';
 import { authMiddleware, type AuthRequest } from '../middlewares/auth.middleware';
 import { sanitizeMultipartInput } from '../middlewares/sanitize.middleware.js';
+import { contentDisposition } from '../utils/content-disposition.js';
 import { roleMiddleware } from '../middlewares/role.middleware';
 import { uploadLimiter } from '../middlewares/rate-limiter.middleware';
 import {
@@ -81,14 +82,6 @@ function auditContext(req: AuthRequest, reason?: string) {
     };
 }
 
-function sourceContentDisposition(fileName: string, download: boolean): string {
-    const asciiName = fileName.replace(/[^\x20-\x7e]|["\\]/g, '_');
-    const encodedName = encodeURIComponent(fileName).replace(/['()*]/g, (character) => (
-        `%${character.charCodeAt(0).toString(16).toUpperCase()}`
-    ));
-    return `${download ? 'attachment' : 'inline'}; filename="${asciiName}"; filename*=UTF-8''${encodedName}`;
-}
-
 router.get(
     '/',
     validateQuery(listRegulatoryRuleSetsQuerySchema),
@@ -144,7 +137,7 @@ router.get(
 
             res.setHeader('Content-Type', 'application/pdf');
             res.setHeader('Content-Length', String(source.sizeBytes));
-            res.setHeader('Content-Disposition', sourceContentDisposition(source.fileName, download));
+            res.setHeader('Content-Disposition', contentDisposition(download ? 'attachment' : 'inline', source.fileName, 'sumber-regulasi.pdf'));
             res.setHeader('Cache-Control', 'private, no-store, max-age=0');
             res.setHeader('Pragma', 'no-cache');
             res.setHeader('X-Content-Type-Options', 'nosniff');

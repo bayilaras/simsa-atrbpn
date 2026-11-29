@@ -20,6 +20,12 @@ export const IMPORT_FILE_LIMITS = Object.freeze({
     rows: GOOGLE_SHEETS_LIMITS.rows,
     columns: GOOGLE_SHEETS_LIMITS.columns,
     fieldBytes: GOOGLE_SHEETS_LIMITS.fieldBytes,
+    // exceljs creates an object for every cell a merge or a defined name
+    // covers, and compares each merge with every earlier one on its tab.
+    // Registers merge a title or a few headings and name a filter range.
+    merges: 2_000,
+    mergedCells: 100_000,
+    namedCells: 100_000,
 });
 
 export type ImportFileFormat = 'csv' | 'xlsx';
@@ -186,11 +192,117 @@ function inflateEntry(buffer: Buffer, entry: ZipEntry): Buffer {
     return inflated;
 }
 
+const XML_ENTITY = /&(?:#x([0-9a-f]+)|#(\d+)|(amp|lt|gt|quot|apos));/gi;
+const NAMED_XML_ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
+
+/** XML text or an attribute value as the XML parser hands it to exceljs. */
+function xmlText(raw: string): string {
+    return raw.replace(XML_ENTITY, (whole, hex: string | undefined, decimal: string | undefined, name: string | undefined) => {
+        if (name) return NAMED_XML_ENTITIES[name.toLowerCase()];
+        const code = Number.parseInt(hex ?? decimal!, hex ? 16 : 10);
+        return code <= 0x10ffff ? String.fromCodePoint(code) : whole;
+    });
+}
+
+/**
+ * The attributes and, if asked, the text of each `<name …>` element, in one
+ * forward pass. Comments and CDATA are not told apart, so a range in them is
+ * counted too: a count may come out higher than what exceljs reads, never lower.
+ */
+function* xmlElements(xml: string, name: string, withText: boolean): Generator<{ attributes: string; text: string }> {
+    const open = `<${name}`;
+    const close = `</${name}`;
+    let from = 0;
+    while ((from = xml.indexOf(open, from)) !== -1) {
+        const start = from + open.length;
+        // `<mergeCells` and `<definedNames` are other elements.
+        if (!/[\s/>]/.test(xml[start] ?? '')) { from = start; continue; }
+        const tagEnd = xml.indexOf('>', start);
+        if (tagEnd === -1) return;
+        const attributes = xml.slice(start, tagEnd);
+        if (!withText || xml[tagEnd - 1] === '/') {
+            yield { attributes, text: '' };
+            from = tagEnd + 1;
+            continue;
+        }
+        const end = xml.indexOf(close, tagEnd + 1);
+        yield { attributes, text: xml.slice(tagEnd + 1, end === -1 ? xml.length : end) };
+        if (end === -1) return;
+        from = end + close.length;
+    }
+}
+
+const EXCEL_MAX_ROW = 1_048_576;
+const EXCEL_MAX_COLUMN = 16_384;
+const CELL_REFERENCE = /^\$?([A-Z]{1,3})\$?(\d{1,7})$/;
+
+function columnNumber(letters: string): number {
+    let column = 0;
+    for (const letter of letters) column = column * 26 + letter.charCodeAt(0) - 64;
+    return column;
+}
+
+/** The number of cells of `A1` or `A1:B2`; null when it is not a cell range on an Excel sheet. */
+function rangeCellCount(range: string): number | null {
+    const corners = range.split(':');
+    if (corners.length > 2) return null;
+    const cells = corners.map(corner => CELL_REFERENCE.exec(corner.toUpperCase()));
+    if (cells.some(cell => !cell)) return null;
+    const rows = cells.map(cell => Number(cell![2]));
+    const columns = cells.map(cell => columnNumber(cell![1]));
+    if (rows.some(row => row < 1 || row > EXCEL_MAX_ROW) || columns.some(column => column > EXCEL_MAX_COLUMN)) return null;
+    return (Math.abs(rows[0] - rows.at(-1)!) + 1) * (Math.abs(columns[0] - columns.at(-1)!) + 1);
+}
+
+const MERGE_REFERENCE = /(?:^|\s)ref\s*=\s*(?:"([^"]*)"|'([^']*)')/;
+// What exceljs takes as a range in a defined name ($A$1 or $A$1:$B$2); other names are formulas it skips.
+const NAMED_RANGE = /\$(\w+)\$(\d+)(?::\$(\w+)\$(\d+))?/g;
+
+/**
+ * Bound the merged ranges and defined names before exceljs expands them.
+ * Every XML part is read, not only the tabs exceljs opens, which can only
+ * count more.
+ */
+function assertDeclaredRanges(parts: Map<string, Buffer>): void {
+    const damaged = () => new ValidationError('Isi berkas XLSX rusak. Simpan ulang sebagai Excel Workbook (.xlsx).');
+    const tooManyMerges = () => new PayloadTooLargeError(
+        'Buku kerja memuat sel gabungan (merge) yang terlalu luas atau terlalu banyak. Batalkan gabungan sel di luar judul tabel, lalu simpan ulang.',
+    );
+    let merges = 0;
+    let mergedCells = 0;
+    let namedCells = 0;
+    for (const [name, data] of parts) {
+        if (!name.endsWith('.xml')) continue;
+        const xml = data.toString('utf8');
+        for (const { attributes } of xmlElements(xml, 'mergeCell', false)) {
+            const reference = MERGE_REFERENCE.exec(attributes);
+            const cells = reference ? rangeCellCount(xmlText(reference[1] ?? reference[2])) : null;
+            if (cells === null) throw damaged();
+            merges++;
+            mergedCells += cells;
+            if (merges > IMPORT_FILE_LIMITS.merges || mergedCells > IMPORT_FILE_LIMITS.mergedCells) throw tooManyMerges();
+        }
+        for (const { text } of xmlElements(xml, 'definedName', true)) {
+            for (const [, firstColumn, firstRow, lastColumn, lastRow] of xmlText(text.replace(/<!\[CDATA\[|\]\]>/g, '')).matchAll(NAMED_RANGE)) {
+                const cells = rangeCellCount(lastColumn ? `${firstColumn}${firstRow}:${lastColumn}${lastRow}` : `${firstColumn}${firstRow}`);
+                // A reference past the sheet edge counts as over the limit.
+                namedCells += cells ?? Number.POSITIVE_INFINITY;
+                if (namedCells > IMPORT_FILE_LIMITS.namedCells) {
+                    throw new PayloadTooLargeError(
+                        'Buku kerja memuat nama rentang (Name Manager) yang terlalu luas. Hapus nama rentang yang tidak diperlukan, lalu simpan ulang.',
+                    );
+                }
+            }
+        }
+    }
+}
+
 /**
  * Check an XLSX package and return its parts. Every bound exceljs could
  * exceed while decompressing is enforced here first: part count, the
- * declared and actual unpacked size, encryption, macros, and the workbook
- * content type.
+ * declared and actual unpacked size, encryption, macros, the workbook
+ * content type, and the merged ranges and defined names exceljs expands
+ * cell by cell.
  */
 export function unpackXlsx(buffer: Buffer): Map<string, Buffer> {
     const entries = zipEntries(buffer);
@@ -214,6 +326,7 @@ export function unpackXlsx(buffer: Buffer): Map<string, Buffer> {
     if (!types.includes(WORKBOOK_TYPE) || !parts.has('xl/workbook.xml')) {
         throw new ValidationError('Isi berkas bukan buku kerja XLSX. Simpan sebagai Excel Workbook (.xlsx), bukan templat.');
     }
+    assertDeclaredRanges(parts);
     return parts;
 }
 
@@ -223,7 +336,8 @@ async function loadWorkbook(buffer: Buffer): Promise<ExcelJS.Workbook> {
     const workbook = new Workbook();
     try {
         // exceljs expands every data-validation range cell by cell; a whole-column list would never finish.
-        await workbook.xlsx.load(buffer as unknown as ExcelJS.Buffer, { ignoreNodes: ['dataValidations', 'conditionalFormatting', 'extLst'] } as ExcelJS.XlsxReadOptions);
+        // Column formats (cols) become one object per column up to their max; the rows never need them.
+        await workbook.xlsx.load(buffer as unknown as ExcelJS.Buffer, { ignoreNodes: ['dataValidations', 'conditionalFormatting', 'extLst', 'cols'] } as ExcelJS.XlsxReadOptions);
     } catch {
         throw new ValidationError('Berkas XLSX tidak dapat dibaca. Buka di Excel lalu simpan ulang sebagai Excel Workbook (.xlsx).');
     }
