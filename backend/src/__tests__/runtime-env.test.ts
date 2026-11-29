@@ -194,3 +194,57 @@ describe('runtime-specific environment validation', () => {
         })).not.toThrow();
     });
 });
+
+describe('automation secret startup warnings', () => {
+    const onDemandApi = {
+        ...deployedApi,
+        OBJECT_STORAGE_PROVIDER: 'vercel-blob',
+        CLAMAV_TRANSPORT: 'native',
+        MALWARE_SCAN_WORKER_RUNTIME: 'on-demand',
+    };
+    const automation = {
+        CRON_SECRET: 'c'.repeat(32),
+        OPERATIONS_MONITOR_TOKEN: 'm'.repeat(32),
+        MALWARE_SCAN_DISPATCH_TOKEN: 'd'.repeat(43),
+    };
+    const warnings = (source: NodeJS.ProcessEnv) => {
+        const write = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+        try {
+            expect(() => validateRuntimeEnv('api', source)).not.toThrow();
+            return write.mock.calls.map(([line]) => String(line))
+                .filter(line => line.includes('automation_secret_invalid'))
+                .map(line => JSON.parse(line) as { event: string; variable: string });
+        } finally {
+            write.mockRestore();
+        }
+    };
+
+    it('names each missing or short automation secret without failing startup', () => {
+        const logged = warnings({ ...onDemandApi, CRON_SECRET: 'short-cron-value' });
+        expect(logged.map(entry => entry.variable)).toEqual([
+            'CRON_SECRET', 'OPERATIONS_MONITOR_TOKEN', 'MALWARE_SCAN_DISPATCH_TOKEN',
+        ]);
+        expect(JSON.stringify(logged)).not.toContain('short-cron-value');
+    });
+
+    it('rejects a dispatch token the scan dispatcher would refuse', () => {
+        const logged = warnings({ ...onDemandApi, ...automation, MALWARE_SCAN_DISPATCH_TOKEN: 'd'.repeat(32) });
+        expect(logged.map(entry => entry.variable)).toEqual(['MALWARE_SCAN_DISPATCH_TOKEN']);
+    });
+
+    it('stays quiet when every automation secret is configured', () => {
+        expect(warnings({ ...onDemandApi, ...automation })).toEqual([]);
+    });
+
+    it('does not require the dispatch token without the on-demand scanner', () => {
+        const { MALWARE_SCAN_DISPATCH_TOKEN: _unused, ...cronOnly } = automation;
+        expect(warnings({ ...deployedApi, ...cronOnly })).toEqual([]);
+    });
+
+    it('does not warn outside the Vercel production deployment', () => {
+        expect(warnings({ ...onDemandApi, VERCEL_ENV: 'preview',
+            VERCEL_BLOB_CALLBACK_URL: 'https://callback-preview.example.go.id' })).toEqual([]);
+        expect(warnings({ ...onDemandApi, VERCEL: '', VERCEL_ENV: '',
+            VERCEL_BLOB_CALLBACK_URL: 'https://api.example.go.id' })).toEqual([]);
+    });
+});

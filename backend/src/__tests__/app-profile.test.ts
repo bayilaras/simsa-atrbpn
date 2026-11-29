@@ -171,7 +171,19 @@ describe('backend application profile', () => {
             'utf8',
         ));
 
-        expect(vercelConfig.headers).toBeUndefined();
+        // Static headers exist only for the landing page served from public/
+        // before the rewrite (Helmet never sees it); API routes get theirs
+        // from Express, and no static rule may carry CORS headers.
+        const rules = vercelConfig.headers as Array<{ source: string; headers: Array<{ key: string; value: string }> }>;
+        expect(rules.map(rule => rule.source)).toEqual(['/', '/index.html']);
+        for (const rule of rules) {
+            const headers = Object.fromEntries(rule.headers.map(({ key, value }) => [key.toLowerCase(), value]));
+            expect(Object.keys(headers).some(key => key.startsWith('access-control-'))).toBe(false);
+            expect(headers['content-security-policy']).toMatch(/^default-src 'none';/);
+            expect(headers['x-frame-options']).toBe('DENY');
+            expect(headers['x-content-type-options']).toBe('nosniff');
+            expect(headers['referrer-policy']).toBe('no-referrer');
+        }
     });
 
     it('keeps every API response out of the browser HTTP cache', async () => {

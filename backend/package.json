@@ -26,7 +26,7 @@
     "start:file-fixity": "node dist/workers/file-fixity.js",
     "dev:file-fixity": "tsx src/workers/file-fixity.ts",
     "smoke:clamav": "tsx scripts/clamav-smoke.ts",
-    "db:generate": "drizzle-kit generate",
+    "db:generate": "node -e \"console.error('Migrations are written by hand: add src/db/migrations/NNNN_name.sql, append its entry to src/db/migrations/meta/_journal.json, then run npm run test:migration-manifest from the repository root. drizzle-kit snapshots stop at 0007, so drizzle-kit generate would emit a bogus migration.');process.exit(1)\"",
     "db:roles:bootstrap": "node scripts/apply-database-role-bootstrap.mjs",
     "db:grants:converge": "node scripts/apply-database-grant-convergence.mjs",
     "db:migrate": "node scripts/migrate-database.mjs",
