@@ -1,3 +1,4 @@
+import { tautanDokumenAman } from '@/lib/surat-form-payload';
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { useParams, useNavigate, Link } from 'react-router-dom'
 import {
@@ -316,9 +317,11 @@ export default function SuratKeluarDetail() {
                             variant="ghost"
                             size="icon"
                             className="text-white/80 hover:text-white hover:bg-card/10 shrink-0"
+                            aria-label="Kembali ke halaman sebelumnya"
+                            title="Kembali ke halaman sebelumnya"
                             onClick={() => navigate(-1)}
                         >
-                            <ArrowLeft className="h-5 w-5" />
+                            <ArrowLeft aria-hidden="true" className="h-5 w-5" />
                         </Button>
                         <div className="flex items-center gap-4">
                             <div className="bg-card/20 p-3 rounded-xl backdrop-blur-sm shrink-0 hidden sm:flex">
@@ -544,7 +547,7 @@ export default function SuratKeluarDetail() {
                                     <div className="space-y-2">
                                         <label className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Link Dokumen</label>
                                         <a
-                                            href={surat.linkDokumen}
+                                            href={tautanDokumenAman(surat.linkDokumen) || undefined}
                                             target="_blank"
                                             rel="noopener noreferrer"
                                             className="flex items-center gap-3 p-3 bg-blue-50 dark:bg-blue-950/30 rounded-lg border border-blue-100 dark:border-blue-900/50 hover:bg-blue-100 dark:hover:bg-blue-950/50 transition-colors group"

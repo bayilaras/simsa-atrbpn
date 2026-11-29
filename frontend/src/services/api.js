@@ -284,7 +284,8 @@ export class ApiClient {
             // happen after the server already processed a mutation, so re-sending a
             // POST/PUT/PATCH/DELETE would duplicate it.
             if (SAFE_METHODS.includes(method) && retryCount < this._maxRetries) {
-                console.warn(`[API] Network error on ${endpoint}, retrying in ${this._retryDelayMs}ms...`);
+                // Kata pencarian di kueri tidak ikut tercatat di konsol.
+                console.warn(`[API] Network error on ${String(endpoint).split('?')[0]}, retrying in ${this._retryDelayMs}ms...`);
                 await scope.run(() => retryDelay(this._retryDelayMs, scope.signal));
                 return this._request(endpoint, options, retryCount + 1, scope, onDispatch);
             }
@@ -364,7 +365,17 @@ export class ApiClient {
         if (responseType === 'arrayBuffer') return scope.run(() => response.arrayBuffer());
         if (responseType === 'text') return scope.run(() => response.text());
         if (response.status === 204) return null;
-        return scope.run(() => response.json());
+        try {
+            return await scope.run(() => response.json());
+        } catch (error) {
+            if (scope.signal.aborted || error?.name === 'AbortError') throw error;
+            // Jawaban 200 yang bukan JSON, mis. halaman masuk proxy jaringan
+            // kantor: pengguna mendapat penjelasan, bukan pesan SyntaxError.
+            const bukanJson = new Error('Server mengirim jawaban yang tidak dapat dibaca. Periksa koneksi jaringan (misalnya halaman masuk proxy atau Wi-Fi), lalu muat ulang halaman.', { cause: error });
+            bukanJson.code = 'INVALID_RESPONSE';
+            bukanJson.status = response.status;
+            throw bukanJson;
+        }
     }
 
     get(endpoint, params = {}, options = {}) {

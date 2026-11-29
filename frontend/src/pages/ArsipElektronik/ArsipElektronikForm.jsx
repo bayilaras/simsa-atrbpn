@@ -21,7 +21,7 @@ import { FileScanStatus } from '@/components/FileScanStatus'
 
 const MINIMUM_DPI = { paper: 300, cartographic: 400, photo: 600 }
 
-export default function ArsipElektronikForm({ open, onOpenChange, form, setForm, onSubmit }) {
+export default function ArsipElektronikForm({ open, onOpenChange, form, setForm, onSubmit, menyimpan = false }) {
     const { capabilities } = useAppConfig()
     const [pickerOpen, setPickerOpen] = useState(false)
     const [search, setSearch] = useState('')
@@ -288,8 +288,8 @@ export default function ArsipElektronikForm({ open, onOpenChange, form, setForm,
                         {error && <p className="rounded-md bg-destructive/10 p-3 text-sm text-destructive">{error}</p>}
                     </div>
                     <DialogFooter sticky>
-                        <Button variant="outline" disabled={uploading} onClick={() => onOpenChange(false)}>Batal</Button>
-                        <Button onClick={onSubmit} disabled={!form.fileAttachmentId || uploading}>
+                        <Button variant="outline" disabled={uploading || menyimpan} onClick={() => onOpenChange(false)}>Batal</Button>
+                        <Button onClick={onSubmit} disabled={!form.fileAttachmentId || uploading || menyimpan}>
                             <Upload className="mr-2 h-4 w-4" /> Registrasikan
                         </Button>
                     </DialogFooter>

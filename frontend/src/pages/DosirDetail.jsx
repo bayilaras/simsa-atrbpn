@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
 import { useParams, useNavigate, Link } from 'react-router-dom'
 import {
     Card, CardContent, CardHeader, CardTitle, CardDescription
@@ -76,6 +76,9 @@ export default function DosirDetail() {
     const navigate = useNavigate()
     const { canWrite } = useAuth()
     const { toast } = useToast()
+    // Pemuat data tidak bergantung pada identitas toast, sehingga tidak dimuat ulang saat identitasnya berganti.
+    const toastRef = useRef(toast)
+    useEffect(() => { toastRef.current = toast }, [toast])
     const [konfirmasi, dialogKonfirmasi] = useKonfirmasi()
     const [dosir, setDosir] = useState(null)
     const [timeline, setTimeline] = useState([])
@@ -83,6 +86,8 @@ export default function DosirDetail() {
     const [editing, setEditing] = useState(false)
     const [editForm, setEditForm] = useState({})
     const [saveLoading, setSaveLoading] = useState(false)
+    // Gagal dimuat (jaringan, server) berbeda dari "tidak ditemukan".
+    const [gagalMuat, setGagalMuat] = useState(false)
     const [saveError, setSaveError] = useState('')
     const [activeTab, setActiveTab] = useState('timeline')
     const [addSurat, setAddSurat] = useState({ open: false, jenis: 'masuk' })
@@ -96,6 +101,7 @@ export default function DosirDetail() {
                 dosirService.getById(id),
                 dosirService.getTimeline(id),
             ])
+            setGagalMuat(false)
             setDosir(dosirRes)
             setTimeline(timelineRes || [])
             setEditForm({
@@ -108,6 +114,12 @@ export default function DosirDetail() {
             })
         } catch (error) {
             console.error('Error fetching dosir:', error)
+            if (silent) {
+                // Halaman tetap menampilkan data sebelumnya; pengguna diberi tahu bahwa itu belum yang terbaru.
+                toastRef.current({ title: 'Data terbaru belum dapat dimuat', description: 'Dosir yang tampil mungkin belum memuat perubahan terakhir. Muat ulang halaman untuk mencoba lagi.', variant: 'destructive' })
+            } else {
+                setGagalMuat(error?.status !== 404)
+            }
         } finally {
             setLoading(false)
         }
@@ -177,6 +189,23 @@ export default function DosirDetail() {
                 <div className="flex flex-col items-center gap-2">
                     <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-r-transparent" />
                     <p className="text-muted-foreground animate-pulse">Memuat data dosir...</p>
+                </div>
+            </div>
+        )
+    }
+
+    if (!dosir && gagalMuat) {
+        return (
+            <div role="alert" className="p-8 max-w-md mx-auto mt-20 text-center">
+                <FolderOpen className="h-16 w-16 mx-auto text-muted-foreground mb-4" />
+                <h2 className="text-2xl font-bold mb-2">Dosir Gagal Dimuat</h2>
+                <p className="text-muted-foreground mb-6">Data dosir belum dapat dimuat. Dosir ini belum tentu terhapus; periksa koneksi, lalu coba lagi.</p>
+                <div className="flex flex-wrap justify-center gap-2">
+                    <Button onClick={() => fetchData()}>Coba lagi</Button>
+                    <Button variant="outline" onClick={() => navigate('/dosir')}>
+                        <ArrowLeft className="h-4 w-4 mr-2" />
+                        Kembali ke Daftar
+                    </Button>
                 </div>
             </div>
         )

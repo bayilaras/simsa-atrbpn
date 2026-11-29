@@ -47,6 +47,11 @@ it('loads only the requested printable template and preserves navigation and pri
     expect(screen.queryByRole('heading', { name: 'Template peminjaman arsip' })).not.toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'Buka Arsip Terjaga' })).not.toBeInTheDocument()
 
+    // "1abc" bukan Formulir 1: hanya bilangan bulat yang dikenali.
+    await act(async () => { await router.navigate('/formulir/cetak/1abc') })
+    await waitFor(() => expect(screen.getByText('Formulir tidak ditemukan')).toBeInTheDocument())
+    expect(screen.queryByRole('heading', { name: 'Template peminjaman arsip' })).not.toBeInTheDocument()
+
     await act(async () => { await router.navigate('/formulir/cetak/99') })
     await waitFor(() => expect(screen.getByText('Formulir tidak ditemukan')).toBeInTheDocument())
     expect(templates.firstRequested).toHaveBeenCalledOnce()

@@ -10,6 +10,17 @@ export function buildSuratFormPayload(formData, unitKerjaId, fileUploadsEnabled)
 }
 
 export const PESAN_LINK_DOKUMEN_TIDAK_VALID = 'Link dokumen harus berupa alamat lengkap, misalnya https://contoh.go.id/berkas'
+export const PESAN_LINK_DOKUMEN_BUKAN_WEB = 'Link dokumen harus diawali http:// atau https://'
+
+/** Alamat web (http atau https) yang aman dijadikan tautan; selain itu null. */
+export function tautanDokumenAman(value) {
+    try {
+        const url = new URL(String(value ?? ''))
+        return url.protocol === 'http:' || url.protocol === 'https:' ? url.href : null
+    } catch {
+        return null
+    }
+}
 export const CATATAN_LAMPIRAN_OPSIONAL = 'Link dokumen dan berkas tidak wajib diisi.'
 export const PETUNJUK_LAMPIRAN_MENYUSUL = 'Surat dapat disimpan tanpa lampiran; hasil pindai dapat ditambahkan nanti lewat menu Edit Surat.'
 // Surat keluar hanya dapat diubah selama masih draf atau ditolak.
@@ -22,8 +33,9 @@ export function linkDokumenError(value) {
     // new URL, bukan URL.canParse: peramban kantor yang lebih lama belum mengenalnya.
     try {
         new URL(link)
-        return null
     } catch {
         return PESAN_LINK_DOKUMEN_TIDAK_VALID
     }
+    // Skema lain (mailto:, javascript:, file:) bukan alamat dokumen.
+    return tautanDokumenAman(link) ? null : PESAN_LINK_DOKUMEN_BUKAN_WEB
 }

@@ -308,3 +308,21 @@ it('shows nothing when the answer arrives after the traced document was released
     expect(screen.queryByRole('link', { name: /Undangan rapat/ })).toBeNull();
     expect(screen.queryByText('Memuat tunjuk silang...')).toBeNull();
 });
+
+it('says the list failed to load instead of "no data", and retries', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    mocks.user = { id: 'u9', role: 'super_admin' };
+    mocks.getAll.mockRejectedValueOnce(new Error('Tidak dapat terhubung ke server.'));
+    renderPage();
+    // Radix Tabs berpindah pada mouseDown.
+    fireEvent.mouseDown(await screen.findByRole('tab', { name: 'Daftar Tunjuk Silang' }));
+
+    expect(await screen.findByRole('heading', { name: 'Daftar tunjuk silang gagal dimuat' })).toBeInTheDocument();
+    expect(screen.queryByText('Tidak ada data tunjuk silang ditemukan')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Coba lagi' }));
+
+    expect(await screen.findByText('Tidak ada data tunjuk silang ditemukan')).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Daftar tunjuk silang gagal dimuat' })).toBeNull();
+    expect(mocks.getAll).toHaveBeenCalledTimes(2);
+});

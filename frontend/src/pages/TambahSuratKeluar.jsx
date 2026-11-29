@@ -1,8 +1,9 @@
 import { CATATAN_LAMPIRAN_OPSIONAL, PETUNJUK_LAMPIRAN_MENYUSUL_KELUAR, buildSuratFormPayload, linkDokumenError } from '@/lib/surat-form-payload'
 import { buildSuratArchiveSelection, readSuratArchiveSelection, selectedSuratArchiveRules, validateSuratArchiveSelection } from '@/lib/surat-archive-selection'
 import { archiveUploadError } from '@/lib/archive-upload';
+import { BATAS_ISIAN_SURAT_KELUAR, galatPanjangIsian, PESAN_UNGGAH_DIBATALKAN, unggahDibatalkan } from '@/lib/periksa-isian-surat';
 import { JENIS_NASKAH_DINAS } from '@/lib/jenis-naskah';
-import { createElement, useCallback, useState, useRef, useEffect } from 'react';
+import { useCallback, useState, useRef, useEffect } from 'react';
 import { Link, useNavigate, useParams, useLocation, useSearchParams } from 'react-router-dom';
 import { useAuth } from '@/context/AuthContext';
 import { useAppConfig } from '@/context/app-config-context';
@@ -43,6 +44,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Badge } from '@/components/ui/badge';
+import { IndikatorGulir, KepalaBagian } from '@/components/surat/KerangkaFormulirSurat';
 import {
     Select,
     SelectContent,
@@ -53,6 +55,7 @@ import {
 import { gantiPesanPeramban } from '@/lib/pesan-peramban';
 import { SearchableSelect } from '@/components/ui/searchable-select';
 import { Alert, AlertDescription } from '@/components/ui/alert';
+import GagalMuatSurat from '@/components/GagalMuatSurat';
 import {
     Send,
     ChevronLeft,
@@ -82,6 +85,11 @@ const KLASIFIKASI_KEAMANAN_OPTIONS = [
     { value: 'sangat_rahasia', label: 'Sangat Rahasia' },
 ];
 
+// Kepala bagian di tingkat modul: identitasnya tetap di setiap render formulir.
+function SectionHeader(props) {
+    return <KepalaBagian warna="emerald" {...props} />;
+}
+
 export default function TambahSuratKeluar({ mode: modeProp } = {}) {
     const { id } = useParams(); // Get ID from URL for edit mode
     const isEditMode = Boolean(id);
@@ -105,6 +113,8 @@ export default function TambahSuratKeluar({ mode: modeProp } = {}) {
 
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [isLoading, setIsLoading] = useState(false);
+    // Edit: data surat gagal dimuat, formulir diganti pesan dengan Coba lagi.
+    const [gagalMuat, setGagalMuat] = useState(false);
     const [error, setError] = useState(null);
     const [fieldErrors, setFieldErrors] = useState({});
     const [success, setSuccess] = useState(false);
@@ -112,6 +122,10 @@ export default function TambahSuratKeluar({ mode: modeProp } = {}) {
     const [selectedFile, setSelectedFile] = useState(null);
     // Persen unggah berkas saat menyimpan; null bila tidak ada berkas yang diunggah.
     const [kemajuanUnggah, setKemajuanUnggah] = useState(null);
+    // Unggahan yang sedang berjalan dapat dibatalkan sampai berkasnya selesai
+    // diunggah; setelah itu surat sedang disimpan dan tidak dapat ditarik lagi.
+    const pembatalUnggahRef = useRef(null);
+    const [unggahBisaDibatalkan, setUnggahBisaDibatalkan] = useState(false);
     const [existingFile, setExistingFile] = useState(null);
     // Saat mencatat surat baru, isian dibaca dari teks PDF yang dipilih (modul opsional).
     const isiDariPdfAktif = !isEditMode && Boolean(filesEnabled) && capabilities.letterPdfPrefill === true;
@@ -144,6 +158,9 @@ export default function TambahSuratKeluar({ mode: modeProp } = {}) {
         return () => {
             mountedRef.current = false;
             clearTimeout(navigationTimerRef.current);
+            // Halaman ditinggalkan saat berkas masih diunggah: unggahan
+            // dihentikan agar surat tidak tersimpan di latar tanpa diketahui.
+            pembatalUnggahRef.current?.abort();
         };
     }, []);
 
@@ -208,6 +225,7 @@ export default function TambahSuratKeluar({ mode: modeProp } = {}) {
 
     const fetchSuratData = useCallback(async () => {
         setIsLoading(true);
+        setGagalMuat(false);
         try {
             const data = await suratKeluarService.getById(id);
             // getById now succeeds cross-unit and reports how: 'owner' for the
@@ -287,7 +305,7 @@ export default function TambahSuratKeluar({ mode: modeProp } = {}) {
                 return;
             }
             console.error('Error fetching surat data:', err);
-            setError('Gagal memuat data surat');
+            setGagalMuat(true);
         } finally {
             setIsLoading(false);
         }
@@ -350,6 +368,8 @@ export default function TambahSuratKeluar({ mode: modeProp } = {}) {
     const namaBerkas = selectedFile?.name ?? null;
     useEffect(() => {
         if (!isDirty || tawaranDraf || saveLocked) return;
+        // Surat yang diubah baru punya draf setelah datanya dimuat.
+        if (isEditMode && !dimuat) return;
         simpanDraf({ formData, referensi, namaBerkas, ...(isEditMode ? { dimuat } : {}) });
     }, [dimuat, formData, isDirty, isEditMode, namaBerkas, referensi, saveLocked, simpanDraf, tawaranDraf]);
 
@@ -403,6 +423,8 @@ export default function TambahSuratKeluar({ mode: modeProp } = {}) {
             const validationError = archiveUploadError(file);
             if (validationError) {
                 setError(validationError);
+                // Berkas bernama sama (mis. setelah dikecilkan) dapat dipilih lagi.
+                e.target.value = '';
                 return;
             }
             setSelectedFile(file);
@@ -440,8 +462,12 @@ export default function TambahSuratKeluar({ mode: modeProp } = {}) {
         }
         const galatNoUrut = isEditMode ? null : galatNomorUrut(formData.noUrut, 'No. Urut');
         if (galatNoUrut) return { field: 'noUrut', message: galatNoUrut };
-        if (!formData.perihal) return { message: 'Perihal wajib diisi' };
+        // Isian hanya-spasi dan isian yang terlalu panjang ditolak di sini,
+        // sebelum berkas diunggah, bukan oleh server sesudahnya.
+        if (!formData.perihal?.trim()) return { field: 'perihal', message: 'Perihal wajib diisi' };
         if (!formData.kepada?.trim()) return { field: 'kepada', message: 'Kepada wajib diisi' };
+        const galatPanjang = galatPanjangIsian(formData, BATAS_ISIAN_SURAT_KELUAR, { kepada: 'Kepada' });
+        if (galatPanjang) return galatPanjang;
         // Lampiran opsional; link yang diketik tetap harus berupa alamat lengkap.
         const galatLink = filesEnabled ? linkDokumenError(formData.linkDokumen) : null;
         if (galatLink) return { field: 'linkDokumen', message: galatLink };
@@ -481,9 +507,16 @@ export default function TambahSuratKeluar({ mode: modeProp } = {}) {
         const berkasDiunggah = filesEnabled && selectedFile ? selectedFile : null;
         setKemajuanUnggah(berkasDiunggah ? 0 : null);
         // Opsi unggah hanya dikirim bila ada berkas; tanpa berkas pemanggilan layanan tetap tiga argumen.
+        const pembatal = berkasDiunggah ? new AbortController() : null;
+        pembatalUnggahRef.current = pembatal;
+        setUnggahBisaDibatalkan(Boolean(pembatal));
         const opsiUnggah = berkasDiunggah ? [{
             onProgress: ({ percentage } = {}) => {
                 if (mountedRef.current) setKemajuanUnggah(Math.min(100, Math.max(0, Math.round(Number(percentage) || 0))));
+            },
+            signal: pembatal.signal,
+            onUnggahSelesai: () => {
+                if (mountedRef.current) setUnggahBisaDibatalkan(false);
             },
         }] : [];
 
@@ -528,18 +561,27 @@ export default function TambahSuratKeluar({ mode: modeProp } = {}) {
         } catch (err) {
             if (!mountedRef.current) return;
             saveLockedRef.current = false;
+            if (unggahDibatalkan(err)) {
+                setError(PESAN_UNGGAH_DIBATALKAN);
+                setFieldErrors({});
+                return;
+            }
             // Galat validasi server membawa pesan per isian; tampilkan pesan itu, bukan "Validation failed".
             const rincian = Array.isArray(err?.details) ? err.details.filter(detail => detail?.message) : [];
             setError(rincian.map(detail => detail.message).join('; ') || err.message || 'Gagal menyimpan surat keluar');
             setFieldErrors(Object.fromEntries(rincian.filter(detail => detail.field).map(detail => [detail.field, detail.message])));
             setKonflikVersi(dataSudahBerubah(err));
         } finally {
+            if (pembatalUnggahRef.current === pembatal) pembatalUnggahRef.current = null;
             if (mountedRef.current) {
                 setIsSubmitting(false);
                 setKemajuanUnggah(null);
+                setUnggahBisaDibatalkan(false);
             }
         }
     };
+
+    const batalkanUnggah = () => pembatalUnggahRef.current?.abort();
 
     // Data diubah orang lain: muat ulang dari server; isian di formulir ini dibuang.
     const muatUlangData = () => {
@@ -560,45 +602,9 @@ export default function TambahSuratKeluar({ mode: modeProp } = {}) {
         return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
     };
 
-    // Section Header Component
-    const SectionHeader = ({ icon, title, description, step }) => (
-        <div className="flex items-start gap-3 pb-4 border-b border-border/50">
-            <div className="flex-shrink-0 w-8 h-8 rounded-full bg-emerald-500/10 flex items-center justify-center">
-                {createElement(icon, { className: 'h-4 w-4 text-emerald-600', 'aria-hidden': true })}
-            </div>
-
-            <div className="flex-1">
-                <div className="flex items-center gap-2">
-                    <h3 className="font-semibold text-foreground">{title}</h3>
-                    {step && (
-                        <Badge variant="outline" className="text-xs border-emerald-200 text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-500/15">
-                            Langkah {step}
-                        </Badge>
-                    )}
-                </div>
-                {description && (
-                    <p className="text-sm text-muted-foreground mt-0.5">{description}</p>
-                )}
-            </div>
-        </div>
-    );
-
     // Scroll to top on mount
     useEffect(() => {
         window.scrollTo(0, 0);
-    }, []);
-
-    // Progress Scroll Indicator
-    const [scrollProgress, setScrollProgress] = useState(0);
-    useEffect(() => {
-        const handleScroll = () => {
-            const totalScroll = document.documentElement.scrollTop;
-            const windowHeight = document.documentElement.scrollHeight - document.documentElement.clientHeight;
-            const scroll = `${totalScroll / windowHeight}`;
-            setScrollProgress(Number(scroll));
-        }
-        window.addEventListener('scroll', handleScroll);
-        return () => window.removeEventListener('scroll', handleScroll);
     }, []);
 
     if (isEditMode && isLoading) {
@@ -626,15 +632,20 @@ export default function TambahSuratKeluar({ mode: modeProp } = {}) {
         );
     }
 
+    if (isEditMode && gagalMuat) {
+        return (
+            <GagalMuatSurat
+                onCobaLagi={() => { void fetchSuratData(); }}
+                kembaliKe="/surat/keluar"
+                labelKembali="Kembali ke daftar surat keluar"
+            />
+        );
+    }
+
     return (
         <div className="max-w-4xl mx-auto space-y-6 pb-24 relative">
-            {/* Sticky Progress Bar */}
-            <div className="fixed top-0 left-0 right-0 h-1 bg-muted z-50">
-                <div
-                    className="h-full bg-emerald-600 transition-all duration-150"
-                    style={{ width: `${scrollProgress * 100}%` }}
-                />
-            </div>
+            {/* Indikator gulir menyimpan keadaannya sendiri; menggulir tidak merender ulang formulir. */}
+            <IndikatorGulir warna="emerald" />
 
             {/* Header */}
             <div className="flex items-center gap-4 pt-4">
@@ -1165,7 +1176,9 @@ export default function TambahSuratKeluar({ mode: modeProp } = {}) {
                 </Card>
                 )}
 
-                {/* Floating Action Bar */}
+                </fieldset>
+
+                {/* Floating Action Bar: di luar fieldset agar Batalkan unggah tetap dapat ditekan saat menyimpan. */}
                 <div className="fixed bottom-0 left-0 right-0 p-4 bg-card/80 backdrop-blur-md border-t border-border/50 z-40 flex items-center justify-between sm:justify-end gap-3 shadow-[0_-4px_6px_-1px_rgba(0,0,0,0.1)]">
                     <div className="mr-auto flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center">
                         <div className="hidden sm:block">
@@ -1173,9 +1186,15 @@ export default function TambahSuratKeluar({ mode: modeProp } = {}) {
                         </div>
                         <KemajuanUnggah persen={kemajuanUnggah} />
                     </div>
-                    <Button type="button" variant="outline" size="lg" disabled={saveLocked} onClick={batal} className="rounded-full px-6">
-                        Batal
-                    </Button>
+                    {unggahBisaDibatalkan ? (
+                        <Button type="button" variant="outline" size="lg" onClick={batalkanUnggah} className="rounded-full px-6">
+                            Batalkan unggah
+                        </Button>
+                    ) : (
+                        <Button type="button" variant="outline" size="lg" disabled={saveLocked} onClick={batal} className="rounded-full px-6">
+                            Batal
+                        </Button>
+                    )}
                     <Button
                         type="submit"
                         size="lg"
@@ -1195,7 +1214,6 @@ export default function TambahSuratKeluar({ mode: modeProp } = {}) {
                         )}
                     </Button>
                 </div>
-                </fieldset>
             </form>
 
             <DialogKonfirmasi

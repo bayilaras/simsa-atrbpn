@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo, useCallback } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { Button } from "@/components/ui/button"
+import { GagalMuatDaftar } from '@/components/GagalMuatDaftar'
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -145,6 +146,8 @@ export default function JadwalRetensi() {
     const [searchQuery, setSearchQuery] = useState('')
     const [treeData, setTreeData] = useState([])
     const [loading, setLoading] = useState(true)
+    // Gagal dimuat tidak boleh tampak sebagai "belum ada data".
+    const [gagalMuat, setGagalMuat] = useState(false)
     const [ruleSet, setRuleSet] = useState(null)
     const [dialogOpen, setDialogOpen] = useState(false)
     const [editMode, setEditMode] = useState(false)
@@ -178,9 +181,13 @@ export default function JadwalRetensi() {
             const response = await api.get(`/api/jra`, { format: 'tree', tipe: activeTab, ruleSetId })
             if (response.success) {
                 setTreeData(response.data)
+                setGagalMuat(false)
+            } else {
+                setGagalMuat(true)
             }
         } catch (error) {
             console.error('Gagal memuat data JRA:', error)
+            setGagalMuat(true)
         } finally {
             setLoading(false)
         }
@@ -480,6 +487,8 @@ export default function JadwalRetensi() {
                                 <Skeleton key={i} className="h-12 w-full" />
                             ))}
                         </div>
+                    ) : gagalMuat ? (
+                        <GagalMuatDaftar judul="Daftar JRA gagal dimuat" onCobaLagi={fetchData} />
                     ) : filteredData.length === 0 ? (
                         <div className="text-center py-16 text-muted-foreground">
                             <div className="p-4 bg-muted/50 rounded-full w-16 h-16 mx-auto mb-4 flex items-center justify-center">

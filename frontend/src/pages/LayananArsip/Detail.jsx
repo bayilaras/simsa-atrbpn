@@ -31,6 +31,8 @@ export default function LayananArsipDetail() {
     const { user } = useAuth();
     const canManage = ['super_admin', 'admin_unit', 'admin_dirjen', 'admin_sesditjen'].includes(user?.role);
     const [loading, setLoading] = useState(true);
+    // Gagal dimuat (jaringan, server) berbeda dari permohonan yang tidak ada.
+    const [gagalMuat, setGagalMuat] = useState(false);
     const [data, setData] = useState(null);
     const [processing, setProcessing] = useState(false);
 
@@ -44,8 +46,10 @@ export default function LayananArsipDetail() {
         try {
             const result = await layananArsipService.getById(id);
             setData(result);
+            setGagalMuat(false);
         } catch (error) {
             console.error(error);
+            setGagalMuat(error?.status !== 404);
             toast({ title: "Gagal", description: pesanGalat(error, "Gagal memuat detail permohonan"), variant: "destructive" });
         } finally {
             setLoading(false);
@@ -93,7 +97,25 @@ export default function LayananArsipDetail() {
             </div>
         );
     }
-    if (!data) return <div>Data tidak ditemukan</div>;
+    if (!data) {
+        return (
+            <div role="alert" className="mx-auto mt-20 max-w-md space-y-4 p-8 text-center">
+                <h2 className="text-2xl font-bold">{gagalMuat ? 'Permohonan Gagal Dimuat' : 'Permohonan Tidak Ditemukan'}</h2>
+                <p className="text-muted-foreground">
+                    {gagalMuat
+                        ? 'Detail permohonan belum dapat dimuat. Permohonan ini belum tentu terhapus; periksa koneksi, lalu coba lagi.'
+                        : 'Permohonan layanan yang Anda cari tidak tersedia atau telah dihapus.'}
+                </p>
+                <div className="flex flex-wrap justify-center gap-2">
+                    {gagalMuat && <Button type="button" onClick={() => fetchDetail()}>Coba lagi</Button>}
+                    <Button type="button" variant="outline" onClick={() => navigate('/layanan-arsip')}>
+                        <ArrowLeft aria-hidden="true" className="mr-2 h-4 w-4" />
+                        Kembali ke Daftar
+                    </Button>
+                </div>
+            </div>
+        );
+    }
 
     return (
         <div className="max-w-4xl mx-auto space-y-6">

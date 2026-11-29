@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { validateArchiveRegistration } from './archive-registration-validation'
+import { PESAN_KURUN_WAKTU_TERBALIK, kurunWaktuTerbalik, validateArchiveRegistration } from './archive-registration-validation'
 
 const completeForm = {
     nomorBerkas: 'E2E/IN/001/2026',
@@ -35,6 +35,40 @@ describe('validateArchiveRegistration', () => {
             ...completeForm,
             kurunWaktuSampai: '',
         }, [completeItem])).toContain('kurun waktu lengkap')
+    })
+
+    it('rejects a retention period whose end date precedes its start date', () => {
+        expect(validateArchiveRegistration({
+            ...completeForm,
+            kurunWaktuDari: '2026-12-31',
+            kurunWaktuSampai: '2026-01-01',
+        }, [completeItem])).toBe(PESAN_KURUN_WAKTU_TERBALIK)
+    })
+
+    it('accepts a retention period that starts and ends on the same day', () => {
+        expect(validateArchiveRegistration({
+            ...completeForm,
+            kurunWaktuDari: '2026-06-15',
+            kurunWaktuSampai: '2026-06-15',
+        }, [completeItem])).toBe('')
+    })
+
+    it('reports missing fields before the date order', () => {
+        const galat = validateArchiveRegistration({
+            ...completeForm,
+            nomorBerkas: '',
+            kurunWaktuDari: '2026-12-31',
+            kurunWaktuSampai: '2026-01-01',
+        }, [completeItem])
+        expect(galat).toContain('nomor berkas')
+        expect(galat).not.toBe(PESAN_KURUN_WAKTU_TERBALIK)
+    })
+
+    it('only calls a period reversed when both dates are filled', () => {
+        expect(kurunWaktuTerbalik('2026-12-31', '2026-01-01')).toBe(true)
+        expect(kurunWaktuTerbalik('2026-01-01', '2026-12-31')).toBe(false)
+        expect(kurunWaktuTerbalik('', '2026-01-01')).toBe(false)
+        expect(kurunWaktuTerbalik('2026-12-31', '')).toBe(false)
     })
 
     it('rejects incomplete physical locations that the form marks as required', () => {

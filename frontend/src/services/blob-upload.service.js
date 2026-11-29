@@ -32,6 +32,45 @@ export const PESAN_NAMA_BERKAS_TIDAK_DIDUKUNG =
 export const PESAN_UNGGAH_DITOLAK =
     'Berkas tidak dapat diunggah ke penyimpanan. Pastikan berkas berformat PDF, tidak melebihi batas ukuran, dan namanya tidak memuat dua titik berurutan (".."), lalu coba lagi. Jika tetap gagal, hubungi administrator.';
 
+// Penyebab kegagalan yang bukan salah berkasnya: pengguna diberi tahu apa
+// yang terjadi, bukan diminta memeriksa format dan ukuran berkas.
+export const PESAN_UNGGAH_BATAS_LAJU =
+    'Terlalu banyak unggahan dalam waktu singkat. Tunggu sekitar satu menit, lalu unggah kembali. Berkas Anda tidak bermasalah.';
+export const PESAN_UNGGAH_SESI_BERAKHIR =
+    'Sesi Anda sudah berakhir, sehingga berkas belum diunggah. Masuk kembali, lalu unggah ulang.';
+export const PESAN_UNGGAH_SERVER_TERGANGGU =
+    'Server belum dapat menyiapkan unggahan. Berkas Anda tidak bermasalah; coba unggah kembali beberapa saat lagi. Jika tetap gagal, hubungi administrator.';
+export const PESAN_UNGGAH_COBA_LAGI =
+    'Unggahan belum berhasil disiapkan. Coba unggah kembali.';
+
+const GAGAL_TOKEN = /Failed to\s+retrieve the client token/i;
+
+/**
+ * SDK penyimpanan hanya melaporkan "token gagal diambil", apa pun jawaban
+ * server. Permintaan token yang sama diulang sekali lewat klien API untuk
+ * mengetahui sebabnya. Mengembalikan galat untuk ditampilkan, atau null bila
+ * server memang menolak berkasnya (pesan "berkas ditolak" tetap berlaku).
+ */
+async function sebabTokenDitolak({ apiClient, pathname, clientPayload, multipart, signal }) {
+    try {
+        await apiClient.post('/api/client-upload', {
+            type: 'blob.generate-client-token',
+            payload: { pathname, clientPayload: clientPayload ?? null, multipart },
+        }, { signal, timeoutMs: 10_000 });
+        // Kali ini server bersedia: kegagalan tadi sementara.
+        return Object.assign(new Error(PESAN_UNGGAH_COBA_LAGI), { code: 'UPLOAD_PREPARE_FAILED' });
+    } catch (error) {
+        if (error?.name === 'AbortError') throw error;
+        const status = error?.status;
+        if (status === 429) return Object.assign(new Error(PESAN_UNGGAH_BATAS_LAJU, { cause: error }), { code: 'UPLOAD_RATE_LIMITED' });
+        if (status === 401) return Object.assign(new Error(PESAN_UNGGAH_SESI_BERAKHIR, { cause: error }), { code: 'UPLOAD_SESSION_ENDED' });
+        // Hak akses: pesan server sudah berbahasa Indonesia dan menyebut sebabnya.
+        if (status === 403 && error?.message) return Object.assign(new Error(error.message, { cause: error }), { code: 'UPLOAD_FORBIDDEN' });
+        if (status === 400) return null;
+        return Object.assign(new Error(PESAN_UNGGAH_SERVER_TERGANGGU, { cause: error }), { code: 'UPLOAD_SERVER_UNAVAILABLE' });
+    }
+}
+
 function regulatoryUploadError(file, options) {
     if (!RULE_SET_ID.test(options.ruleSetId || '')) return 'Versi aturan tidak dikenali. Muat ulang halaman sebelum mengunggah PDF sumber regulasi.';
     if (options.folder && options.folder !== 'regulatory-sources') return 'Tujuan unggah PDF sumber regulasi tidak valid. Muat ulang halaman, lalu coba lagi.';
@@ -215,6 +254,13 @@ async function uploadFileToVercelBlob(file, { folder = 'uploads', purpose, ruleS
                 const connectionError = new Error('Unggah berkas gagal terhubung ke penyimpanan. Periksa koneksi internet dan muat ulang halaman sebelum mencoba lagi.');
                 connectionError.code = 'UPLOAD_CONNECTION_FAILED';
                 throw connectionError;
+            }
+            if (GAGAL_TOKEN.test(error?.message || '')) {
+                const sebab = await sebabTokenDitolak({
+                    apiClient, pathname, clientPayload, multipart: file.size > 4 * 1024 * 1024, signal: uploadSignal,
+                });
+                if (uploadSignal.aborted) throw uploadSignal.reason;
+                if (sebab) throw sebab;
             }
             // Galat SDK penyimpanan berbahasa Inggris ("Vercel Blob: ..."); staf melihat pesan Indonesia.
             if (/^Vercel Blob:/.test(error?.message || '')) {

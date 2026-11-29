@@ -1,0 +1,3 @@
+# Aplikasi internal; tidak untuk diindeks.
+User-agent: *
+Disallow: /
