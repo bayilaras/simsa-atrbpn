@@ -4,7 +4,7 @@ import {
     CENTER_ALIGN, DATA_FONT, HEADER_FILL, HEADER_FONT, LEBAR_TABEL_PDF, LEFT_ALIGN, SUBTITLE_FONT, THIN_BORDER,
     TITLE_FONT, WARNA_KEPALA_PDF,
 } from './export-gaya.js';
-import { batasBawahPdf, CATATAN_TEKS_DIPOTONG, lebarPenuh, tinggiBarisPdf, tulisBarisPdf } from './export-pdf-tabel.js';
+import { batasBawahPdf, CATATAN_TEKS_DIPOTONG, isiPdf, jedaTiapBaris, lebarPenuh, tulisBarisPdf, ukurBarisPdf } from './export-pdf-tabel.js';
 
 /**
  * Daftar sederhana (satu baris kepala, satu baris per rekod) untuk rekap
@@ -100,58 +100,55 @@ export async function excelDariTabel(tabel: TabelEkspor): Promise<Buffer> {
 
 export async function pdfDariTabel(tabel: TabelEkspor): Promise<Buffer> {
     const PDFDocument = await loadPdfKit();
-    return new Promise((resolve, reject) => {
-        const doc = new PDFDocument({ size: 'A4', layout: 'landscape', margin: 30 });
-        const chunks: Buffer[] = [];
-        doc.on('data', (chunk) => chunks.push(chunk));
-        doc.on('end', () => resolve(Buffer.concat(chunks)));
-        doc.on('error', reject);
+    const doc = new PDFDocument({ size: 'A4', layout: 'landscape', margin: 30 });
+    const selesai = isiPdf(doc);
 
-        doc.fontSize(16).font('Helvetica-Bold').text(tabel.judul, { align: 'center' });
-        doc.fontSize(9).font('Helvetica');
-        tabel.keterangan.forEach((teks) => doc.text(teks, { align: 'center' }));
-        doc.text(`Dicetak: ${tanggalCetakWib()}`, { align: 'center' });
-        doc.moveDown(1);
+    doc.fontSize(16).font('Helvetica-Bold').text(tabel.judul, { align: 'center' });
+    doc.fontSize(9).font('Helvetica');
+    tabel.keterangan.forEach((teks) => doc.text(teks, { align: 'center' }));
+    doc.text(`Dicetak: ${tanggalCetakWib()}`, { align: 'center' });
+    doc.moveDown(1);
 
-        const lebar = lebarPenuh(tabel.kolom.map((kolom) => kolom.lebarPdf), tabel.kolomLentur, LEBAR_TABEL_PDF);
-        const judulKolom = tabel.kolom.map((kolom) => kolom.judul);
-        const tata = { padX: 2, padY: 3, minimal: 15 };
-        const batasBawah = batasBawahPdf(doc);
+    const lebar = lebarPenuh(tabel.kolom.map((kolom) => kolom.lebarPdf), tabel.kolomLentur, LEBAR_TABEL_PDF);
+    const judulKolom = tabel.kolom.map((kolom) => kolom.judul);
+    const tata = { padX: 2, padY: 3, minimal: 15 };
+    const batasBawah = batasBawahPdf(doc);
 
-        // Kepala tabel diulang di tiap halaman; tingginya mengikuti judul terpanjang.
-        const gambarKepala = (y: number): number => {
-            doc.font('Helvetica-Bold').fontSize(7);
-            const tinggi = tinggiBarisPdf(doc, judulKolom, lebar, tata);
-            doc.rect(30, y, LEBAR_TABEL_PDF, tinggi).fill(WARNA_KEPALA_PDF);
-            doc.fillColor('white');
-            tulisBarisPdf(doc, judulKolom, lebar, 30, y, tata, tinggi);
-            doc.font('Helvetica').fontSize(7).fillColor('black');
-            return y + tinggi;
-        };
+    // Kepala tabel diulang di tiap halaman; tingginya mengikuti judul terpanjang.
+    const gambarKepala = (y: number): number => {
+        doc.font('Helvetica-Bold').fontSize(7);
+        const kepala = ukurBarisPdf(doc, judulKolom, lebar, tata);
+        doc.rect(30, y, LEBAR_TABEL_PDF, kepala.tinggi).fill(WARNA_KEPALA_PDF);
+        doc.fillColor('white');
+        tulisBarisPdf(doc, judulKolom, lebar, 30, y, tata, kepala.tinggi, kepala.tinggiSel);
+        doc.font('Helvetica').fontSize(7).fillColor('black');
+        return y + kepala.tinggi;
+    };
 
-        let yPos = gambarKepala(doc.y);
-        let adaDipotong = false;
-        tabel.baris.forEach((baris, indeks) => {
-            const isi = tabel.kolom.map((_, i) => String(selAman(baris[i])));
-            const tinggi = tinggiBarisPdf(doc, isi, lebar, tata);
-            if (yPos + tinggi > batasBawah) {
-                doc.addPage();
-                yPos = gambarKepala(doc.page.margins.top);
-            }
-            if (indeks % 2 === 0) doc.rect(30, yPos, LEBAR_TABEL_PDF, tinggi).fill('#F5F5F5');
-            doc.fillColor('black');
-            adaDipotong = tulisBarisPdf(doc, isi, lebar, 30, yPos, tata, tinggi) || adaDipotong;
-            yPos += tinggi;
-        });
-
-        if (yPos + 45 > batasBawah) {
+    let yPos = gambarKepala(doc.y);
+    let adaDipotong = false;
+    for (const [indeks, baris] of tabel.baris.entries()) {
+        await jedaTiapBaris(indeks);
+        const isi = tabel.kolom.map((_, i) => String(selAman(baris[i])));
+        const { tinggi, tinggiSel } = ukurBarisPdf(doc, isi, lebar, tata);
+        if (yPos + tinggi > batasBawah) {
             doc.addPage();
-            yPos = doc.page.margins.top;
+            yPos = gambarKepala(doc.page.margins.top);
         }
-        doc.fontSize(8).text(tabel.total, 30, yPos + 20);
-        if (adaDipotong) doc.fontSize(7).text(CATATAN_TEKS_DIPOTONG, 30, yPos + 33);
-        doc.end();
-    });
+        if (indeks % 2 === 0) doc.rect(30, yPos, LEBAR_TABEL_PDF, tinggi).fill('#F5F5F5');
+        doc.fillColor('black');
+        adaDipotong = tulisBarisPdf(doc, isi, lebar, 30, yPos, tata, tinggi, tinggiSel) || adaDipotong;
+        yPos += tinggi;
+    }
+
+    if (yPos + 45 > batasBawah) {
+        doc.addPage();
+        yPos = doc.page.margins.top;
+    }
+    doc.fontSize(8).text(tabel.total, 30, yPos + 20);
+    if (adaDipotong) doc.fontSize(7).text(CATATAN_TEKS_DIPOTONG, 30, yPos + 33);
+    doc.end();
+    return selesai;
 }
 
 export const JENIS_KONTEN = {
