@@ -27,6 +27,7 @@ export default function ArsipVitalTable({
                     <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                     <Input
                         placeholder="Cari arsip vital..."
+                        aria-label="Cari arsip vital"
                         value={search}
                         onChange={e => onSearchChange(e.target.value)}
                         className="pl-9"
@@ -50,7 +51,7 @@ export default function ArsipVitalTable({
                         ))}
                     </SelectContent>
                 </Select>
-                <Button variant="outline" size="icon" onClick={onRefresh}>
+                <Button variant="outline" size="icon" aria-label="Muat ulang daftar" title="Muat ulang daftar" onClick={onRefresh}>
                     <RefreshCw className="h-4 w-4" />
                 </Button>
             </div>
@@ -127,10 +128,10 @@ export default function ArsipVitalTable({
                                     </TableCell>
                                     <TableCell data-label="Aksi" className="text-right">
                                         <div className="flex justify-end gap-1">
-                                            <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => onOpenDetail(item)}>
+                                            <Button variant="ghost" size="icon" className="h-8 w-8" aria-label={`Lihat detail ${item.nomorBerkas || 'arsip vital'}`} title="Lihat detail" onClick={() => onOpenDetail(item)}>
                                                 <Eye className="h-4 w-4" />
                                             </Button>
-                                            <Button variant="ghost" size="icon" className="h-8 w-8 text-red-600 hover:text-red-700 dark:hover:text-red-300 hover:bg-red-50 dark:hover:bg-red-500/15" onClick={() => onDelete(item.id)}>
+                                            <Button variant="ghost" size="icon" className="h-8 w-8 text-red-600 hover:text-red-700 dark:hover:text-red-300 hover:bg-red-50 dark:hover:bg-red-500/15" aria-label={`Hapus penetapan ${item.nomorBerkas || 'arsip vital'}`} title="Hapus penetapan" onClick={() => onDelete(item.id)}>
                                                 <Trash2 className="h-4 w-4" />
                                             </Button>
                                         </div>
@@ -147,13 +148,13 @@ export default function ArsipVitalTable({
                 <Pagination>
                     <PaginationContent>
                         <PaginationItem>
-                            <PaginationPrevious onClick={() => onPageChange(Math.max(1, page - 1))} className={page === 1 ? 'pointer-events-none opacity-50' : ''} />
+                            <PaginationPrevious onClick={() => onPageChange(Math.max(1, page - 1))} disabled={page === 1} />
                         </PaginationItem>
                         <PaginationItem>
                             <span className="text-sm px-4 py-2">Halaman {page} dari {totalPages}</span>
                         </PaginationItem>
                         <PaginationItem>
-                            <PaginationNext onClick={() => onPageChange(Math.min(totalPages, page + 1))} className={page === totalPages ? 'pointer-events-none opacity-50' : ''} />
+                            <PaginationNext onClick={() => onPageChange(Math.min(totalPages, page + 1))} disabled={page === totalPages} />
                         </PaginationItem>
                     </PaginationContent>
                 </Pagination>

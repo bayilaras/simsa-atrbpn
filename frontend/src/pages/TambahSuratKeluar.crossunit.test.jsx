@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 import TambahSuratKeluar from './TambahSuratKeluar'
@@ -79,6 +79,37 @@ it('galat muat lain tetap menampilkan pesan gagal memuat', async () => {
 
     expect(await screen.findByText('Gagal memuat data surat')).toBeInTheDocument()
     expect(mocks.navigate).not.toHaveBeenCalled()
+})
+
+it('galat muat tidak menampilkan formulir kosong dan tidak menulis draf', async () => {
+    sessionStorage.clear()
+    mocks.getById.mockRejectedValue(Object.assign(new Error('Server error'), { status: 500 }))
+    renderEdit('surat-1')
+
+    expect(await screen.findByText('Gagal memuat data surat')).toBeInTheDocument()
+    expect(screen.queryByLabelText(/^Perihal/i)).toBeNull()
+    expect(screen.queryByRole('button', { name: /simpan/i })).toBeNull()
+    expect(screen.getByRole('link', { name: /Kembali ke daftar surat/i })).toBeInTheDocument()
+    expect(sessionStorage.length).toBe(0)
+})
+
+it('Coba lagi memuat ulang dan menampilkan formulir berisi data surat', async () => {
+    mocks.getById.mockRejectedValueOnce(Object.assign(new Error('Server error'), { status: 500 }))
+    mocks.getById.mockResolvedValueOnce({
+        id: 'surat-1',
+        unitKerjaId: 'dir_bppt',
+        perihal: 'Perihal setelah dimuat ulang',
+        nomorSurat: 'ND-1/2026',
+        approvalStatus: 'draft',
+        aksesMelalui: 'owner',
+    })
+    renderEdit('surat-1')
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Coba lagi' }))
+
+    expect(await screen.findByDisplayValue('Perihal setelah dimuat ulang')).toBeInTheDocument()
+    expect(screen.queryByText('Gagal memuat data surat')).toBeNull()
+    expect(mocks.getById).toHaveBeenCalledTimes(2)
 })
 
 it('mengisi form seperti biasa ketika akses owner', async () => {

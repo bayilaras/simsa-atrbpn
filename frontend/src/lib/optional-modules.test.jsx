@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { MemoryRouter, Outlet } from 'react-router-dom'
+import { MemoryRouter } from 'react-router-dom'
 import { createAppConfig, resolveRuntimeCapabilities } from './app-config'
 import App from '@/App'
 import Dashboard from '@/pages/Dashboard'
@@ -23,7 +23,6 @@ vi.mock('react-router-dom', async importOriginal => {
 })
 vi.mock('@/components/ProvisionedAccessGate', () => ({ ProvisionedAccessGate: ({ children }) => children }))
 // Route capability tests retain App's guards; the sidebar is exercised separately below.
-vi.mock('@/layouts/AppLayout', () => ({ default: () => <main><Outlet /></main> }))
 vi.mock('@/components/app-header', () => ({ AppHeader: () => null }))
 vi.mock('@/components/IdleWarningBanner', () => ({ IdleWarningBanner: () => null }))
 vi.mock('@/components/OfflineIndicator', () => ({ OfflineIndicator: () => null }))

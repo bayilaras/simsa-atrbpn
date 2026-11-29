@@ -23,6 +23,39 @@ describe('ApiClient transport contracts', () => {
         expect(json).not.toHaveBeenCalled();
     });
 
+    it('explains a 200 answer that is not JSON instead of surfacing a SyntaxError', async () => {
+        vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+            ok: true,
+            status: 200,
+            json: vi.fn().mockRejectedValue(new SyntaxError('Unexpected token < in JSON at position 0')),
+        }));
+
+        await expect(api.get('/api/surat-masuk', {})).rejects.toMatchObject({
+            code: 'INVALID_RESPONSE',
+            status: 200,
+            message: expect.stringContaining('tidak dapat dibaca'),
+        });
+        await expect(api.get('/api/surat-masuk', {})).rejects.not.toThrow(/Unexpected token/);
+    });
+
+    it('keeps search text out of the console when a request is retried', async () => {
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+        vi.stubGlobal('fetch', vi.fn()
+            .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+            .mockResolvedValue({ ok: true, status: 200, json: async () => ({ data: [] }) }));
+        const client = new ApiClient();
+        client._retryDelayMs = 0;
+        try {
+            await client.get('/api/surat-masuk', { search: 'nama pemohon rahasia' });
+            const tercatat = warn.mock.calls.map(args => args.join(' ')).join('\n');
+            expect(tercatat).toContain('/api/surat-masuk');
+            expect(tercatat).not.toContain('rahasia');
+            expect(tercatat).not.toContain('search=');
+        } finally {
+            warn.mockRestore();
+        }
+    });
+
     it('exposes successful raw responses without consuming their private document stream', async () => {
         const response = { ok: true, status: 200, headers: new Headers(), json: vi.fn(), blob: vi.fn() };
         const fetchMock = vi.fn().mockResolvedValue(response);

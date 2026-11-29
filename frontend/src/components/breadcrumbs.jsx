@@ -1,5 +1,7 @@
+import { useEffect } from 'react';
 import { useLocation, Link } from 'react-router-dom';
 import { ChevronRight, Home } from 'lucide-react';
+import appConfig from '@/lib/app-config';
 
 const routeNameMap = {
     'surat': 'Surat',
@@ -45,22 +47,39 @@ const groupingPaths = new Set([
     '/surat/masuk/edit', '/surat/keluar/edit', '/formulir/cetak',
 ]);
 
+// Helper to check if string is a UUID-like or numeric ID
+const isId = (str) => {
+    const uuidRegex = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
+    const numericRegex = /^\d+$/;
+    return uuidRegex.test(str) || (numericRegex.test(str) && str.length > 5);
+};
+
+// Nama satu ruas alamat, sama untuk remah roti dan judul tab.
+function namaRuas(value) {
+    if (routeNameMap[value]) return routeNameMap[value];
+    if (isId(value)) return 'Detail';
+    if (value === 'edit') return 'Edit';
+    // Fallback: Capitalize first letter
+    return value.charAt(0).toUpperCase() + value.slice(1).replace(/-/g, ' ');
+}
+
 export function Breadcrumbs() {
     const location = useLocation();
     const pathnames = location.pathname.split('/').filter((x) => x);
-
-    // Helper to check if string is a UUID-like or numeric ID
-    const isId = (str) => {
-        const uuidRegex = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
-        const numericRegex = /^\d+$/;
-        return uuidRegex.test(str) || (numericRegex.test(str) && str.length > 5);
-    };
 
     // /arsip/detail/<id> dan /surat/masuk/edit/<id>: kata "Detail"/"Edit" sudah menamai halamannya,
     // jadi id di belakangnya tidak ditampilkan lagi sebagai "Detail" kedua.
     const crumbs = pathnames
         .map((value, index) => ({ value, to: `/${pathnames.slice(0, index + 1).join('/')}`, sebelum: pathnames[index - 1] }))
         .filter(({ value, sebelum }) => !(isId(value) && (sebelum === 'detail' || sebelum === 'edit')));
+
+    // Judul tab mengikuti halaman, sehingga tab, riwayat peramban, dan pembaca
+    // layar dapat membedakannya. Kembali ke nama aplikasi saat kerangka dilepas.
+    const judulHalaman = crumbs.length === 0 ? 'Dashboard' : crumbs.map(({ value }) => namaRuas(value)).join(' \u203a ');
+    useEffect(() => {
+        document.title = `${judulHalaman} \u00b7 ${appConfig.name}`;
+    }, [judulHalaman]);
+    useEffect(() => () => { document.title = appConfig.name; }, []);
 
     if (pathnames.length === 0) {
         return null;
@@ -76,19 +95,7 @@ export function Breadcrumbs() {
             {crumbs.map(({ value, to }, index) => {
                 const isLast = index === crumbs.length - 1;
 
-                let name = routeNameMap[value];
-
-                // Handle IDs
-                if (!name) {
-                    if (isId(value)) {
-                        name = 'Detail';
-                    } else if (value === 'edit') {
-                        name = 'Edit';
-                    } else {
-                        // Fallback: Capitalize first letter
-                        name = value.charAt(0).toUpperCase() + value.slice(1).replace(/-/g, ' ');
-                    }
-                }
+                const name = namaRuas(value);
 
                 return (
                     <div key={to} className="flex items-center space-x-2">
