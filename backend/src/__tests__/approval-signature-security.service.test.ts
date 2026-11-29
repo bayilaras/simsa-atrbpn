@@ -42,12 +42,15 @@ vi.mock('../utils/logger.js', () => ({
 // approval-atas-nama-massal.integration.test.ts; di sini selalu lolos.
 const readMocks = vi.hoisted(() => ({
     checkRead: vi.fn(async () => ({ exists: true, allowed: true, masked: false })),
+    checkMany: vi.fn(async (_user: unknown, refs: Array<{ type: string; id: string }>) => new Map(
+        refs.map(ref => [`${ref.type}:${ref.id.toLowerCase()}`, { exists: true, allowed: ref.id !== 'surat-rahasia', masked: false }]),
+    )),
 }));
 vi.mock('../services/record-access.service.js', async (importOriginal) => {
     const actual: any = await importOriginal();
     return {
         ...actual,
-        recordAccessService: { ...actual.recordAccessService, checkRead: readMocks.checkRead },
+        recordAccessService: { ...actual.recordAccessService, checkRead: readMocks.checkRead, checkMany: readMocks.checkMany },
     };
 });
 
@@ -254,10 +257,18 @@ describe('approval service security', () => {
     });
 
     it('returns only pending steps assigned to the authenticated actor', async () => {
-        const pending = [{ suratId: 'surat-1', requestId: 'request-1' }];
-        enqueue(pending);
+        enqueue([
+            { suratId: 'surat-1', requestId: 'request-1', nomorSurat: 'ND-1', perihal: 'Terbaca' },
+            { suratId: 'surat-rahasia', requestId: 'request-2', nomorSurat: 'ND-2', perihal: 'Tidak terbaca' },
+        ]);
 
-        await expect(approvalService.getPending(adminDirjen)).resolves.toEqual(pending);
+        await expect(approvalService.getPending(adminDirjen)).resolves.toEqual([
+            { suratId: 'surat-1', requestId: 'request-1', nomorSurat: 'ND-1', perihal: 'Terbaca', masked: false },
+            { suratId: 'surat-rahasia', requestId: 'request-2', nomorSurat: null, perihal: null, masked: true },
+        ]);
+        expect(readMocks.checkMany).toHaveBeenCalledWith(adminDirjen, [
+            { type: 'surat_keluar', id: 'surat-1' }, { type: 'surat_keluar', id: 'surat-rahasia' },
+        ]);
         await expect(approvalService.getPending(staff)).rejects.toThrow('tidak memiliki kewenangan');
     });
 

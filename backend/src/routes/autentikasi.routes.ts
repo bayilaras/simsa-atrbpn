@@ -7,6 +7,7 @@ import { canWriteMiddleware, roleMiddleware } from '../middlewares/role.middlewa
 import { validateBody, validateQuery, uuidParamValidator } from '../middlewares/validate.middleware.js';
 import { createAutentikasiSchema, queryAutentikasiSchema } from '../validators/schemas.js';
 import { recordAccessService, requiresExplicitAccessGrant } from '../services/record-access.service.js';
+import { contentDisposition } from '../utils/content-disposition.js';
 
 const router = Router();
 const VERIFY_PDF_LIMIT_BYTES = 10 * 1024 * 1024;
@@ -121,7 +122,7 @@ router.get('/:id/pdf', async (req: AuthRequest, res, next) => {
         }
 
         res.setHeader('Content-Type', 'application/pdf');
-        res.setHeader('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(result.fileName)}`);
+        res.setHeader('Content-Disposition', contentDisposition('attachment', result.fileName, 'berita-acara-autentikasi.pdf'));
         res.setHeader('Cache-Control', 'private, no-store, max-age=0');
         res.setHeader('Pragma', 'no-cache');
         res.setHeader('X-Content-Type-Options', 'nosniff');

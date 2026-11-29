@@ -176,7 +176,7 @@ describe('approval route security', () => {
 
         await request(app).get(`/approval/history/${ids.surat}`).expect(200);
 
-        expect(mocks.approval.getHistory).toHaveBeenCalledWith(ids.surat, 'sesditjen');
+        expect(mocks.approval.getHistory).toHaveBeenCalledWith(ids.surat, expect.objectContaining({ id: mocks.user.id }), 'sesditjen');
     });
 
     it('does not expose a signing endpoint', async () => {
@@ -216,7 +216,7 @@ describe('approval route security', () => {
 
         await request(app).get(`/approval/history/${ids.surat}`).expect(200);
 
-        expect(mocks.approval.getHistory).toHaveBeenCalledWith(ids.surat, null);
+        expect(mocks.approval.getHistory).toHaveBeenCalledWith(ids.surat, expect.objectContaining({ id: mocks.user.id, role: 'super_admin' }), null);
     });
 
     it('rejects malformed history IDs before invoking the service', async () => {

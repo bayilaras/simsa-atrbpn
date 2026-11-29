@@ -179,8 +179,9 @@ export class LayananArsipService {
             where: this.accessibleRequestWhere(id, access),
             with: {
                 arsip: { columns: { extractedText: false } },
-                pemohon: true,
-                penyetuju: true,
+                // Same user columns as the list: no email, NIP, role or account state.
+                pemohon: { columns: { id: true, name: true, unitKerjaId: true } },
+                penyetuju: { columns: { id: true, name: true } },
             }
         });
     }
