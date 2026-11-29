@@ -6,6 +6,10 @@ import {
     type RecordUnitScope,
 } from '../utils/record-unit-scope.js';
 import auditLogService, { type CriticalAuditContext } from './audit-log.service.js';
+import { ConflictError } from '../utils/errors';
+import { hasPostgresErrorCode } from '../utils/postgres-errors.js';
+
+const PESAN_SUDAH_VITAL = 'Arsip ini sudah ditetapkan sebagai arsip vital. Ubah penetapan yang ada.';
 
 interface ArsipVitalFilters {
     unitKerjaId?: string;
@@ -180,7 +184,20 @@ class ArsipVitalService {
 
     // Designate an archive as vital
     async create(data: NewArsipVital, auditContext: CriticalAuditContext) {
+        try {
+            return await this.createOnce(data, auditContext);
+        } catch (error) {
+            // A concurrent request designated the same archive first (migration 0057).
+            if (hasPostgresErrorCode(error, '23505', 'arsip_vital_arsip_uidx')) throw new ConflictError(PESAN_SUDAH_VITAL);
+            throw error;
+        }
+    }
+
+    private async createOnce(data: NewArsipVital, auditContext: CriticalAuditContext) {
         return await db.transaction(async (tx: any) => {
+            const [sudahAda] = await tx.select({ id: arsipVital.id }).from(arsipVital)
+                .where(eq(arsipVital.arsipId, data.arsipId)).limit(1);
+            if (sudahAda) throw new ConflictError(PESAN_SUDAH_VITAL);
             const [result] = await tx.insert(arsipVital).values({
                 ...data,
                 createdAt: new Date(),

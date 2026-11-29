@@ -9,6 +9,9 @@ import auditLogService, { type CriticalAuditContext } from './audit-log.service.
 import { lockTerjagaArchiveContext, lockTerjagaContext, terjagaReportService } from './terjaga-report.service';
 import { ConflictError, ValidationError } from '../utils/errors';
 import { createArsipTerjagaSchema } from '../validators/schemas';
+import { hasPostgresErrorCode } from '../utils/postgres-errors.js';
+
+const PESAN_SUDAH_TERJAGA = 'Arsip ini sudah ditetapkan sebagai arsip terjaga. Ubah penetapan yang ada.';
 
 const EDITABLE_FIELDS = new Set(['kategoriTerjaga', 'dasarHukum', 'uraianIsi', 'periodePelaporanHari', 'tanggalPenetapan', 'tanggalReviewSelanjutnya', 'catatan']);
 
@@ -185,12 +188,26 @@ class ArsipTerjagaService {
 
     // Designate an archive as terjaga
     async create(data: NewArsipTerjaga, auditContext: CriticalAuditContext) {
+        try {
+            return await this.createOnce(data, auditContext);
+        } catch (error) {
+            // A concurrent request designated the same archive first (migration 0057).
+            if (hasPostgresErrorCode(error, '23505', 'arsip_terjaga_arsip_uidx')) throw new ConflictError(PESAN_SUDAH_TERJAGA);
+            throw error;
+        }
+    }
+
+    private async createOnce(data: NewArsipTerjaga, auditContext: CriticalAuditContext) {
         if (!createArsipTerjagaSchema.shape.kategoriTerjaga.safeParse(data.kategoriTerjaga).success) throw new ValidationError('Pilih kategori penetapan ATR/BPN yang berlaku. Kategori lama perlu ditinjau.');
         return await db.transaction(async (tx: any) => {
             const { archive: parent, user } = await lockTerjagaArchiveContext(tx, data.arsipId, { id: auditContext.userId });
             if (parent.unitKerjaId !== data.unitKerjaId || parent.disposalBatchId) {
                 throw new ConflictError('Penetapan terjaga memerlukan arsip yang tersedia dan tidak sedang dalam penyusutan.');
             }
+            // The parent archive row is locked above, so this check and the insert do not race.
+            const [sudahAda] = await tx.select({ id: arsipTerjaga.id }).from(arsipTerjaga)
+                .where(eq(arsipTerjaga.arsipId, data.arsipId)).limit(1);
+            if (sudahAda) throw new ConflictError(PESAN_SUDAH_TERJAGA);
             const editable = Object.fromEntries(Object.entries(data).filter(([key]) => EDITABLE_FIELDS.has(key)));
             const [result] = await tx.insert(arsipTerjaga).values({
                 ...editable, arsipId: data.arsipId, unitKerjaId: parent.unitKerjaId, createdBy: user.id,

@@ -65,7 +65,8 @@ describe('Arsip Vital and Arsip Terjaga transactional audit', () => {
             unitKerjaId: 'unit-1',
             kategoriVital: 'aset',
         };
-        resultQueue.push([created]);
+        // No existing designation for the archive, then the inserted row.
+        resultQueue.push([], [created]);
         auditMocks.logActionOrThrow.mockRejectedValueOnce(new Error('audit unavailable'));
 
         await expect(arsipVitalService.create({
