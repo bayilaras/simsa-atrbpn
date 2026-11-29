@@ -3,10 +3,11 @@ import { Router } from 'express';
 import { layananArsipService } from '../services/layanan-arsip.service';
 import { authMiddleware, AuthRequest } from '../middlewares/auth.middleware';
 import { canWriteMiddleware, roleMiddleware, type Role } from '../middlewares/role.middleware';
-import { validateBody, uuidParamValidator } from '../middlewares/validate.middleware';
+import { validateBody, validateQuery, uuidParamValidator } from '../middlewares/validate.middleware';
 import { createLayananArsipSchema, updateLayananStatusSchema } from '../validators/schemas';
 import { resolveRecordUnitScope } from '../utils/record-unit-scope';
 import { allowedSecurityClassifications } from '../services/record-access.service';
+import { daftarQuerySchema } from '../validators/daftar-query.schemas.js';
 
 const router = Router();
 
@@ -37,7 +38,7 @@ router.use(authMiddleware);
 router.param('id', uuidParamValidator);
 
 // GET /api/layanan-arsip
-router.get('/', async (req: AuthRequest, res, next) => {
+router.get('/', validateQuery(daftarQuerySchema), async (req: AuthRequest, res, next) => {
     try {
         const { page, limit, status, jenisLayanan, myRequests } = req.query;
 
