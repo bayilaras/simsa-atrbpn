@@ -1,6 +1,7 @@
 import { Request, Response, NextFunction } from 'express';
 import { NAMA_ELEMEN_MARKUP } from '../constants/nama-elemen-markup.js';
 import { parseJsonObjectString } from '../utils/json-objek-teks.js';
+import { ValidationError } from '../utils/errors.js';
 
 /**
  * Input Sanitization Middleware
@@ -410,9 +411,18 @@ export function sanitizeSatuBaris(value: string): string {
 }
 
 /**
+ * Nesting no form or import sends (rule-set imports are about five levels
+ * deep). JSON.parse accepts far deeper input, and the recursion below would
+ * then overflow the stack and answer 500.
+ */
+const MAX_DEPTH = 64;
+
+class TooDeepError extends Error {}
+
+/**
  * Recursively sanitize all string values in an object
  */
-function sanitizeValue(value: any, key?: string): any {
+function sanitizeValue(value: any, key?: string, depth = 0): any {
     // Skip whitelisted fields
     if (key && SKIP_FIELDS.has(key)) {
         return value;
@@ -423,24 +433,41 @@ function sanitizeValue(value: any, key?: string): any {
         return sanitizeText(value, key && MULTILINE_FIELDS.has(key) ? normalizeMultiline : collapseWhitespace);
     }
 
+    if (depth >= MAX_DEPTH && value !== null && typeof value === 'object') throw new TooDeepError();
+
     if (Array.isArray(value)) {
-        return value.map((item) => sanitizeValue(item));
+        return value.map((item) => sanitizeValue(item, undefined, depth + 1));
     }
 
     if (value !== null && typeof value === 'object' && !(value instanceof Date)) {
         // fromEntries menjadikan setiap kunci (termasuk "__proto__") milik objek itu sendiri.
-        return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, sanitizeValue(v, k)]));
+        return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, sanitizeValue(v, k, depth + 1)]));
     }
 
     return value;
+}
+
+/** Sanitize a parsed body; a body nested beyond MAX_DEPTH is the client's error. */
+function sanitizeBody(value: unknown): unknown {
+    try {
+        return sanitizeValue(value);
+    } catch (error) {
+        if (error instanceof TooDeepError) throw new ValidationError('Struktur data terlalu bersarang.');
+        throw error;
+    }
 }
 
 /**
  * Express middleware to sanitize request body
  */
 export function sanitizeInput(req: Request, res: Response, next: NextFunction): void {
-    if (req.body && typeof req.body === 'object') {
-        req.body = sanitizeValue(req.body);
+    try {
+        if (req.body && typeof req.body === 'object') {
+            req.body = sanitizeBody(req.body);
+        }
+    } catch (error) {
+        next(error);
+        return;
     }
     next();
 }
@@ -455,7 +482,7 @@ function sanitizeMultipartField(value: unknown, key: string): unknown {
     if (MULTIPART_JSON_FIELDS.has(key)) {
         const parsed = parseJsonObjectString(value);
         if (parsed !== value && parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)) {
-            return JSON.stringify(sanitizeValue(parsed));
+            return JSON.stringify(sanitizeBody(parsed));
         }
     }
     return sanitizeValue(value, key);
@@ -470,9 +497,14 @@ function sanitizeMultipartField(value: unknown, key: string): unknown {
  * JSON. Idempoten untuk badan JSON yang sudah tersaring.
  */
 export function sanitizeMultipartInput(req: Request, res: Response, next: NextFunction): void {
-    if (req.body && typeof req.body === 'object' && !Array.isArray(req.body)) {
-        req.body = Object.fromEntries(Object.entries(req.body)
-            .map(([key, value]) => [key, sanitizeMultipartField(value, key)]));
+    try {
+        if (req.body && typeof req.body === 'object' && !Array.isArray(req.body)) {
+            req.body = Object.fromEntries(Object.entries(req.body)
+                .map(([key, value]) => [key, sanitizeMultipartField(value, key)]));
+        }
+    } catch (error) {
+        next(error);
+        return;
     }
     next();
 }

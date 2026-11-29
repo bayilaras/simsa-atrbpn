@@ -163,7 +163,7 @@ export const auditLogService = {
             .from(auditLog)
             .leftJoin(users, eq(auditLog.userId, users.id))
             .where(whereClause)
-            .orderBy(desc(auditLog.createdAt))
+            .orderBy(desc(auditLog.createdAt), desc(auditLog.id))
             .limit(limit)
             .offset(offset);
 
@@ -201,7 +201,7 @@ export const auditLogService = {
                     eq(auditLog.entityId, entityId)
                 )
             )
-            .orderBy(desc(auditLog.createdAt));
+            .orderBy(desc(auditLog.createdAt), desc(auditLog.id));
     },
 };
 

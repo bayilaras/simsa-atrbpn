@@ -223,6 +223,32 @@ describe('PenyusutanService', () => {
             expect(res.id).toBe('p-new');
         });
 
+        it('numbers the Berita Acara fallback with the Jakarta year and month', async () => {
+            const tzAsli = process.env.TZ;
+            process.env.TZ = 'UTC';
+            vi.useFakeTimers({ toFake: ['Date'] });
+            // 31 Dec 20:00 UTC = 1 Jan 03:00 WIB.
+            vi.setSystemTime(new Date('2026-12-31T20:00:00.000Z'));
+            try {
+                enqueue([
+                    { id: 'a1', unitKerjaId: 'u1', disposalStatus: 'active', disposalBatchId: null, retentionTriggerDate: '2020-01-01', retensiAktif: '1 tahun', retensiInaktif: '1 tahun', hasilAkhir: 'Musnah', legalHold: false, ...validJraProvenance },
+                ]);
+                enqueue([{ id: 'p-new', status: 'draft' }]);
+                enqueue([]);
+                enqueue([]);
+                await penyusutanService.create({
+                    unitKerjaId: 'u1',
+                    jenisPenyusutan: 'pemusnahan',
+                    arsipIds: ['a1'],
+                });
+                const nilai = chainCalls.filter(call => call.method === 'values').map(call => call.args[0]);
+                expect(nilai.some(row => row?.nomorBA === 'BA-PEM-u1/2027/01')).toBe(true);
+            } finally {
+                vi.useRealTimers();
+                if (tzAsli === undefined) delete process.env.TZ; else process.env.TZ = tzAsli;
+            }
+        });
+
         it('should reject arsip belonging to another unit kerja', async () => {
             enqueue([{ id: 'a1', unitKerjaId: 'lain', disposalStatus: 'active', disposalBatchId: null, retentionTriggerDate: '2020-01-01', legalHold: false }]);
             await expect(penyusutanService.create({
@@ -873,6 +899,31 @@ describe('PenyusutanService', () => {
         it('should throw for nonexistent batch', async () => {
             enqueue([]);
             await expect(penyusutanService.deleteBatch('missing', 'u1')).rejects.toThrow('Batch penyusutan tidak ditemukan.');
+        });
+    });
+
+    describe('daftar arsip cetak', () => {
+        it.each([
+            ['generateDaftarArsipAktif'],
+            ['generateDaftarArsipInaktif'],
+        ] as const)('%s prints the Jakarta date and "Semua tahun" without a year filter', async (metode) => {
+            const tzAsli = process.env.TZ;
+            process.env.TZ = 'UTC';
+            vi.useFakeTimers({ toFake: ['Date'] });
+            // 31 Dec 20:00 UTC = 1 Jan 03:00 WIB.
+            vi.setSystemTime(new Date('2026-12-31T20:00:00.000Z'));
+            try {
+                enqueue([]);
+                const semua = await penyusutanService[metode]('u1');
+                expect(semua.tahun).toBe('Semua tahun');
+                expect(semua.tanggalCetak).toBe('1 Januari 2027');
+                enqueue([]);
+                const tersaring = await penyusutanService[metode]('u1', 2025);
+                expect(tersaring.tahun).toBe(2025);
+            } finally {
+                vi.useRealTimers();
+                if (tzAsli === undefined) delete process.env.TZ; else process.env.TZ = tzAsli;
+            }
         });
     });
 

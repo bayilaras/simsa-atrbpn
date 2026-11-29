@@ -345,6 +345,73 @@ type PermanentTransferStatus =
 
 const CONTROLLED_ATTACHMENT_URI = /^attachment:([0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$/i;
 
+/**
+ * Which appraisal case type fits the archive's JRA rule. jra_manual is for a
+ * rule in manual mode and dinilai_kembali for a rule whose outcome is to be
+ * reviewed; changing a firm Musnah/Permanen outcome is a conditional
+ * exception, labelled as such, still decided by two people. Without this, a
+ * jra_manual or dinilai_kembali case could overturn a firm outcome unlabelled.
+ */
+export function appraisalCaseTypeAllowed(
+    caseType: 'jra_manual' | 'dinilai_kembali' | 'conditional_exception',
+    retention: Record<string, unknown> | null,
+): boolean {
+    if (!retention || typeof retention.calculationMode !== 'string' || typeof retention.dispositionCode !== 'string') return false;
+    if (caseType === 'conditional_exception') return true;
+    if (caseType === 'jra_manual') return retention.calculationMode === 'manual';
+    return ['dinilai_kembali', 'manual_review'].includes(retention.dispositionCode);
+}
+
+/** The attachment id of an `attachment:` evidence locator; null for HTTPS and URN locators. */
+export function evidenceAttachmentId(uri: string): string | null {
+    return /^attachment:/i.test(uri.trim()) ? controlledAttachmentId(uri) : null;
+}
+
+/**
+ * Evidence attached to the archive itself: released (private, clean, hashed)
+ * and with the SHA-256 the actor declared. Unlike a permanent transfer it does
+ * not wait for the scheduled fixity run, which may be a day after upload.
+ */
+export function isEligibleEvidenceAttachment(
+    attachment: Parameters<typeof isEligiblePermanentTransferAttachment>[0],
+    expectedSha256: string,
+    arsipId: string,
+): boolean {
+    return Boolean(
+        attachment
+        && attachment.entityType === 'arsip'
+        && attachment.entityId === arsipId
+        && isFileReleased(attachment)
+        && attachment.sha256?.toLowerCase() === expectedSha256.toLowerCase()
+        && (attachment.fileUrl || attachment.driveFileId),
+    );
+}
+
+/**
+ * Check an `attachment:` evidence locator against the archive's own attachment.
+ * Returns how the hash is backed: by the stored file, or only declared (HTTPS/URN).
+ */
+async function assertEvidenceLocator(
+    executor: Executor,
+    uri: string,
+    expectedSha256: string,
+    arsipId: string,
+): Promise<'lampiran' | 'dinyatakan'> {
+    const attachmentId = evidenceAttachmentId(uri);
+    if (!attachmentId) return 'dinyatakan';
+    const [attachment] = await executor.select()
+        .from(fileAttachments)
+        .where(eq(fileAttachments.id, attachmentId))
+        .limit(1)
+        .for('share');
+    if (!isEligibleEvidenceAttachment(attachment, expectedSha256, arsipId)) {
+        throw new ConflictError(
+            'Lampiran bukti harus milik arsip ini, private, bersih dipindai, dan SHA-256-nya sama dengan yang diisikan.',
+        );
+    }
+    return 'lampiran';
+}
+
 function controlledAttachmentId(uri: string): string {
     const match = CONTROLLED_ATTACHMENT_URI.exec(uri.trim());
     if (!match) {
@@ -698,6 +765,18 @@ export class RetentionGovernanceService {
                     'Appraisal tidak dapat dibuat saat legal hold atau setelah arsip masuk workflow penyusutan.',
                 );
             }
+            const [ruleSnapshot] = await tx.select({ snapshot: arsipRuleSnapshots.snapshot })
+                .from(arsipRuleSnapshots)
+                .where(and(
+                    eq(arsipRuleSnapshots.id, archive.currentRuleSnapshotId!),
+                    eq(arsipRuleSnapshots.arsipId, archive.id),
+                ))
+                .limit(1);
+            if (!appraisalCaseTypeAllowed(input.caseType, recordObject(recordObject(ruleSnapshot?.snapshot)?.retention))) {
+                throw new ConflictError(
+                    'Jenis kasus tidak sesuai aturan JRA arsip ini. Mengubah hasil akhir JRA yang sudah tegas memakai jenis pengecualian bersyarat.',
+                );
+            }
             const [active] = await tx
                 .select({ id: jraAppraisalCases.id })
                 .from(jraAppraisalCases)
@@ -760,6 +839,7 @@ export class RetentionGovernanceService {
             if (appraisalCase.assessorId !== actor.id) {
                 throw new ForbiddenError('Hanya assessor kasus yang dapat menambah bukti.');
             }
+            const bukti = await assertEvidenceLocator(tx, input.evidenceUri, input.evidenceSha256, appraisalCase.arsipId);
             const [created] = await tx.insert(jraAppraisalEvidence).values({
                 caseId,
                 label: input.label,
@@ -772,6 +852,8 @@ export class RetentionGovernanceService {
                 evidenceId: created.id,
                 label: created.label,
                 evidenceSha256: created.evidenceSha256,
+                // 'lampiran': matched against the stored file; 'dinyatakan': HTTPS/URN, declared only.
+                bukti,
             });
             return created;
         });
@@ -1205,6 +1287,7 @@ export class RetentionGovernanceService {
                 throw new ConflictError('Koreksi wajib merujuk revisi peristiwa yang paling mutakhir.');
             }
             const revision = latest ? latest.revision + 1 : 1;
+            const bukti = await assertEvidenceLocator(tx, input.evidenceUri, input.evidenceSha256, input.arsipId);
             const [created] = await tx.insert(retentionTriggerEvents).values({
                 arsipId: input.arsipId,
                 revision,
@@ -1223,6 +1306,7 @@ export class RetentionGovernanceService {
                 eventType: created.eventType,
                 eventDate: created.eventDate,
                 evidenceSha256: created.evidenceSha256,
+                bukti,
                 correctsEventId: created.correctsEventId,
             });
             return created;

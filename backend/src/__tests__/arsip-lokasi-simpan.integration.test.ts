@@ -446,6 +446,13 @@ describe('GET /api/arsip?storageLocationId menyaring dengan aturan daftar biasa'
         }
     });
 
+    it('siklus parent_id yang dibuat di luar aplikasi tidak membuat kueri berulang tanpa akhir', async () => {
+        // parent_id tidak memakai foreign key, jadi siklus dapat masuk lewat perubahan langsung.
+        await database.exec(`UPDATE storage_locations SET parent_id = '${LOKASI.boks1}' WHERE id = '${LOKASI.gedung}'`);
+        const response = await request(app).get(`/api/arsip?storageLocationId=${LOKASI.gedung}`).set(sebagai(PENGGUNA.staffSes)).expect(200);
+        expect(ids(response)).toEqual([ARSIP.biasaMasuk, ARSIP.biasaKeluar, ARSIP.biasaDiRak].sort());
+    }, 20_000);
+
     it('unit lain tidak memperoleh arsip lewat id lokasi', async () => {
         const response = await request(app).get(`/api/arsip?storageLocationId=${LOKASI.boks1}`).set(sebagai(PENGGUNA.bppt)).expect(200);
         expect(response.body.data).toEqual([]);

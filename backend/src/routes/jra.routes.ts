@@ -31,6 +31,9 @@ export function normalizeStructuredJraFields(data: Record<string, any>) {
         if (!Number.isInteger(parsed) || parsed < 0) {
             throw new ValidationError(`${field} harus berupa jumlah bulan bulat non-negatif.`);
         }
+        if (parsed > 1200) {
+            throw new ValidationError(`${field} paling lama 1200 bulan (100 tahun).`);
+        }
         return parsed;
     };
     let activeMonths = structuredMonth(data.activeMonths, 'Bulan aktif');

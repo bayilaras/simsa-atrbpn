@@ -244,4 +244,23 @@ describe('database pool configuration', () => {
                 .toBe(`${BATAS} -c default_transaction_read_only=on -c timezone=Asia/Bangkok -c timezone=UTC`);
         },
     );
+
+    it('rejects an unparsable DATABASE_URL without carrying the password in the error', async () => {
+        const { default: pino } = await import('pino');
+        const canary = 'KANARI-sandi-9f3a';
+        let thrown: unknown;
+        try {
+            buildDatabasePoolConfig({ DATABASE_URL: `postgresql://simsa:${canary}/x@db.example.test/simsa` });
+        } catch (error) {
+            thrown = error;
+        }
+        expect(thrown).toBeInstanceOf(Error);
+        const error = thrown as Error;
+        expect(error.message).toBe('DATABASE_URL is not a valid connection URL');
+        expect(JSON.stringify({ ...error })).not.toContain(canary);
+        expect(String(error.stack)).not.toContain(canary);
+        expect(error.cause).toBeUndefined();
+        // The startup boundary in index.ts logs with pino's default err serializer.
+        expect(JSON.stringify(pino.stdSerializers.err(error))).not.toContain(canary);
+    });
 });

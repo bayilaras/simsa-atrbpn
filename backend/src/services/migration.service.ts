@@ -270,6 +270,26 @@ function lokasiFisikImpor(row: CsvRow): { lokasiFc?: string; lokasiLaci?: string
     return hasil;
 }
 
+/** Status surat masuk sama dengan isian formulir; kosong berarti belum dibalas, nilai lain menolak baris. */
+function statusSuratMasukImpor(nilai: string | undefined): 'belum_dibalas' | 'sudah_dibalas' {
+    const teks = (nilai || '').trim();
+    if (!teks) return 'belum_dibalas';
+    const status = teks.toLowerCase().replace(/[\s_]+/g, '_');
+    if (status === 'belum_dibalas' || status === 'sudah_dibalas') return status;
+    throw new ValidationError(`Status "${teks}" tidak dikenal. Isi belum_dibalas atau sudah_dibalas, atau kosongkan.`);
+}
+
+/** Jumlah berkas arsip: bilangan bulat 1-10000 seperti formulir arsip; kosong berarti 1, nilai lain menolak baris. */
+function jumlahArsipImpor(nilai: string | undefined): number {
+    const teks = (nilai || '').trim();
+    if (!teks) return 1;
+    const jumlah = /^\d+$/.test(teks) ? Number(teks) : NaN;
+    if (!Number.isInteger(jumlah) || jumlah < 1 || jumlah > 10_000) {
+        throw new ValidationError(`Jumlah "${teks}" harus bilangan bulat 1 sampai 10000.`);
+    }
+    return jumlah;
+}
+
 function normalKodeLokasi(kode: string): string {
     return kode.trim().toLowerCase();
 }
@@ -308,6 +328,7 @@ export const migrationService = {
             if (!perihal) throw new ValidationError('Perihal wajib diisi.');
             const numbered = Boolean(nomorSurat && nomorSurat !== '-');
             if (!numbered && !dari) throw new ValidationError('Nomor surat kosong memerlukan tanggal, perihal, dan pengirim untuk identitas impor yang stabil.');
+            const status = statusSuratMasukImpor(row['Status']);
             // Kolom opsional: nilai yang tidak terbaca atau tidak masuk akal tidak disimpan dan dicatat.
             const { tanggal: tanggalDiterima, catatan: catatanDiterima } = tanggalDiterimaImpor(date, row['Tanggal Diterima']);
             const record = {
@@ -315,7 +336,7 @@ export const migrationService = {
                 unitKerjaId, noUrut: nomorUrutSumber(row['No']) ?? undefined, tahun: year,
                 jenisSurat: row['Jenis Surat'] || 'Surat Dinas', sifatSurat,
                 nomorSurat, tanggalSurat: date, tanggalDiterima, perihal, dari, kepada: row['Kepada'] || '',
-                status: row['Status'] || 'belum_dibalas', disposisi: row['Disposisi'] ? [row['Disposisi']] : [],
+                status, disposisi: row['Disposisi'] ? [row['Disposisi']] : [],
                 createdBy: auditContext.userId,
             };
             // Rows of one file are told apart as the canonical create tells them
@@ -372,6 +393,7 @@ export const migrationService = {
             const lokasi = lokasiFisikImpor(row);
             const kode = isiKolom(row, LOKASI_SIMPAN_TITLES);
             const storageLocationId = kode ? kodeLokasi.get(normalKodeLokasi(kode)) : undefined;
+            const jumlah = jumlahArsipImpor(row['Jumlah']);
             if (kode && !storageLocationId) {
                 throw new ValidationError(`Kode Lokasi Simpan "${kode}" tidak ditemukan di unit ini. Buat lokasinya di menu Lokasi Simpan atau perbaiki kodenya.`);
             }
@@ -384,7 +406,7 @@ export const migrationService = {
                 create: () => arsipService.create({
                     unitKerjaId, jenisArsip, tahun: year, nomorBerkas, uraianBerkas: uraian,
                     tingkatPerkembangan: row['Tingkat Perkembangan'] || '', tanggalArsip: date,
-                    kurunWaktu: row['Kurun'] || row['Kurun Waktu'] || '', jumlah: parseInt(row['Jumlah'] || '1') || 1,
+                    kurunWaktu: row['Kurun'] || row['Kurun Waktu'] || '', jumlah,
                     keterangan: legacyNotes, createdBy: auditContext.userId,
                     ...lokasi,
                     ...(storageLocationId ? { storageLocationId } : {}),

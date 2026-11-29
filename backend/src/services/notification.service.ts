@@ -256,7 +256,7 @@ export class NotificationService {
             .from(suratMasuk)
             .where(and(
                 eq(suratMasuk.unitKerjaId, unitKerjaId),
-                eq(suratMasuk.isArchived, false),
+                sql`${suratMasuk.isArchived} IS NOT TRUE`,
                 // Baris lama bisa ber-is_deleted NULL; hanya TRUE yang berarti terhapus.
                 sql`${suratMasuk.isDeleted} IS NOT TRUE`,
                 incomingSecurityCondition(securityClassifications),

@@ -95,6 +95,21 @@ describe('DosirService', () => {
             expect(urutan).toEqual(['execute', 'select', 'select', 'insert']);
         });
 
+        it('memakai tahun WIB untuk kode dosir pada 1 Januari dini hari, walau jam server UTC masih 31 Desember', async () => {
+            const tzAsli = process.env.TZ;
+            process.env.TZ = 'UTC';
+            vi.useFakeTimers({ toFake: ['Date'] });
+            vi.setSystemTime(new Date('2026-12-31T20:00:00.000Z'));
+            try {
+                enqueue([], [], [{ id: 'dosir-1', kode: 'u1-2027-001', judul: 'Perkara' }]);
+                await dosirService.create({ unitKerjaId: 'u1', judul: 'Perkara' });
+                expect(valuesCalls[0]).toMatchObject({ kode: 'u1-2027-001' });
+            } finally {
+                vi.useRealTimers();
+                if (tzAsli === undefined) delete process.env.TZ; else process.env.TZ = tzAsli;
+            }
+        });
+
         it('menolak kode yang sudah pernah dipakai di unit dengan 409, tanpa membedakan huruf besar', async () => {
             enqueue([], [{ kode: 'U1-2026-002' }]);
             const gagal = dosirService.create({ unitKerjaId: 'u1', kode: 'u1-2026-002', judul: 'Perkara' });

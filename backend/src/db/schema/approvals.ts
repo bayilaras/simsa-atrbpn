@@ -7,7 +7,7 @@ import { relations } from 'drizzle-orm';
 export const approvalRequests = pgTable('approval_requests', {
     id: uuid('id').primaryKey().defaultRandom(),
     entityType: varchar('entity_type', { length: 50 }).notNull(), // 'surat_keluar'
-    entityId: uuid('entity_id').notNull().references(() => suratKeluar.id, { onDelete: 'cascade' }),
+    entityId: uuid('entity_id').notNull().references(() => suratKeluar.id, { onDelete: 'restrict' }),
     currentStepOrder: integer('current_step_order').default(1).notNull(),
     status: varchar('status', { length: 50 }).default('pending').notNull(), // pending, approved, rejected, cancelled
     requesterId: uuid('requester_id').references(() => users.id),
@@ -18,7 +18,7 @@ export const approvalRequests = pgTable('approval_requests', {
 // Langkah-langkah dalam workflow
 export const approvalSteps = pgTable('approval_steps', {
     id: uuid('id').primaryKey().defaultRandom(),
-    requestId: uuid('request_id').notNull().references(() => approvalRequests.id, { onDelete: 'cascade' }),
+    requestId: uuid('request_id').notNull().references(() => approvalRequests.id, { onDelete: 'restrict' }),
     stepOrder: integer('step_order').notNull(),
     approverId: uuid('approver_id').references(() => users.id), // Specific user approver
     role: varchar('role', { length: 50 }), // Or any user with this role
@@ -32,7 +32,7 @@ export const approvalSteps = pgTable('approval_steps', {
 // Log audit lengkap
 export const approvalHistory = pgTable('approval_history', {
     id: uuid('id').primaryKey().defaultRandom(),
-    requestId: uuid('request_id').notNull().references(() => approvalRequests.id, { onDelete: 'cascade' }),
+    requestId: uuid('request_id').notNull().references(() => approvalRequests.id, { onDelete: 'restrict' }),
     stepId: uuid('step_id').references(() => approvalSteps.id),
     userId: uuid('user_id').notNull().references(() => users.id),
     action: varchar('action', { length: 50 }).notNull(), // APPROVE, REJECT, REQUEST_CHANGE, SUBMIT

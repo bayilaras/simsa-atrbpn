@@ -300,3 +300,32 @@ describe('sifat that names no class in a CSV surat masuk row', () => {
         expect(mocks.masuk.mock.calls.map(([record]) => record.sifatSurat)).toEqual(dryRun ? [] : ['Biasa', 'Amat Segera/Kilat']);
     });
 });
+
+describe('Status of a CSV surat masuk row', () => {
+    beforeEach(() => { vi.clearAllMocks(); mocks.queue.length = 0; mocks.masuk.mockResolvedValue({ id: 'a' }); });
+
+    it('accepts only the form statuses and rejects any other value in its own row', async () => {
+        const source = ['Nomor Surat,Tanggal Surat,Perihal,Dari,Status', 'SM-1,2026-09-11,Satu,Unit A,sudah_dibalas',
+            'SM-2,2026-09-11,Dua,Unit A,', 'SM-3,2026-09-11,Tiga,Unit A,Sudah Dibalas', 'SM-4,2026-09-11,Empat,Unit A,selesai'].join('\n');
+        const result = await migrationService.importSuratMasuk(source, 'unit-a', actor);
+        expect(result.rows.map(row => [row.row, row.status])).toEqual([
+            [2, 'imported'], [3, 'imported'], [4, 'imported'], [5, 'invalid']]);
+        expect(result.errors).toEqual(['Baris 5: Status "selesai" tidak dikenal. Isi belum_dibalas atau sudah_dibalas, atau kosongkan.']);
+        expect(mocks.masuk.mock.calls.map(([record]) => record.status)).toEqual(['sudah_dibalas', 'belum_dibalas', 'sudah_dibalas']);
+    });
+});
+
+describe('Jumlah of a CSV archive row', () => {
+    beforeEach(() => { vi.clearAllMocks(); mocks.queue.length = 0; mocks.arsip.mockResolvedValue({ id: 'c' }); });
+
+    it('accepts only a whole number from 1 to 10000, empty meaning 1', async () => {
+        const source = ['Nomor Berkas;Tanggal;Uraian;Jumlah', 'AR-1;03/11/2026;Satu;12', 'AR-2;03/11/2026;Dua;',
+            'AR-3;03/11/2026;Tiga;10000', 'AR-4;03/11/2026;Empat;-3', 'AR-5;03/11/2026;Lima;12abc',
+            'AR-6;03/11/2026;Enam;0', 'AR-7;03/11/2026;Tujuh;10001'].join('\n');
+        const result = await migrationService.importArsip(source, 'unit-a', actor);
+        expect(result.rows.map(row => [row.row, row.status])).toEqual([
+            [2, 'imported'], [3, 'imported'], [4, 'imported'], [5, 'invalid'], [6, 'invalid'], [7, 'invalid'], [8, 'invalid']]);
+        expect(result.errors[0]).toBe('Baris 5: Jumlah "-3" harus bilangan bulat 1 sampai 10000.');
+        expect(mocks.arsip.mock.calls.map(([record]) => record.jumlah)).toEqual([12, 1, 10000]);
+    });
+});

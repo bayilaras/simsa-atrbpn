@@ -393,6 +393,13 @@
       "when": 1789397426667,
       "tag": "0055_surat_diimpor_at",
       "breakpoints": true
+    },
+    {
+      "idx": 56,
+      "version": "7",
+      "when": 1789397427667,
+      "tag": "0056_riwayat_persetujuan_tetap",
+      "breakpoints": true
     }
   ]
 }

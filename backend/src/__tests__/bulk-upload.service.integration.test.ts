@@ -428,6 +428,52 @@ describe('BulkUploadService durable lifecycle', () => {
         expect(storageMocks.deleteFile).not.toHaveBeenCalled();
     });
 
+    it('defaults the archive year and date to the Jakarta calendar', async () => {
+        ocrMock.mockResolvedValueOnce({
+            success: true,
+            text: 'Perihal: Tanpa tanggal',
+            metadata: {
+                nomorSurat: null, perihal: 'Tanpa tanggal', tanggalSurat: null, pengirim: null,
+                extractedText: 'Tanpa tanggal', penerima: null, tembusan: [], lampiran: null,
+                sifatSurat: null, klasifikasiKeamanan: null, jenisSurat: null, keywords: [], summary: null,
+            },
+        });
+        const batch = await bulkUploadService.createBatch(
+            [pdfFile('tanpa-tanggal.pdf')],
+            'unit-durable',
+            '10000000-0000-4000-8000-000000000001',
+        );
+        const processed = await bulkUploadService.processBatch(batch.batchId);
+        // The batch must still be open at the simulated instant below.
+        await database.query(`UPDATE bulk_upload_batches SET expires_at = '2027-02-01T00:00:00Z' WHERE id = $1`, [batch.batchId]);
+        const tzAsli = process.env.TZ;
+        process.env.TZ = 'UTC';
+        vi.useFakeTimers({ toFake: ['Date'] });
+        // 31 Dec 20:00 UTC = 1 Jan 03:00 WIB.
+        vi.setSystemTime(new Date('2026-12-31T20:00:00.000Z'));
+        let arsipIds: string[];
+        try {
+            ({ arsipIds } = await bulkUploadService.confirmBatch(batch.batchId, [{
+                itemId: processed.items[0].id,
+                uraianBerkas: 'Tanpa tanggal',
+                kodeKlasifikasi: 'UM.01',
+                jenisArsip: 'masuk',
+            }], {
+                userId: '10000000-0000-4000-8000-000000000001',
+                userEmail: 'bulk-owner@example.test',
+                ipAddress: '127.0.0.1',
+            }));
+        } finally {
+            vi.useRealTimers();
+            if (tzAsli === undefined) delete process.env.TZ; else process.env.TZ = tzAsli;
+        }
+        const saved = await database.query<{ tahun: number; tanggal_arsip: string }>(
+            `SELECT tahun, tanggal_arsip::text AS tanggal_arsip FROM arsip WHERE id = $1`,
+            [arsipIds[0]],
+        );
+        expect(saved.rows).toEqual([{ tahun: 2027, tanggal_arsip: '2027-01-01' }]);
+    });
+
 
     it('enforces one global OCR slot across service instances without failing the waiting item', async () => {
         const secondOwner = '10000000-0000-4000-8000-000000000002';
