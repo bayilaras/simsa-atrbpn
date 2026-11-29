@@ -1010,9 +1010,11 @@ describe('ArsipService', () => {
 
     describe('getLifecycleNotifications', () => {
         it('reports held and missing-trigger records without treating them as actionable', async () => {
+            // Held and untriggered archives are counted in SQL (first query); only
+            // evaluable archives are loaded (second query). retensi-hemat.integration
+            // checks the same against PostgreSQL.
+            enqueue([{ total: 3, held: 1, unverifiedRules: 0, missingTrigger: 1 }]);
             enqueue([
-                { id: 'held', legalHold: true, retentionTriggerDate: '2000-01-01', retensiAktif: '1 tahun', retensiInaktif: '1 tahun' },
-                { id: 'missing-trigger', legalHold: false, ruleProvenanceStatus: 'verified', retentionTriggerDate: null, retensiAktif: '1 tahun', retensiInaktif: '1 tahun' },
                 { id: 'expired', legalHold: false, ruleProvenanceStatus: 'verified', currentRetentionTriggerEventId: 'event-1', retentionTriggerDate: '2000-01-01', retensiAktif: '1 tahun', retensiInaktif: '1 tahun' },
             ]);
 
