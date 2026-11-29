@@ -76,6 +76,27 @@ describe('GET /api/audit-log — rentang tanggal kalender WIB', () => {
             .toEqual([id(2), id(3)]);
     });
 
+    it('baris berwaktu sama diurutkan dengan id agar halaman tidak mengulang atau melewatkan baris', async () => {
+        const entity = 'b0000000-0000-4000-8000-000000000001';
+        const tied = [11, 12, 13, 14, 15];
+        for (const n of tied) {
+            await database.query(
+                `INSERT INTO audit_log (id, action, entity_type, entity_id, created_at) VALUES ($1, 'update', 'seri', $2, '2026-11-20 03:00:00')`,
+                [id(n), entity],
+            );
+        }
+        const expected = tied.map(id).reverse();
+        const { auditLogService } = await import('../services/audit-log.service');
+        const pages: string[] = [];
+        for (let page = 1; page <= 3; page++) {
+            const { data } = await auditLogService.listLogs({ entityType: 'seri', page, limit: 2 });
+            pages.push(...data.map(row => row.id));
+        }
+        expect(pages).toEqual(expected);
+        expect((await auditLogService.getEntityHistory('seri', entity)).map(row => row.id)).toEqual(expected);
+        await database.query(`DELETE FROM audit_log WHERE entity_type = 'seri'`);
+    });
+
     it('menolak tanggal yang tidak valid (400)', async () => {
         await request(app).get('/api/audit-log').query({ startDate: '2026-02-30' }).expect(400);
         await request(app).get('/api/audit-log').query({ endDate: 'bukan-tanggal' }).expect(400);

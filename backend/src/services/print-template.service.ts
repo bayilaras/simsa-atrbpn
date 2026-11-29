@@ -126,7 +126,8 @@ class PrintTemplateService {
         doc.text('NIP.', 500, sigY + 85);
 
         doc.end();
-        return new Promise(resolve => {
+        return new Promise((resolve, reject) => {
+            doc.on('error', reject);
             doc.on('end', () => resolve(Buffer.concat(buffers)));
         });
     }
@@ -225,7 +226,8 @@ class PrintTemplateService {
         doc.text('NIP.', 500, sigY + 85);
 
         doc.end();
-        return new Promise(resolve => {
+        return new Promise((resolve, reject) => {
+            doc.on('error', reject);
             doc.on('end', () => resolve(Buffer.concat(buffers)));
         });
     }
@@ -277,7 +279,8 @@ class PrintTemplateService {
         this.addSignatureBlock(doc, doc.y + 30, batch);
 
         doc.end();
-        return new Promise(resolve => {
+        return new Promise((resolve, reject) => {
+            doc.on('error', reject);
             doc.on('end', () => resolve(Buffer.concat(buffers)));
         });
     }
@@ -341,7 +344,8 @@ class PrintTemplateService {
         doc.text('NIP. ________________', 350, sigY + 85);
 
         doc.end();
-        return new Promise(resolve => {
+        return new Promise((resolve, reject) => {
+            doc.on('error', reject);
             doc.on('end', () => resolve(Buffer.concat(buffers)));
         });
     }
@@ -405,7 +409,8 @@ class PrintTemplateService {
         doc.text('NIP. ________________', 350, sigY + 85);
 
         doc.end();
-        return new Promise(resolve => {
+        return new Promise((resolve, reject) => {
+            doc.on('error', reject);
             doc.on('end', () => resolve(Buffer.concat(buffers)));
         });
     }
@@ -485,7 +490,8 @@ class PrintTemplateService {
         doc.text('NIP. ________________', 350, sigY + 85);
 
         doc.end();
-        return new Promise(resolve => {
+        return new Promise((resolve, reject) => {
+            doc.on('error', reject);
             doc.on('end', () => resolve(Buffer.concat(buffers)));
         });
     }
@@ -577,7 +583,8 @@ class PrintTemplateService {
         doc.text('NIP. ________________', 400, sigY + 85);
 
         doc.end();
-        return new Promise(resolve => {
+        return new Promise((resolve, reject) => {
+            doc.on('error', reject);
             doc.on('end', () => resolve(Buffer.concat(buffers)));
         });
     }
@@ -712,7 +719,8 @@ class PrintTemplateService {
         doc.text('NIP. ________________', 350, sigY + 85);
 
         doc.end();
-        return new Promise(resolve => {
+        return new Promise((resolve, reject) => {
+            doc.on('error', reject);
             doc.on('end', () => resolve(Buffer.concat(buffers)));
         });
     }
@@ -800,7 +808,8 @@ class PrintTemplateService {
         doc.text('NIP. ________________', 350, sigY + 95);
 
         doc.end();
-        return new Promise(resolve => {
+        return new Promise((resolve, reject) => {
+            doc.on('error', reject);
             doc.on('end', () => resolve(Buffer.concat(buffers)));
         });
     }
@@ -897,7 +906,8 @@ class PrintTemplateService {
         doc.text('NIP. ________________', sigX, doc.y);
 
         doc.end();
-        return new Promise(resolve => {
+        return new Promise((resolve, reject) => {
+            doc.on('error', reject);
             doc.on('end', () => resolve(Buffer.concat(buffers)));
         });
     }
@@ -1149,7 +1159,8 @@ class PrintTemplateService {
         this.addSignature(doc, 'Pimpinan Unit Kearsipan', y + 30);
 
         doc.end();
-        return new Promise(resolve => {
+        return new Promise((resolve, reject) => {
+            doc.on('error', reject);
             doc.on('end', () => resolve(Buffer.concat(buffers)));
         });
     }
@@ -1215,7 +1226,8 @@ class PrintTemplateService {
         this.addSignature(doc, 'Pimpinan Unit Kearsipan', y + 30);
 
         doc.end();
-        return new Promise(resolve => {
+        return new Promise((resolve, reject) => {
+            doc.on('error', reject);
             doc.on('end', () => resolve(Buffer.concat(buffers)));
         });
     }

@@ -101,7 +101,14 @@ export function buildDatabasePoolConfig(
         // node-postgres lets URL options override the PoolConfig options field.
         // Preserve the last URL options value (its existing precedence), then
         // enforce UTC last so a URL or PGOPTIONS cannot reintroduce clock drift.
-        const url = new URL(connectionString);
+        let url: URL;
+        try {
+            url = new URL(connectionString);
+        } catch {
+            // ERR_INVALID_URL keeps the whole input (password included) on an
+            // enumerable property; startup logs must never receive it.
+            throw new Error('DATABASE_URL is not a valid connection URL');
+        }
         if (url.searchParams.has('options')) {
             // An empty final URL value falls back to PGOPTIONS in the driver;
             // retain that fallback so read-only and timeout settings survive.

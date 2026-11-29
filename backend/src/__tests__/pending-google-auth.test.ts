@@ -125,7 +125,8 @@ it('limits a pending session to session status and logout rather than native pro
     expect(signedIn.status).toBe(200);
     const cookies=cookie(signedIn);
     const update=await auth.handler(new Request(`${origin}/api/auth/update-user`,{method:'POST',headers:{Origin:origin,Cookie:cookies,'Content-Type':'application/json'},body:JSON.stringify({name:'Changed while pending'})}));
-    expect(update.status).toBe(403);
+    // update-user is disabled for every account; the guard is covered below.
+    expect(update.status).toBe(404);
     expect(data.user[0].name).toBe('Existing');
     const logout=await auth.handler(new Request(`${origin}/api/auth/sign-out`,{method:'POST',headers:{Origin:origin,Cookie:cookies,'Content-Type':'application/json'},body:'{}'}));
     expect(logout.status).toBe(200);
@@ -186,7 +187,7 @@ it('sends the generic auth error page to the login page as well',async()=>{
     expect(response.status).toBe(302);
     expect(response.headers.get('location')).toBe(`${origin}/login?error=state_not_found`);
 });
-it.each(['/list-accounts','/list-sessions'])('denies pending native account administration at %s',async path=>{
+it.each(['/list-accounts'])('denies pending native account administration at %s',async path=>{
     const {auth}=fixture({role:'user',unitKerjaId:null,emailVerified:true});
     const signedIn=await login(auth,'existing@example.test');
     const response=await auth.handler(new Request(`${origin}/api/auth${path}`,{headers:{Cookie:cookie(signedIn)}}));

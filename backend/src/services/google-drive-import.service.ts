@@ -7,6 +7,7 @@ import { catatanNomorUrutImpor, nomorUrutSumber, type JenisNomorUrut } from './s
 import type { CriticalAuditContext } from './audit-log.service.js';
 import { assertImportedKelasSuratMasuk, assertSifatSuratMasukDapatDisimpan, type ImportAuditContext } from './import-plafon-kelas.js';
 import { AppError, PayloadTooLargeError, ValidationError } from '../utils/errors.js';
+import { jakartaYearMonth } from '../utils/jakarta-date.js';
 import { publicErrorResponse } from '../utils/public-error.js';
 import { currentRequestId } from '../utils/request-context.js';
 import { GOOGLE_SHEETS_LIMITS, GoogleSheetsAccessError, GoogleSheetsSource, assertSheetName, assertSpreadsheetId, parseBoundedSheetCsv, parseSheetTabs, type GoogleSheetsRequestOptions, type SheetTab } from './google-sheets-source.js';
@@ -468,7 +469,7 @@ export class GoogleDriveImportService {
         // Optional: an unusable value is left out, and the import report notes it.
         const { tanggal: tanggalDiterima } = tanggalDiterimaImpor(parsedDate, this.getField(row, colMap, 'tanggalDiterima'));
         const dari = this.getField(row, colMap, 'dari');
-        const effectiveTahun = parsedDate ? Number(parsedDate.slice(0, 4)) : new Date().getFullYear();
+        const effectiveTahun = parsedDate ? Number(parsedDate.slice(0, 4)) : jakartaYearMonth().year;
 
         const disposisiRaw = this.getField(row, colMap, 'disposisi');
         const disposisiArr = disposisiRaw ? disposisiRaw.split(/[,;]/).map(d => d.trim()).filter(Boolean) : [];
@@ -505,7 +506,7 @@ export class GoogleDriveImportService {
         // An unreadable date rejects the row here; it is never guessed or left out.
         const parsedDate = parseImportDate(tanggalStr);
         const kepada = this.getField(row, colMap, 'kepada');
-        const effectiveTahun = parsedDate ? Number(parsedDate.slice(0, 4)) : new Date().getFullYear();
+        const effectiveTahun = parsedDate ? Number(parsedDate.slice(0, 4)) : jakartaYearMonth().year;
 
         // Registers write the type in any letter case ("Fasilitatif", "SUBSTANTIF").
         const klasifikasiJenis = this.getField(row, colMap, 'klasifikasiJenis').toLowerCase();

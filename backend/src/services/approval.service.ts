@@ -251,8 +251,8 @@ export class ApprovalService {
             .from(suratKeluar)
             .where(and(
                 scopedRecordByIdWhere(suratKeluar.id, suratId, suratKeluar.unitKerjaId, unitScope),
-                eq(suratKeluar.isArchived, false),
-                eq(suratKeluar.isDeleted, false),
+                sql`${suratKeluar.isArchived} IS NOT TRUE`,
+                sql`${suratKeluar.isDeleted} IS NOT TRUE`,
                 eq(suratKeluar.isSigned, false),
             ))
             .limit(1);
@@ -345,8 +345,8 @@ export class ApprovalService {
                 eq(approvalSteps.approverId, actor.id),
                 eq(suratKeluar.approvalStatus, 'pending'),
                 eq(suratKeluar.currentApproverId, actor.id),
-                eq(suratKeluar.isArchived, false),
-                eq(suratKeluar.isDeleted, false),
+                sql`${suratKeluar.isArchived} IS NOT TRUE`,
+                sql`${suratKeluar.isDeleted} IS NOT TRUE`,
                 eq(suratKeluar.isSigned, false),
             ))
             .orderBy(desc(approvalSteps.createdAt));
@@ -389,8 +389,8 @@ export class ApprovalService {
                 .from(suratKeluar)
                 .where(and(
                     scopedRecordByIdWhere(suratKeluar.id, suratId, suratKeluar.unitKerjaId, freshUnitScope),
-                    eq(suratKeluar.isArchived, false),
-                    eq(suratKeluar.isDeleted, false),
+                    sql`${suratKeluar.isArchived} IS NOT TRUE`,
+                    sql`${suratKeluar.isDeleted} IS NOT TRUE`,
                     eq(suratKeluar.isSigned, false),
                 ))
                 .limit(1)
@@ -489,8 +489,8 @@ export class ApprovalService {
                 .where(and(
                     scopedRecordByIdWhere(suratKeluar.id, suratId, suratKeluar.unitKerjaId, freshUnitScope),
                     inArray(suratKeluar.approvalStatus, [...SUBMITTABLE_SURAT_STATES]),
-                    eq(suratKeluar.isArchived, false),
-                    eq(suratKeluar.isDeleted, false),
+                    sql`${suratKeluar.isArchived} IS NOT TRUE`,
+                    sql`${suratKeluar.isDeleted} IS NOT TRUE`,
                     eq(suratKeluar.isSigned, false),
                 ))
                 .returning({ id: suratKeluar.id });
@@ -554,8 +554,8 @@ export class ApprovalService {
                 .from(suratKeluar)
                 .where(and(
                     scopedRecordByIdWhere(suratKeluar.id, suratId, suratKeluar.unitKerjaId, freshUnitScope),
-                    eq(suratKeluar.isArchived, false),
-                    eq(suratKeluar.isDeleted, false),
+                    sql`${suratKeluar.isArchived} IS NOT TRUE`,
+                    sql`${suratKeluar.isDeleted} IS NOT TRUE`,
                     eq(suratKeluar.isSigned, false),
                 ))
                 .limit(1)
@@ -667,8 +667,8 @@ export class ApprovalService {
                     scopedRecordByIdWhere(suratKeluar.id, suratId, suratKeluar.unitKerjaId, freshUnitScope),
                     eq(suratKeluar.approvalStatus, 'pending'),
                     eq(suratKeluar.currentApproverId, freshActor.id),
-                    eq(suratKeluar.isArchived, false),
-                    eq(suratKeluar.isDeleted, false),
+                    sql`${suratKeluar.isArchived} IS NOT TRUE`,
+                    sql`${suratKeluar.isDeleted} IS NOT TRUE`,
                     eq(suratKeluar.isSigned, false),
                 ))
                 .returning({ id: suratKeluar.id });
@@ -732,8 +732,8 @@ export class ApprovalService {
                 .from(suratKeluar)
                 .where(and(
                     scopedRecordByIdWhere(suratKeluar.id, suratId, suratKeluar.unitKerjaId, freshUnitScope),
-                    eq(suratKeluar.isArchived, false),
-                    eq(suratKeluar.isDeleted, false),
+                    sql`${suratKeluar.isArchived} IS NOT TRUE`,
+                    sql`${suratKeluar.isDeleted} IS NOT TRUE`,
                     eq(suratKeluar.isSigned, false),
                 ))
                 .limit(1)
@@ -808,8 +808,8 @@ export class ApprovalService {
                     scopedRecordByIdWhere(suratKeluar.id, suratId, suratKeluar.unitKerjaId, freshUnitScope),
                     eq(suratKeluar.approvalStatus, 'pending'),
                     eq(suratKeluar.currentApproverId, freshActor.id),
-                    eq(suratKeluar.isArchived, false),
-                    eq(suratKeluar.isDeleted, false),
+                    sql`${suratKeluar.isArchived} IS NOT TRUE`,
+                    sql`${suratKeluar.isDeleted} IS NOT TRUE`,
                     eq(suratKeluar.isSigned, false),
                 ))
                 .returning({ id: suratKeluar.id });

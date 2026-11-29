@@ -219,8 +219,15 @@ export const auth = betterAuth({
     },
     // The application never calls these endpoints over HTTP. Password checks
     // have no dedicated burst rule, and recovery is a Super Admin reset, not
-    // a reset email (see DISABLED_ROUTES for the token form).
-    disabledPaths: ['/verify-password', '/request-password-reset', '/reset-password', '/reset-password/:token'],
+    // a reset email (see DISABLED_ROUTES for the token form). The client uses
+    // only get-session, sign-in, sign-up, sign-out, list-accounts and
+    // change-password; profile edits go through PUT /api/settings/profile.
+    disabledPaths: [
+        '/verify-password', '/request-password-reset', '/reset-password', '/reset-password/:token',
+        '/update-user', '/change-email', '/delete-user', '/link-social', '/unlink-account',
+        '/list-sessions', '/revoke-session', '/revoke-sessions', '/revoke-other-sessions',
+        '/send-verification-email', '/verify-email', '/refresh-token', '/get-access-token', '/account-info',
+    ],
     // Better Auth's per-endpoint burst policies share atomic counters too.
     // Express separately enforces the longer login-attempt window at admission.
     // The sign-in bursts are counted per network, so an office NAT gets room

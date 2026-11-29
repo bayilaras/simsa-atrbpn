@@ -1,4 +1,5 @@
 import { ValidationError } from './errors.js';
+import { jakartaYearMonth } from './jakarta-date.js';
 
 export interface SuratNumberContext {
     tahun?: number;
@@ -54,8 +55,9 @@ export function resolveSuratCalendar(
     if (context.tahun !== undefined && fromDate && context.tahun !== fromDate.year) {
         throw new ValidationError('Tahun penomoran harus sama dengan tahun tanggal surat');
     }
+    const sekarang = jakartaYearMonth(now);
     return {
-        tahun: context.tahun ?? fromDate?.year ?? now.getFullYear(),
-        bulan: fromDate?.month ?? now.getMonth() + 1,
+        tahun: context.tahun ?? fromDate?.year ?? sekarang.year,
+        bulan: fromDate?.month ?? sekarang.month,
     };
 }

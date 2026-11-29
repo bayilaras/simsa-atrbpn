@@ -13,6 +13,11 @@ export interface GlobalSearchParams {
     page?: number;
     /** null means all classes (super_admin); [] fails closed. */
     securityClassifications?: string[] | null;
+    /**
+     * false skips the per-module count(*) queries (search suggestions only need
+     * the first rows); counts then hold the number of rows fetched.
+     */
+    withCounts?: boolean;
 }
 
 export interface GlobalSearchResult {
@@ -89,6 +94,7 @@ class GlobalSearchService {
             limit = this.DEFAULT_LIMIT,
             page = 1,
             securityClassifications,
+            withCounts = true,
         } = params;
 
         if (!query || query.trim().length < 2) {
@@ -112,7 +118,7 @@ class GlobalSearchService {
 
         if (modules.includes('surat_masuk')) {
             searchPromises.push(
-                this.searchSuratMasuk(searchTerms, unitKerjaId, tahun, fetchLimit, securityClassifications).then(({ items, total }) => {
+                this.searchSuratMasuk(searchTerms, unitKerjaId, tahun, fetchLimit, securityClassifications, withCounts).then(({ items, total }) => {
                     counts.surat_masuk = total;
                     results.push(...items);
                 })
@@ -121,7 +127,7 @@ class GlobalSearchService {
 
         if (modules.includes('surat_keluar')) {
             searchPromises.push(
-                this.searchSuratKeluar(searchTerms, unitKerjaId, tahun, fetchLimit, securityClassifications).then(({ items, total }) => {
+                this.searchSuratKeluar(searchTerms, unitKerjaId, tahun, fetchLimit, securityClassifications, withCounts).then(({ items, total }) => {
                     counts.surat_keluar = total;
                     results.push(...items);
                 })
@@ -130,7 +136,7 @@ class GlobalSearchService {
 
         if (modules.includes('arsip')) {
             searchPromises.push(
-                this.searchArsip(searchTerms, unitKerjaId, fetchLimit, securityClassifications).then(({ items, total }) => {
+                this.searchArsip(searchTerms, unitKerjaId, fetchLimit, securityClassifications, withCounts).then(({ items, total }) => {
                     counts.arsip = total;
                     results.push(...items);
                 })
@@ -139,7 +145,7 @@ class GlobalSearchService {
 
         if (modules.includes('dosir')) {
             searchPromises.push(
-                this.searchDosir(searchTerms, unitKerjaId, fetchLimit).then(({ items, total }) => {
+                this.searchDosir(searchTerms, unitKerjaId, fetchLimit, withCounts).then(({ items, total }) => {
                     counts.dosir = total;
                     results.push(...items);
                 })
@@ -224,6 +230,7 @@ class GlobalSearchService {
         tahun: number | undefined,
         fetchLimit: number,
         securityClassifications?: string[] | null,
+        withCounts = true,
     ): Promise<ModuleSearchResult> {
         const conditions: any[] = [
             or(eq(suratMasuk.isDeleted, false), isNull(suratMasuk.isDeleted)),  // Exclude soft-deleted records (NULL-safe)
@@ -254,10 +261,12 @@ class GlobalSearchService {
         const whereClause = and(...conditions);
 
         const [countResult, rows] = await Promise.all([
-            db
-                .select({ count: sql<number>`count(*)::int` })
-                .from(suratMasuk)
-                .where(whereClause),
+            withCounts
+                ? db
+                    .select({ count: sql<number>`count(*)::int` })
+                    .from(suratMasuk)
+                    .where(whereClause)
+                : null,
             db
                 .select()
                 .from(suratMasuk)
@@ -290,7 +299,7 @@ class GlobalSearchService {
             };
         });
 
-        return { items, total: countResult[0]?.count ?? 0 };
+        return { items, total: countResult ? (countResult[0]?.count ?? 0) : items.length };
     }
 
     /**
@@ -302,6 +311,7 @@ class GlobalSearchService {
         tahun: number | undefined,
         fetchLimit: number,
         securityClassifications?: string[] | null,
+        withCounts = true,
     ): Promise<ModuleSearchResult> {
         const conditions: any[] = [
             or(eq(suratKeluar.isDeleted, false), isNull(suratKeluar.isDeleted)),  // Exclude soft-deleted records (NULL-safe)
@@ -335,10 +345,12 @@ class GlobalSearchService {
         const whereClause = and(...conditions);
 
         const [countResult, rows] = await Promise.all([
-            db
-                .select({ count: sql<number>`count(*)::int` })
-                .from(suratKeluar)
-                .where(whereClause),
+            withCounts
+                ? db
+                    .select({ count: sql<number>`count(*)::int` })
+                    .from(suratKeluar)
+                    .where(whereClause)
+                : null,
             db
                 .select()
                 .from(suratKeluar)
@@ -361,7 +373,7 @@ class GlobalSearchService {
             }
         }));
 
-        return { items, total: countResult[0]?.count ?? 0 };
+        return { items, total: countResult ? (countResult[0]?.count ?? 0) : items.length };
     }
 
     /**
@@ -372,6 +384,7 @@ class GlobalSearchService {
         unitKerjaId: string | undefined,
         fetchLimit: number,
         securityClassifications?: string[] | null,
+        withCounts = true,
     ): Promise<ModuleSearchResult> {
         const conditions = [];
 
@@ -396,10 +409,12 @@ class GlobalSearchService {
         const whereClause = and(...conditions);
 
         const [countResult, rows] = await Promise.all([
-            db
-                .select({ count: sql<number>`count(*)::int` })
-                .from(arsip)
-                .where(whereClause),
+            withCounts
+                ? db
+                    .select({ count: sql<number>`count(*)::int` })
+                    .from(arsip)
+                    .where(whereClause)
+                : null,
             db
                 .select()
                 .from(arsip)
@@ -422,7 +437,7 @@ class GlobalSearchService {
             }
         }));
 
-        return { items, total: countResult[0]?.count ?? 0 };
+        return { items, total: countResult ? (countResult[0]?.count ?? 0) : items.length };
     }
 
     /**
@@ -431,7 +446,8 @@ class GlobalSearchService {
     private async searchDosir(
         terms: string[],
         unitKerjaId: string | undefined,
-        fetchLimit: number
+        fetchLimit: number,
+        withCounts = true,
     ): Promise<ModuleSearchResult> {
         const conditions = [];
 
@@ -452,10 +468,12 @@ class GlobalSearchService {
         const whereClause = and(...conditions);
 
         const [countResult, rows] = await Promise.all([
-            db
-                .select({ count: sql<number>`count(*)::int` })
-                .from(dosir)
-                .where(whereClause),
+            withCounts
+                ? db
+                    .select({ count: sql<number>`count(*)::int` })
+                    .from(dosir)
+                    .where(whereClause)
+                : null,
             db
                 .select()
                 .from(dosir)
@@ -478,7 +496,7 @@ class GlobalSearchService {
             }
         }));
 
-        return { items, total: countResult[0]?.count ?? 0 };
+        return { items, total: countResult ? (countResult[0]?.count ?? 0) : items.length };
     }
 
     /**

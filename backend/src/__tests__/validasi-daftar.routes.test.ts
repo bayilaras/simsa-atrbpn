@@ -117,6 +117,16 @@ describe('global search', () => {
         expect(terms).toEqual(['surat', 'edaran', '50', 'rapat', 'nota', 'satu', 'dua', 'tiga']);
         expect((globalSearchService as any).extractSearchTerms('Undangan Pengukuran Tanah Café')).toEqual(['undangan', 'pengukuran', 'tanah', 'café']);
     });
+
+    it('suggestions ask for the first rows only, without counts; full search keeps counts', async () => {
+        const { globalSearchService } = await import('../services/global-search.service');
+        const kosong = { results: [], counts: { surat_masuk: 0, surat_keluar: 0, arsip: 0, dosir: 0, total: 0 }, pagination: { page: 1, limit: 5, total: 0, hasMore: false } };
+        const spy = vi.spyOn(globalSearchService, 'search').mockResolvedValue(kosong);
+        await request(app).get('/api/search/suggestions').query({ q: 'undangan' }).expect(200);
+        expect(spy).toHaveBeenLastCalledWith(expect.objectContaining({ limit: 5, withCounts: false }));
+        await request(app).get('/api/search').query({ q: 'undangan' }).expect(200);
+        expect(spy.mock.lastCall?.[0]).not.toHaveProperty('withCounts');
+    });
 });
 
 describe('POST /api/retention/disposal-report', () => {

@@ -3,13 +3,15 @@ import { users, accounts } from './schema/users';
 import { and, eq } from 'drizzle-orm';
 import crypto from 'crypto';
 import { hashCredentialPassword } from '../config/password-hashing.js';
+import { testerSeedRefusal } from './seed-tester-guard.js';
 
 async function seedTester() {
     console.log('🧪 Seeding tester account...');
 
-    // Never provision a super_admin backdoor against a production database.
-    if (process.env.NODE_ENV === 'production') {
-        console.error('❌ Refusing to run the tester seed with NODE_ENV=production.');
+    // Never provision a super_admin backdoor against a non-local database.
+    const refusal = testerSeedRefusal();
+    if (refusal) {
+        console.error(`❌ Refusing to run the tester seed. ${refusal}`);
         process.exit(1);
     }
 

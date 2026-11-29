@@ -92,4 +92,24 @@ describe('pencarian global berhalaman', () => {
         expect(halaman.map(hasil => hasil.results.map(item => item.id))).toEqual([[idBesar], [idKecil]]);
         expect(halaman.map(hasil => hasil.pagination.hasMore)).toEqual([true, false]);
     });
+
+    it('tanpa hitungan (saran pencarian) tidak menjalankan kueri count dan memberi baris teratas yang sama', async () => {
+        const lengkap = await cari(1, 5);
+        const pilihan: Array<Record<string, unknown>> = [];
+        const asli = holder.db.select.bind(holder.db);
+        const spy = vi.spyOn(holder.db, 'select').mockImplementation((fields?: any) => {
+            pilihan.push(fields ?? {});
+            return asli(fields);
+        });
+        try {
+            const saran = await globalSearchService.search({
+                query: 'undangan', unitKerjaId: 'unit_cari', limit: 5, securityClassifications: KELAS_ADMIN, withCounts: false,
+            });
+            expect(saran.results.map(item => item.id)).toEqual(lengkap.results.map(item => item.id));
+        } finally {
+            spy.mockRestore();
+        }
+        expect(pilihan).toHaveLength(4);
+        expect(pilihan.some(fields => 'count' in fields)).toBe(false);
+    });
 });

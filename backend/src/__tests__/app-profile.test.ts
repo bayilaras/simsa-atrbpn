@@ -171,7 +171,19 @@ describe('backend application profile', () => {
             'utf8',
         ));
 
-        expect(vercelConfig.headers).toBeUndefined();
+        // Static headers exist only for the landing page served from public/
+        // before the rewrite (Helmet never sees it); API routes get theirs
+        // from Express, and no static rule may carry CORS headers.
+        const rules = vercelConfig.headers as Array<{ source: string; headers: Array<{ key: string; value: string }> }>;
+        expect(rules.map(rule => rule.source)).toEqual(['/', '/index.html']);
+        for (const rule of rules) {
+            const headers = Object.fromEntries(rule.headers.map(({ key, value }) => [key.toLowerCase(), value]));
+            expect(Object.keys(headers).some(key => key.startsWith('access-control-'))).toBe(false);
+            expect(headers['content-security-policy']).toMatch(/^default-src 'none';/);
+            expect(headers['x-frame-options']).toBe('DENY');
+            expect(headers['x-content-type-options']).toBe('nosniff');
+            expect(headers['referrer-policy']).toBe('no-referrer');
+        }
     });
 
     it('keeps every API response out of the browser HTTP cache', async () => {
@@ -194,12 +206,36 @@ describe('backend application profile', () => {
         expect(response.headers['cache-control']).toMatch(/no-store/);
     });
 
+    // A double-submit pair a non-browser client can always send; it passes CSRF, not authentication.
+    const TOKEN_CSRF = 'a'.repeat(64);
+    const denganCsrf = (req: request.Test) => req.set('Cookie', `csrf-token=${TOKEN_CSRF}`).set('X-CSRF-Token', TOKEN_CSRF);
+
     it('preserves malformed JSON as a client error and returns a traceable request ID', async () => {
-        const response = await request(app).post('/api/surat-masuk')
+        const response = await denganCsrf(request(app).post('/api/surat-masuk'))
             .set('Content-Type', 'application/json').send('{"password":"secret-input",').expect(400);
         expect(response.headers['x-request-id']).toMatch(/^[0-9a-f-]{36}$/);
         expect(response.body.requestId).toBe(response.headers['x-request-id']);
         expect(JSON.stringify(response.body)).not.toContain('secret-input');
+    });
+
+    it('refuses a state-changing request without CSRF before reading its body', async () => {
+        // Malformed JSON would answer 400 if the body were parsed first.
+        const response = await request(app).post('/api/surat-masuk')
+            .set('Content-Type', 'application/json').send('{"password":"secret-input",').expect(403);
+        expect(response.body.error).toBe('CSRF Validation Failed');
+    });
+
+    it('counts a request against the general rate limit before its body is parsed', async () => {
+        const response = await denganCsrf(request(app).post('/api/surat-masuk'))
+            .set('Content-Type', 'application/json').send('{"rusak":').expect(400);
+        expect(response.headers['ratelimit-limit']).toBeDefined();
+    });
+
+    it('answers deeply nested JSON with 400 instead of overflowing the sanitizer', async () => {
+        const dalam = `${'['.repeat(5_000)}"x"${']'.repeat(5_000)}`;
+        const response = await denganCsrf(request(app).post('/api/surat-masuk'))
+            .set('Content-Type', 'application/json').send(`{"isi":${dalam}}`).expect(400);
+        expect(response.body).toMatchObject({ success: false, code: 'VALIDATION_ERROR' });
     });
 
     it('answers a sign-in body in an unsupported charset with 415', async () => {

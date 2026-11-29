@@ -35,15 +35,19 @@ function buildTree(items: KlasifikasiTreeNode[], parentKode: string | null = nul
         .map(item => ({ ...item, children: buildTree(items, item.kode) }));
 }
 
+// A requested edition other than the active one (a draft under review, or a
+// past edition) is readable only by callers that pass includeInactive (the
+// super_admin catalog editor). Others get the same answer as an unknown id.
 async function resolveRuleSet(
     instrumentType: 'klasifikasi' | 'jra',
     ruleSetId?: string,
     executor: any = db,
     lock = false,
+    includeInactive = true,
 ) {
     const conditions = [eq(regulatoryRuleSets.instrumentType, instrumentType)];
     if (ruleSetId) conditions.push(eq(regulatoryRuleSets.id, ruleSetId));
-    else conditions.push(eq(regulatoryRuleSets.status, 'active'));
+    if (!ruleSetId || !includeInactive) conditions.push(eq(regulatoryRuleSets.status, 'active'));
     let query = executor.select().from(regulatoryRuleSets).where(and(...conditions)).limit(1);
     if (lock) query = query.for('update');
     const [ruleSet] = await query;
@@ -136,8 +140,9 @@ class KlasifikasiService {
         activeOnly?: boolean;
         ruleSetId?: string;
         organizationalScope?: 'kementerian' | 'kanwil' | 'kantah';
+        includeInactive?: boolean;
     } = {}) {
-        const ruleSet = await resolveRuleSet('klasifikasi', filters.ruleSetId);
+        const ruleSet = await resolveRuleSet('klasifikasi', filters.ruleSetId, db, false, filters.includeInactive ?? false);
         const conditions = [
             eq(klasifikasiArsip.ruleSetId, ruleSet.id),
             eq(klasifikasiArsip.organizationalScope, filters.organizationalScope || 'kementerian'),
@@ -159,8 +164,9 @@ class KlasifikasiService {
         tipe?: string,
         ruleSetId?: string,
         organizationalScope: 'kementerian' | 'kanwil' | 'kantah' = 'kementerian',
+        includeInactive = false,
     ) {
-        const flatData = await this.getAll({ tipe, ruleSetId, organizationalScope, activeOnly: true });
+        const flatData = await this.getAll({ tipe, ruleSetId, organizationalScope, activeOnly: true, includeInactive });
         return buildTree(flatData as KlasifikasiTreeNode[], null);
     }
 
@@ -168,8 +174,9 @@ class KlasifikasiService {
         kode: string,
         ruleSetId?: string,
         organizationalScope: 'kementerian' | 'kanwil' | 'kantah' = 'kementerian',
+        includeInactive = false,
     ) {
-        const ruleSet = await resolveRuleSet('klasifikasi', ruleSetId);
+        const ruleSet = await resolveRuleSet('klasifikasi', ruleSetId, db, false, includeInactive);
         const matches = await db.select().from(klasifikasiArsip).where(and(
             eq(klasifikasiArsip.ruleSetId, ruleSet.id),
             eq(klasifikasiArsip.organizationalScope, organizationalScope),
@@ -186,8 +193,9 @@ class KlasifikasiService {
         parentKode: string,
         ruleSetId?: string,
         organizationalScope: 'kementerian' | 'kanwil' | 'kantah' = 'kementerian',
+        includeInactive = false,
     ) {
-        const ruleSet = await resolveRuleSet('klasifikasi', ruleSetId);
+        const ruleSet = await resolveRuleSet('klasifikasi', ruleSetId, db, false, includeInactive);
         const rows = await db.select().from(klasifikasiArsip).where(and(
             eq(klasifikasiArsip.ruleSetId, ruleSet.id),
             eq(klasifikasiArsip.organizationalScope, organizationalScope),
@@ -284,8 +292,8 @@ class KlasifikasiService {
         });
     }
 
-    async getStats(ruleSetId?: string) {
-        const all = await this.getAll({ ruleSetId, activeOnly: true });
+    async getStats(ruleSetId?: string, includeInactive = false) {
+        const all = await this.getAll({ ruleSetId, activeOnly: true, includeInactive });
         const fasilitatif = all.filter(i => i.tipe === 'fasilitatif');
         const substantif = all.filter(i => i.tipe === 'substantif');
         return {
@@ -295,15 +303,17 @@ class KlasifikasiService {
             rootFasilitatif: fasilitatif.filter(i => i.level === 0).length,
             rootSubstantif: substantif.filter(i => i.level === 0).length,
             ruleSet: all[0]?.ruleSet || presentMasterRuleSet(
-                await resolveRuleSet('klasifikasi', ruleSetId),
+                await resolveRuleSet('klasifikasi', ruleSetId, db, false, includeInactive),
             ),
         };
     }
 }
 
 class JRAService {
-    async getAll(filters: { tipe?: string; search?: string; activeOnly?: boolean; ruleSetId?: string } = {}) {
-        const ruleSet = await resolveRuleSet('jra', filters.ruleSetId);
+    async getAll(filters: {
+        tipe?: string; search?: string; activeOnly?: boolean; ruleSetId?: string; includeInactive?: boolean;
+    } = {}) {
+        const ruleSet = await resolveRuleSet('jra', filters.ruleSetId, db, false, filters.includeInactive ?? false);
         const conditions = [eq(jadwalRetensiArsip.ruleSetId, ruleSet.id)];
         if (filters.tipe) conditions.push(eq(jadwalRetensiArsip.tipe, filters.tipe));
         if (filters.activeOnly !== false) conditions.push(eq(jadwalRetensiArsip.isActive, true));
@@ -318,16 +328,16 @@ class JRAService {
         return withRuleSet(rows, ruleSet);
     }
 
-    async getTree(tipe?: string, ruleSetId?: string) {
-        const flatData = await this.getAll({ tipe, ruleSetId, activeOnly: true });
+    async getTree(tipe?: string, ruleSetId?: string, includeInactive = false) {
+        const flatData = await this.getAll({ tipe, ruleSetId, activeOnly: true, includeInactive });
         const buildJRATree = (items: any[], parentKode: string | null = null): any[] => items
             .filter(item => item.parentKode === parentKode)
             .map(item => ({ ...item, children: buildJRATree(items, item.kode) }));
         return buildJRATree(flatData, null);
     }
 
-    async getByKode(kode: string, ruleSetId?: string) {
-        const ruleSet = await resolveRuleSet('jra', ruleSetId);
+    async getByKode(kode: string, ruleSetId?: string, includeInactive = false) {
+        const ruleSet = await resolveRuleSet('jra', ruleSetId, db, false, includeInactive);
         const [item] = await db.select().from(jadwalRetensiArsip).where(and(
             eq(jadwalRetensiArsip.ruleSetId, ruleSet.id),
             eq(jadwalRetensiArsip.kode, kode),
