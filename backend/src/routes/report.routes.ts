@@ -13,6 +13,8 @@ import { keteranganPeriodeLaporan, periodeLaporanArsip, periodeLaporanSurat } fr
 import { jakartaDate } from '../utils/jakarta-date.js';
 import { eksporPeminjamanService, STATUS_PEMINJAMAN } from '../services/export-peminjaman';
 import { AKHIRAN_BERKAS, berkasDariTabel, JENIS_KONTEN, pilihanSaringan, SaringanEksporTidakSah, tanggalSaringan } from '../services/export-tabel';
+import { validateQuery } from '../middlewares/validate.middleware.js';
+import { daftarQuerySchema } from '../validators/daftar-query.schemas.js';
 
 const log = createLogger('ReportRoutes');
 
@@ -22,7 +24,7 @@ router.use(authMiddleware);
 
 // ==================== SURAT MASUK REPORTS ====================
 
-router.get('/surat-masuk', async (req: AuthRequest, res: Response) => {
+router.get('/surat-masuk', validateQuery(daftarQuerySchema), async (req: AuthRequest, res: Response) => {
     try {
         // Enforce unit-kerja isolation: staff/admin roles are forced to their own unit;
         // only super_admin/auditor may target another unit via query param.
@@ -56,7 +58,7 @@ router.get('/surat-masuk', async (req: AuthRequest, res: Response) => {
 
 // ==================== SURAT KELUAR REPORTS ====================
 
-router.get('/surat-keluar', async (req: AuthRequest, res: Response) => {
+router.get('/surat-keluar', validateQuery(daftarQuerySchema), async (req: AuthRequest, res: Response) => {
     try {
         // Enforce unit-kerja isolation: staff/admin roles are forced to their own unit;
         // only super_admin/auditor may target another unit via query param.
@@ -89,7 +91,7 @@ router.get('/surat-keluar', async (req: AuthRequest, res: Response) => {
 
 // ==================== ARSIP REPORTS ====================
 
-router.get('/arsip', async (req: AuthRequest, res: Response) => {
+router.get('/arsip', validateQuery(daftarQuerySchema), async (req: AuthRequest, res: Response) => {
     try {
         // Enforce unit-kerja isolation: staff/admin roles are forced to their own unit;
         // only super_admin/auditor may target another unit via query param.
@@ -122,7 +124,7 @@ router.get('/arsip', async (req: AuthRequest, res: Response) => {
 
 // ==================== LENDING REPORTS ====================
 
-router.get('/lending', async (req: AuthRequest, res: Response) => {
+router.get('/lending', validateQuery(daftarQuerySchema), async (req: AuthRequest, res: Response) => {
     try {
         // Enforce unit-kerja isolation: staff/admin roles are forced to their own unit;
         // only super_admin/auditor may target another unit via query param.

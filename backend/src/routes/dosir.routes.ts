@@ -2,7 +2,7 @@ import { Router, Response, NextFunction } from 'express';
 import { dosirService } from '../services/dosir.service';
 import { authMiddleware, AuthRequest } from '../middlewares/auth.middleware';
 import { canWriteMiddleware } from '../middlewares/role.middleware';
-import { validateBody } from '../middlewares/validate.middleware';
+import { validateBody, validateQuery } from '../middlewares/validate.middleware';
 import { uuidParamValidator } from '../middlewares/validate.middleware';
 import { createDosirSchema, updateDosirSchema, linkSuratToDosirSchema } from '../validators/schemas';
 import { sensitiveLimiter } from '../middlewares/rate-limiter.middleware';
@@ -16,6 +16,7 @@ import { allowedSecurityClassifications } from '../services/record-access.servic
 import { sanitizeSuratRecord } from '../utils/sanitize-surat-response.js';
 import { hasPostgresErrorCode } from '../utils/postgres-errors.js';
 import { ConflictError } from '../utils/errors.js';
+import { daftarQuerySchema } from '../validators/daftar-query.schemas.js';
 
 const log = createLogger('DosirRoutes');
 
@@ -57,7 +58,7 @@ function resolveDosirCollectionUnitScope(
 // Validate all :id params as UUID
 router.param('id', uuidParamValidator);
 
-router.get('/', async (req: AuthRequest, res: Response) => {
+router.get('/', validateQuery(daftarQuerySchema), async (req: AuthRequest, res: Response) => {
     try {
         const { status, kategori, search, limit, offset } = req.query;
         const unitScope = resolveDosirCollectionUnitScope(req, res);

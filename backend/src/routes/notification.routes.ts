@@ -10,6 +10,7 @@ import {
 import { createLogger } from '../utils/logger.js';
 import { resolveUnitKerjaId } from '../utils/resolve-unit-kerja.js';
 import { allowedSecurityClassifications } from '../services/record-access.service.js';
+import { daftarQuerySchema } from '../validators/daftar-query.schemas.js';
 
 const log = createLogger('NotificationRoutes');
 
@@ -115,7 +116,7 @@ router.get('/surat-masuk', async (req: AuthRequest, res: Response) => {
     }
 });
 
-router.get('/arsip', async (req: AuthRequest, res: Response) => {
+router.get('/arsip', validateQuery(daftarQuerySchema), async (req: AuthRequest, res: Response) => {
     try {
         const { daysAhead } = req.query;
         const unitKerjaId = resolveUnitKerjaId(req) || req.user?.unitKerjaId;

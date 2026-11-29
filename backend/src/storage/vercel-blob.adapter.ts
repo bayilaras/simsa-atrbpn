@@ -14,6 +14,9 @@ import type {
 
 const log = createLogger('VercelBlobAdapter');
 
+/** A delete is one small API call; anything slower is treated as unconfirmed. */
+const BLOB_DELETE_TIMEOUT_MS = 15_000;
+
 export class VercelBlobAdapter implements ObjectStorageAdapter {
     readonly provider = 'vercel-blob' as const;
 
@@ -111,14 +114,20 @@ export class VercelBlobAdapter implements ObjectStorageAdapter {
     }
 
     async deleteFile(locator: string): Promise<boolean> {
+        // Callers delete inside an open transaction that holds row locks (file
+        // attachments): a provider that never answers must not keep them.
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(new Error('Vercel Blob delete timed out')), BLOB_DELETE_TIMEOUT_MS);
         try {
             this.assertConfigured();
             if (!this.accepts(locator)) throw new Error('Invalid Vercel Blob locator');
-            await del(locator);
+            await del(locator, { abortSignal: controller.signal });
             return true;
         } catch (error) {
             log.error({ err: error, object: describeLocatorForLog(locator) }, 'Failed to delete Vercel Blob object');
             return false;
+        } finally {
+            clearTimeout(timer);
         }
     }
 

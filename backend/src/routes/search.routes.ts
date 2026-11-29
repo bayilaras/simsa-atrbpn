@@ -4,6 +4,8 @@ import { authMiddleware, AuthRequest } from '../middlewares/auth.middleware';
 import { ocrLimiter } from '../middlewares/rate-limiter.middleware';
 import { resolveUnitKerjaId } from '../utils/resolve-unit-kerja.js';
 import { allowedSecurityClassifications } from '../services/record-access.service.js';
+import { validateQuery } from '../middlewares/validate.middleware.js';
+import { pencarianQuerySchema } from '../validators/daftar-query.schemas.js';
 
 const router = Router();
 
@@ -19,7 +21,7 @@ router.use(authMiddleware);
  * - limit: results per page (default 20)
  * - page: page number (default 1)
  */
-router.get('/', async (req: AuthRequest, res, next) => {
+router.get('/', validateQuery(pencarianQuerySchema), async (req: AuthRequest, res, next) => {
     try {
         const { q, modules, tahun, limit, page } = req.query;
 
@@ -99,7 +101,7 @@ router.get('/suggestions', async (req: AuthRequest, res, next) => {
     try {
         const { q } = req.query;
 
-        if (!q || typeof q !== 'string' || q.length < 2) {
+        if (!q || typeof q !== 'string' || q.length < 2 || q.length > 200) {
             return res.json({ success: true, data: [] });
         }
 
