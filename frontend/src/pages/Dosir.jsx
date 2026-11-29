@@ -14,7 +14,8 @@ import { pesanGalat } from '@/lib/pesan-galat'
 import { useKonfirmasi } from '@/hooks/use-konfirmasi'
 import { resolveEffectiveUnitKerjaId } from '@/lib/unit-kerja-scope'
 import dosirService from '@/services/dosir.service'
-import settingsService from '@/services/settings.service'
+import { useDaftarUnitKerja } from '@/hooks/use-daftar-unit-kerja'
+import { GagalMuatUnitKerja } from '@/components/GagalMuatUnitKerja'
 import { EditDosirDialog } from '@/components/dosir/EditDosirDialog'
 import { useDebouncedValue } from '@/hooks/use-debounced-value'
 import { format, parseISO } from 'date-fns'
@@ -98,17 +99,8 @@ export default function Dosir() {
     })
 
     // Unit kerja filter for super admin
-    const [unitKerjaList, setUnitKerjaList] = useState([])
+    const { daftar: unitKerjaList, gagal: unitKerjaGagal, cobaLagi: muatUlangUnitKerja } = useDaftarUnitKerja(isSuperAdmin)
     const [selectedUnitKerja, setSelectedUnitKerja] = useState(isSuperAdmin ? 'all' : (resolveEffectiveUnitKerjaId(user) || undefined))
-
-    // Load unit kerja list for super admin
-    useEffect(() => {
-        if (isSuperAdmin) {
-            settingsService.getAllUnitKerja().then(result => {
-                setUnitKerjaList(result.data || result || [])
-            }).catch(err => console.error('Failed to load unit kerja list:', err))
-        }
-    }, [isSuperAdmin])
 
     // Resolve effective unitKerjaId
     const resolvedUnitKerjaId = isSuperAdmin
@@ -262,6 +254,7 @@ export default function Dosir() {
                     </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-3">
+                    {unitKerjaGagal && unitKerjaList.length === 0 && <GagalMuatUnitKerja onCobaLagi={muatUlangUnitKerja} />}
                     {/* Unit Kerja Selector for Super Admin */}
                     {isSuperAdmin && unitKerjaList.length > 0 && (
                         <div className="flex min-w-0 items-center gap-2">
