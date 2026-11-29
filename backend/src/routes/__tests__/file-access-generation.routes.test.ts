@@ -201,6 +201,21 @@ describe('authorized private file access', () => {
         expect(mocks.downloadFile).toHaveBeenCalledTimes(2);
     });
 
+    it('serves files whose stored name has characters outside Latin-1', async () => {
+        // Word puts an en dash in titles; Node refuses such characters in a raw header value.
+        const name = 'Surat Edaran – 2026 “final”.pdf';
+        const encoded = "filename*=UTF-8''Surat%20Edaran%20%E2%80%93%202026%20%E2%80%9Cfinal%E2%80%9D.pdf";
+        mocks.select.mockReturnValueOnce(limitedRows([{ ...attachment, fileName: name }]));
+        const response = await request(app).get(`/api/files/attachment/${attachment.id}?download=1`).expect(200);
+        expect(response.headers['content-disposition']).toBe(`attachment; filename="Surat Edaran _ 2026 _final_.pdf"; ${encoded}`);
+
+        mocks.select
+            .mockReturnValueOnce(limitedRows([{ filePath: `blob:${locator}`, fileName: name }]))
+            .mockReturnValueOnce(unrestrictedRows([attachment]));
+        const letter = await request(app).get(`/api/files/surat_masuk/${attachment.entityId}`).expect(200);
+        expect(letter.headers['content-disposition']).toBe(`inline; filename="Surat Edaran _ 2026 _final_.pdf"; ${encoded}`);
+    });
+
     it('keeps a pending letter attachment private when the record ACL denies access', async () => {
         mocks.select.mockReturnValueOnce(limitedRows([{ ...attachment, fileUrl: privateBlobLocator, objectGeneration: null, malwareScanStatus: 'not_scanned', sha256: null }]));
         mocks.accessCheck.mockResolvedValue({ exists: true, allowed: false });

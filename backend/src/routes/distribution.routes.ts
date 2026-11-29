@@ -4,7 +4,7 @@ import { authMiddleware, AuthRequest } from '../middlewares/auth.middleware';
 import { canWriteMiddleware } from '../middlewares/role.middleware';
 import { resolveUnitKerjaId } from '../utils/resolve-unit-kerja.js';
 import { canAccessUnit, Role } from '../config/permissions';
-import { validateBody, uuidParamValidator } from '../middlewares/validate.middleware';
+import { validateBody, validateQuery, uuidParamValidator } from '../middlewares/validate.middleware';
 import { createDistributionSchema, processDistributionSchema, rejectDistributionSchema, type CreateDistribution } from '../validators/schemas';
 import { INSTRUKSI_DISPOSISI } from '../config/instruksi-disposisi.js';
 import { isAjukanAksesEnabled } from '../services/rangkaian/deps.js';
@@ -23,6 +23,7 @@ import { ExportCompletenessError } from '../services/export-completeness.js';
 import { eksporDisposisiService, KOTAK_DISPOSISI, STATUS_DISPOSISI } from '../services/export-disposisi';
 import { AKHIRAN_BERKAS, berkasDariTabel, JENIS_KONTEN, pilihanSaringan, SaringanEksporTidakSah } from '../services/export-tabel';
 import { jakartaDate } from '../utils/jakarta-date.js';
+import { daftarQuerySchema } from '../validators/daftar-query.schemas.js';
 
 const router = Router();
 const log = createLogger('distribution-routes');
@@ -74,7 +75,7 @@ router.get('/opsi', (_req: AuthRequest, res) => {
  * @desc Kotak disposisi unit; baris surat yang tidak boleh dibaca tampil tersamar (§4.8).
  *       `?lewatBatas=true` hanya menampilkan disposisi terbuka yang lewat batas waktu (WIB).
  */
-router.get('/inbox', async (req: AuthRequest, res, next) => {
+router.get('/inbox', validateQuery(daftarQuerySchema), async (req: AuthRequest, res, next) => {
     try {
         // Enforce unit-kerja isolation: staff/admin roles are forced to their own unit.
         const unitKerjaId = resolveConcreteDistributionUnit(req, res);
@@ -99,7 +100,7 @@ router.get('/inbox', async (req: AuthRequest, res, next) => {
  * @route GET /api/distributions/outbox
  * @desc Get sent distributions from a unit
  */
-router.get('/outbox', async (req: AuthRequest, res, next) => {
+router.get('/outbox', validateQuery(daftarQuerySchema), async (req: AuthRequest, res, next) => {
     try {
         // Enforce unit-kerja isolation: staff/admin roles are forced to their own unit.
         const unitKerjaId = resolveConcreteDistributionUnit(req, res);

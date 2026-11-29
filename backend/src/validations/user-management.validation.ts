@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { ASSIGNABLE_ROLES, KNOWN_ROLES } from '../config/permissions.js';
 import { newPasswordProblem } from '../config/password-policy.js';
+import { BATAS_BARIS_HALAMAN, queryInteger } from '../validators/daftar-query.schemas.js';
 
 // Valid roles
 const roles = KNOWN_ROLES;
@@ -14,12 +15,13 @@ function refuseWeakPassword(password: string, owner: { email?: string; name?: st
 
 // Query params for listing users
 export const listUsersSchema = z.object({
-    search: z.string().optional(),
+    search: z.string().max(200).optional(),
     role: z.enum(roles).optional(),
-    unitKerjaId: z.string().optional(),
+    unitKerjaId: z.string().max(50).optional(),
     isActive: z.enum(['true', 'false']).optional().transform(val => val === 'true' ? true : val === 'false' ? false : undefined),
-    page: z.string().optional().default('1').transform(Number),
-    limit: z.string().optional().default('20').transform(Number),
+    // NaN, zero and negative values used to reach LIMIT/OFFSET.
+    page: queryInteger(1, 1_000_000).optional().default(1),
+    limit: queryInteger(1, BATAS_BARIS_HALAMAN).optional().default(20),
 });
 
 // Update user body

@@ -524,13 +524,19 @@ export default function SuratKeluar() {
                                 {`${menungguTakTampil} surat yang menunggu tidak tampil di daftar di bawah karena tingkat keamanannya di atas kewenangan Anda. Surat itu baru dapat dibuka dan diputus setelah Anda memperoleh persetujuan akses dari Super Admin.`}
                             </p>
                         )}
-                        {menungguUntukKartu.slice(0, 5).map(item => (
-                            <Button key={item.requestId} asChild size="sm" variant="outline" className="min-w-0 max-w-full">
-                                <Link to={`/surat/keluar/${item.suratId}`} title={`${item.nomorSurat || 'Draft'} — ${item.perihal || 'Tanpa perihal'}`}>
-                                    <span className="truncate">{item.nomorSurat || 'Draft'} — {item.perihal || 'Tanpa perihal'}</span>
-                                </Link>
-                            </Button>
-                        ))}
+                        {menungguUntukKartu.slice(0, 5).map(item => {
+                            // Server menyamarkan nomor dan perihal surat yang belum boleh dibaca penyetuju.
+                            const label = item.masked
+                                ? 'Surat terkendali — perlu persetujuan akses'
+                                : `${item.nomorSurat || 'Draft'} — ${item.perihal || 'Tanpa perihal'}`;
+                            return (
+                                <Button key={item.requestId} asChild size="sm" variant="outline" className="min-w-0 max-w-full">
+                                    <Link to={`/surat/keluar/${item.suratId}`} title={label}>
+                                        <span className="truncate">{label}</span>
+                                    </Link>
+                                </Button>
+                            );
+                        })}
                         {saringPersetujuan !== 'menunggu_saya' && (
                             <Button size="sm" onClick={() => setSaringPersetujuan('menunggu_saya')}>
                                 Tampilkan semua di daftar
