@@ -20,3 +20,14 @@ export function cocokTeksCari(kolom: AnyColumn, cari: string, { lolosWildcard = 
         sql`regexp_replace(${kolom}, '\\s+', ' ', 'g') ILIKE ${`%${kata}%`}${escape}`,
     )!;
 }
+
+/**
+ * Kolom memuat `nilai` apa adanya: '%', '_' dan '\' di nilai adalah huruf
+ * biasa. Tanpa beda huruf besar/kecil kecuali `pekaHuruf`.
+ */
+export function memuatTeks(kolom: AnyColumn, nilai: string, { pekaHuruf = false } = {}): SQL {
+    const pola = `%${escapeLike(nilai)}%`;
+    return pekaHuruf
+        ? sql`${kolom} LIKE ${pola} ${LIKE_ESCAPE}`
+        : sql`${kolom} ILIKE ${pola} ${LIKE_ESCAPE}`;
+}

@@ -41,6 +41,16 @@ function saringLokasiSimpan(value: unknown): string | undefined {
     throw new SaringanEksporTidakSah('Penyaring lokasi simpan tidak dikenali. Muat ulang halaman, lalu ekspor kembali.');
 }
 
+/** Tahun 2000-2100 sebagai satu nilai desimal; dipakai untuk penyaring dan nama berkas. */
+function saringTahun(value: unknown): number | undefined {
+    if (value === undefined || value === '') return undefined;
+    if (typeof value === 'string' && /^\d{4}$/.test(value)) {
+        const tahun = Number(value);
+        if (tahun >= 2000 && tahun <= 2100) return tahun;
+    }
+    throw new SaringanEksporTidakSah('Penyaring tahun tidak dikenali. Muat ulang halaman, lalu ekspor kembali.');
+}
+
 function saringPersetujuan(value: unknown): SaringPersetujuan | undefined {
     if (value === undefined || value === '') return undefined;
     if (PERSETUJUAN_DIKENAL.includes(value as SaringPersetujuan)) return value as SaringPersetujuan;
@@ -65,12 +75,13 @@ router.get('/surat-masuk/excel', async (req: AuthRequest, res: Response) => {
         // Enforce unit-kerja isolation: staff/admin roles are forced to their own unit;
         // only super_admin/auditor may target another unit (or all units) via query param.
         const unitKerjaId = resolveUnitKerjaId(req) || undefined;
-        const { search, tahun, tanggalDari, tanggalSampai, jenisSurat, sifatSurat, status, disposisi, disposisiUnitId } = req.query;
+        const tahun = saringTahun(req.query.tahun);
+        const { search, tanggalDari, tanggalSampai, jenisSurat, sifatSurat, status, disposisi, disposisiUnitId } = req.query;
 
         const filters = {
             search: typeof search === 'string' ? search : undefined,
             unitKerjaId: unitKerjaId as string,
-            tahun: tahun ? Number(tahun) : undefined,
+            tahun,
             tanggalDari: tanggalDari as string,
             tanggalSampai: tanggalSampai as string,
             jenisSurat: jenisSurat as string,
@@ -86,7 +97,7 @@ router.get('/surat-masuk/excel', async (req: AuthRequest, res: Response) => {
         const buffer = await exportService.generateExcelSuratMasuk(filters);
         await auditExport(req, { source: 'export', type: 'surat-masuk', format: 'excel', filters });
 
-        const filename = `surat-masuk-${tahun || 'semua'}-${jakartaDate()}.xlsx`;
+        const filename = `surat-masuk-${tahun ?? 'semua'}-${jakartaDate()}.xlsx`;
         res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
         res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
         res.send(buffer);
@@ -94,6 +105,7 @@ router.get('/surat-masuk/excel', async (req: AuthRequest, res: Response) => {
         if (error instanceof ExportCompletenessError) {
             return res.status(error.statusCode).json({ error: error.code, message: error.message, limit: error.limit, total: error.total });
         }
+        if (tolakSaringanTidakSah(error, res)) return;
         log.error({ err: error }, 'Error exporting Surat Masuk to Excel:');
         res.status(500).json({ error: PESAN_GAGAL_EXCEL });
     }
@@ -104,12 +116,13 @@ router.get('/surat-masuk/pdf', async (req: AuthRequest, res: Response) => {
         // Enforce unit-kerja isolation: staff/admin roles are forced to their own unit;
         // only super_admin/auditor may target another unit (or all units) via query param.
         const unitKerjaId = resolveUnitKerjaId(req) || undefined;
-        const { search, tahun, tanggalDari, tanggalSampai, jenisSurat, sifatSurat, status, disposisi, disposisiUnitId } = req.query;
+        const tahun = saringTahun(req.query.tahun);
+        const { search, tanggalDari, tanggalSampai, jenisSurat, sifatSurat, status, disposisi, disposisiUnitId } = req.query;
 
         const filters = {
             search: typeof search === 'string' ? search : undefined,
             unitKerjaId: unitKerjaId as string,
-            tahun: tahun ? Number(tahun) : undefined,
+            tahun,
             tanggalDari: tanggalDari as string,
             tanggalSampai: tanggalSampai as string,
             jenisSurat: jenisSurat as string,
@@ -125,7 +138,7 @@ router.get('/surat-masuk/pdf', async (req: AuthRequest, res: Response) => {
         const buffer = await exportService.generatePdfSuratMasuk(filters);
         await auditExport(req, { source: 'export', type: 'surat-masuk', format: 'pdf', filters });
 
-        const filename = `surat-masuk-${tahun || 'semua'}-${jakartaDate()}.pdf`;
+        const filename = `surat-masuk-${tahun ?? 'semua'}-${jakartaDate()}.pdf`;
         res.setHeader('Content-Type', 'application/pdf');
         res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
         res.send(buffer);
@@ -133,6 +146,7 @@ router.get('/surat-masuk/pdf', async (req: AuthRequest, res: Response) => {
         if (error instanceof ExportCompletenessError) {
             return res.status(error.statusCode).json({ error: error.code, message: error.message, limit: error.limit, total: error.total });
         }
+        if (tolakSaringanTidakSah(error, res)) return;
         log.error({ err: error }, 'Error exporting Surat Masuk to PDF:');
         res.status(500).json({ error: PESAN_GAGAL_PDF });
     }
@@ -145,12 +159,13 @@ router.get('/surat-keluar/excel', async (req: AuthRequest, res: Response) => {
         // Enforce unit-kerja isolation: staff/admin roles are forced to their own unit;
         // only super_admin/auditor may target another unit (or all units) via query param.
         const unitKerjaId = resolveUnitKerjaId(req) || undefined;
-        const { search, tahun, tanggalDari, tanggalSampai, naskahDinas, klasifikasiFasilitatif, klasifikasiSubstantif } = req.query;
+        const tahun = saringTahun(req.query.tahun);
+        const { search, tanggalDari, tanggalSampai, naskahDinas, klasifikasiFasilitatif, klasifikasiSubstantif } = req.query;
 
         const filters = {
             search: typeof search === 'string' ? search : undefined,
             unitKerjaId: unitKerjaId as string,
-            tahun: tahun ? Number(tahun) : undefined,
+            tahun,
             tanggalDari: tanggalDari as string,
             tanggalSampai: tanggalSampai as string,
             naskahDinas: naskahDinas as string,
@@ -166,7 +181,7 @@ router.get('/surat-keluar/excel', async (req: AuthRequest, res: Response) => {
         const buffer = await exportService.generateExcelSuratKeluar({ ...filters, pembaca: req.user });
         await auditExport(req, { source: 'export', type: 'surat-keluar', format: 'excel', filters });
 
-        const filename = `surat-keluar-${tahun || 'semua'}-${jakartaDate()}.xlsx`;
+        const filename = `surat-keluar-${tahun ?? 'semua'}-${jakartaDate()}.xlsx`;
         res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
         res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
         res.send(buffer);
@@ -185,12 +200,13 @@ router.get('/surat-keluar/pdf', async (req: AuthRequest, res: Response) => {
         // Enforce unit-kerja isolation: staff/admin roles are forced to their own unit;
         // only super_admin/auditor may target another unit (or all units) via query param.
         const unitKerjaId = resolveUnitKerjaId(req) || undefined;
-        const { search, tahun, tanggalDari, tanggalSampai, naskahDinas, klasifikasiFasilitatif, klasifikasiSubstantif } = req.query;
+        const tahun = saringTahun(req.query.tahun);
+        const { search, tanggalDari, tanggalSampai, naskahDinas, klasifikasiFasilitatif, klasifikasiSubstantif } = req.query;
 
         const filters = {
             search: typeof search === 'string' ? search : undefined,
             unitKerjaId: unitKerjaId as string,
-            tahun: tahun ? Number(tahun) : undefined,
+            tahun,
             tanggalDari: tanggalDari as string,
             tanggalSampai: tanggalSampai as string,
             naskahDinas: naskahDinas as string,
@@ -206,7 +222,7 @@ router.get('/surat-keluar/pdf', async (req: AuthRequest, res: Response) => {
         const buffer = await exportService.generatePdfSuratKeluar({ ...filters, pembaca: req.user });
         await auditExport(req, { source: 'export', type: 'surat-keluar', format: 'pdf', filters });
 
-        const filename = `surat-keluar-${tahun || 'semua'}-${jakartaDate()}.pdf`;
+        const filename = `surat-keluar-${tahun ?? 'semua'}-${jakartaDate()}.pdf`;
         res.setHeader('Content-Type', 'application/pdf');
         res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
         res.send(buffer);
@@ -227,13 +243,14 @@ router.get('/arsip/excel', async (req: AuthRequest, res: Response) => {
         // Enforce unit-kerja isolation: staff/admin roles are forced to their own unit;
         // only super_admin/auditor may target another unit (or all units) via query param.
         const unitKerjaId = resolveUnitKerjaId(req) || undefined;
-        const { search, jenisArsip, tahun, formulirType } = req.query;
+        const tahun = saringTahun(req.query.tahun);
+        const { search, jenisArsip, formulirType } = req.query;
 
         const filters = {
             search: typeof search === 'string' ? search : undefined,
             unitKerjaId: unitKerjaId as string,
             jenisArsip: jenisArsip as string,
-            tahun: tahun ? Number(tahun) : undefined,
+            tahun,
             storageLocationId: saringLokasiSimpan(req.query.storageLocationId),
             securityClassifications: allowedSecurityClassifications(req.user),
         };
@@ -243,7 +260,7 @@ router.get('/arsip/excel', async (req: AuthRequest, res: Response) => {
         await auditExport(req, { source: 'export', type: 'arsip', format: 'excel', filters, formulirType: fType });
 
         const label = fType === 'formulir6' ? 'arsip-inaktif' : 'arsip-aktif';
-        const filename = `${label}-${tahun || 'semua'}-${jakartaDate()}.xlsx`;
+        const filename = `${label}-${tahun ?? 'semua'}-${jakartaDate()}.xlsx`;
         res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
         res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
         res.send(buffer);
@@ -265,13 +282,14 @@ router.get('/arsip/pdf', async (req: AuthRequest, res: Response) => {
         // Enforce unit-kerja isolation: staff/admin roles are forced to their own unit;
         // only super_admin/auditor may target another unit (or all units) via query param.
         const unitKerjaId = resolveUnitKerjaId(req) || undefined;
-        const { search, jenisArsip, tahun, formulirType } = req.query;
+        const tahun = saringTahun(req.query.tahun);
+        const { search, jenisArsip, formulirType } = req.query;
 
         const filters = {
             search: typeof search === 'string' ? search : undefined,
             unitKerjaId: unitKerjaId as string,
             jenisArsip: jenisArsip as string,
-            tahun: tahun ? Number(tahun) : undefined,
+            tahun,
             storageLocationId: saringLokasiSimpan(req.query.storageLocationId),
             securityClassifications: allowedSecurityClassifications(req.user),
         };
@@ -281,7 +299,7 @@ router.get('/arsip/pdf', async (req: AuthRequest, res: Response) => {
         await auditExport(req, { source: 'export', type: 'arsip', format: 'pdf', filters, formulirType: fType });
 
         const label = fType === 'formulir6' ? 'arsip-inaktif' : 'arsip-aktif';
-        const filename = `${label}-${tahun || 'semua'}-${jakartaDate()}.pdf`;
+        const filename = `${label}-${tahun ?? 'semua'}-${jakartaDate()}.pdf`;
         res.setHeader('Content-Type', 'application/pdf');
         res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
         res.send(buffer);

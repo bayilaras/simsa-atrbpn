@@ -61,6 +61,7 @@ vi.mock('../middlewares/role.middleware.js', () => ({
 vi.mock('../middlewares/validate.middleware.js', () => ({
     validateBody: () => (_req: any, _res: any, next: any) => next(),
     validateQuery: () => (_req: any, _res: any, next: any) => next(),
+    validateIdParam: () => (_req: any, _res: any, next: any) => next(),
     uuidParamValidator: (_req: any, _res: any, next: any) => next(),
 }));
 

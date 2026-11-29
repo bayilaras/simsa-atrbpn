@@ -68,3 +68,24 @@ describe('DELETE /api/surat-keluar/:id mencatat alasan penghapusan', () => {
         expect(res.body).toEqual({ error: 'Surat keluar not found', message: 'Surat tidak ditemukan atau sudah dihapus. Muat ulang daftar.' });
     });
 });
+
+describe('surat keluar yang sudah diarsipkan', () => {
+    const ALASAN = 'Draf ganda, sudah dibuat ulang';
+    beforeEach(() => {
+        mocks.findById.mockReset().mockResolvedValue({ id: ID, unitKerjaId: 'dir_bppt', isArchived: true, approvalStatus: 'draft' });
+        mocks.del.mockReset();
+        mocks.check.mockReset().mockResolvedValue({ exists: true, allowed: true, mutable: false });
+    });
+
+    it('pembaca surat mendapat 409 saat menghapus atau mengubah', async () => {
+        await request(app).delete(`/api/surat-keluar/${ID}`).send({ alasan: ALASAN }).expect(409);
+        await request(app).put(`/api/surat-keluar/${ID}`).send({ perihal: 'Perihal baru' }).expect(409);
+        expect(mocks.del).not.toHaveBeenCalled();
+    });
+
+    it('yang tidak boleh membaca surat tetap mendapat 404', async () => {
+        mocks.check.mockResolvedValue({ exists: true, allowed: false, mutable: false });
+        await request(app).delete(`/api/surat-keluar/${ID}`).send({ alasan: ALASAN }).expect(404);
+        await request(app).put(`/api/surat-keluar/${ID}`).send({ perihal: 'Perihal baru' }).expect(404);
+    });
+});

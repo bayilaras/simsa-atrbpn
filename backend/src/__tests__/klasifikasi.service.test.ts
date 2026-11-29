@@ -249,3 +249,18 @@ describe('MappingService', () => {
         });
     });
 });
+
+describe('catalog search treats % and _ as plain characters', () => {
+    beforeEach(() => { resultQueue.length = 0; capturedWhere.length = 0; });
+    it.each([
+        ['klasifikasi', activeClassification, () => klasifikasiService.getAll({ search: '50%_a' })],
+        ['jra', activeJra, () => jraService.getAll({ search: '50%_a' })],
+    ])('escapes wildcards in the %s search', async (_name, ruleSet, read) => {
+        enqueue([ruleSet], []);
+        await (read as () => Promise<unknown>)();
+        const query = new PgDialect().sqlToQuery(capturedWhere[capturedWhere.length - 1]);
+        expect(query.params).toContain('%50\\%\\_a%');
+        expect(query.params).not.toContain('%50%_a%');
+        expect(query.sql).toContain("ESCAPE '\\'");
+    });
+});

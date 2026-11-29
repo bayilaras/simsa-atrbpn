@@ -175,9 +175,27 @@ describe('AutentikasiService', () => {
             const generate = vi.spyOn(autentikasiService, 'generateBeritaAcaraPdfBuffer');
 
             await expect(autentikasiService.create(input, auditContext))
-                .rejects.toThrow(/terverifikasi.*immutable.*malware.*integritas/i);
+                .rejects.toThrow(/terverifikasi.*tidak dapat diubah.*malware.*integritas/i);
             expect(generate).not.toHaveBeenCalled();
             expect(externalMocks.uploadFile).not.toHaveBeenCalled();
+        });
+
+        it('answers rule violations with client errors, not 500', async () => {
+            await expect(autentikasiService.create(
+                { ...input, itemArsipIds: [input.itemArsipIds[0], input.itemArsipIds[0]] }, auditContext,
+            )).rejects.toMatchObject({ name: 'ValidationError', statusCode: 400 });
+
+            enqueue([{ id: '30000000-0000-4000-8000-000000000001', nomorBeritaAcara: input.nomorBeritaAcara }], []);
+            await expect(autentikasiService.create(input, auditContext))
+                .rejects.toMatchObject({ name: 'ConflictError', statusCode: 409 });
+
+            enqueue(
+                [{ id: '30000000-0000-4000-8000-000000000001', nomorBeritaAcara: input.nomorBeritaAcara }],
+                [{ id: input.itemArsipIds[0] }],
+                [],
+            );
+            await expect(autentikasiService.create(input, auditContext))
+                .rejects.toMatchObject({ name: 'ConflictError', statusCode: 409, message: 'Sebagian item arsip tidak ditemukan atau sudah diautentikasi' });
         });
     });
 

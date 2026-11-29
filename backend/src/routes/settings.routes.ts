@@ -5,7 +5,8 @@ import { createLogger } from '../utils/logger';
 import { canAccessUnit, type Role } from '../config/permissions.js';
 import { z } from 'zod';
 import { resolveEffectiveUnitKerjaId } from '../utils/resolve-unit-kerja.js';
-import { AppError } from '../utils/errors.js';
+import { AppError, ValidationError } from '../utils/errors.js';
+import { hasPostgresErrorCode } from '../utils/postgres-errors.js';
 import { stripDriveConfig } from '../utils/unit-kerja-publik.js';
 import { badanGalatValidasi } from '../utils/galat-validasi.js';
 import { PESAN_FOTO_PROFIL_DITOLAK, urlFotoProfilDiizinkan } from '../utils/foto-profil.js';
@@ -32,6 +33,20 @@ const unitKerjaNameSchema = z.string({ error: 'Nama unit kerja harus berupa teks
     .trim()
     .min(1, 'Nama unit kerja wajib diisi.')
     .max(255, 'Nama unit kerja maksimal 255 karakter.');
+const unitKerjaDescriptionSchema = z.string({ error: 'Keterangan unit kerja harus berupa teks.' })
+    .max(5000, 'Keterangan unit kerja maksimal 5000 karakter.')
+    .nullable()
+    .optional();
+const unitKerjaCreateSchema = z.object({
+    id: z.string({ error: 'Kode unit kerja harus berupa teks.' }).trim()
+        .min(1, 'Kode unit kerja wajib diisi.').max(50, 'Kode unit kerja maksimal 50 karakter.'),
+    name: unitKerjaNameSchema,
+    description: unitKerjaDescriptionSchema,
+    parentId: z.string({ error: 'Unit induk harus berupa kode unit kerja.' }).trim()
+        .min(1, 'Unit induk tidak valid.').max(50, 'Unit induk tidak valid.').nullable().optional(),
+    unitType: z.string({ error: 'Jenis unit kerja harus berupa teks.' }).trim()
+        .max(30, 'Jenis unit kerja maksimal 30 karakter.').nullable().optional(),
+});
 const preferenceUpdateSchema = z.object({
     theme: z.enum(['light', 'dark', 'system']).optional(),
     language: z.enum(['id', 'en']).optional(),
@@ -212,6 +227,15 @@ router.put('/unit-kerja/:id', async (req: Request, res: Response, next: NextFunc
             res.status(400).json({ error: 'Penanda unit pengawas harus berupa pilihan ya atau tidak.' });
             return;
         }
+        if (canReceiveDistribution !== undefined && typeof canReceiveDistribution !== 'boolean') {
+            res.status(400).json({ error: 'Penanda penerima disposisi harus berupa pilihan ya atau tidak.' });
+            return;
+        }
+        const parsedDescription = unitKerjaDescriptionSchema.safeParse(description);
+        if (!parsedDescription.success) {
+            res.status(400).json({ error: parsedDescription.error.issues[0].message });
+            return;
+        }
         let unitName: string | undefined;
         if (name !== undefined) {
             const parsedName = unitKerjaNameSchema.safeParse(name);
@@ -251,26 +275,34 @@ router.post('/unit-kerja', async (req: Request, res: Response, next: NextFunctio
             return;
         }
 
-        const { id, name, description, parentId, unitType } = req.body;
-
-        if (!id || !name) {
+        if (!req.body?.id || !req.body?.name) {
             res.status(400).json({ error: 'ID and name are required', message: 'Kode dan nama unit kerja wajib diisi.' });
             return;
         }
+        const parsed = unitKerjaCreateSchema.safeParse(req.body);
+        if (!parsed.success) {
+            res.status(400).json(badanGalatValidasi(parsed.error.issues));
+            return;
+        }
+        const { id, name, description, parentId, unitType } = parsed.data;
 
         const user = (req as AuthRequest).user;
         const created = await settingsService.createUnitKerja({
             id,
             name,
-            description,
-            parentId,
-            unitType,
+            description: description ?? undefined,
+            parentId: parentId ?? undefined,
+            unitType: unitType ?? undefined,
         }, {
             userId: user?.id, userEmail: user?.email, ipAddress: req.ip,
         });
 
         res.status(201).json(created);
     } catch (error) {
+        if (hasPostgresErrorCode(error, '23505')) {
+            res.status(409).json({ error: 'Unit kerja already exists', message: 'Kode unit kerja sudah dipakai.' });
+            return;
+        }
         handleRouteError(error, res, next, 'Error creating unit kerja:', 'Unit kerja gagal dibuat. Silakan coba lagi.');
     }
 });
@@ -300,6 +332,11 @@ router.put('/surat-templates', async (req: Request, res: Response, next: NextFun
         const unitKerjaId = resolveTemplateUnit(req, res, req.body.unitKerjaId);
         if (!unitKerjaId) return;
         const { masukFormat, keluarFormat } = req.body;
+        for (const [value, field] of [[masukFormat, 'Format Nomor Surat Masuk'], [keluarFormat, 'Format Nomor Surat Keluar']] as const) {
+            if (value !== undefined && typeof value !== 'string') {
+                throw new ValidationError(`${field} harus berupa teks.`);
+            }
+        }
 
         const updated = await settingsService.updateSuratTemplates(unitKerjaId, {
             masukFormat,

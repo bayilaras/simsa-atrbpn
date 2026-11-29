@@ -5,6 +5,7 @@ import { authMiddleware, AuthRequest } from '../middlewares/auth.middleware.js';
 import { permissionMiddleware } from '../middlewares/role.middleware.js';
 import { uuidParamValidator } from '../middlewares/validate.middleware.js';
 import { badanGalatValidasi } from '../utils/galat-validasi.js';
+import { hasPostgresErrorCode } from '../utils/postgres-errors.js';
 import { resolveUnitKerjaId } from '../utils/resolve-unit-kerja.js';
 import {
     allowedSecurityClassifications,
@@ -38,6 +39,11 @@ const electronicInputSchema = z.object({
     softwareDigitalisasi: z.string().trim().max(100).nullable().optional(),
     catatanKonversi: optionalText,
 }).strict();
+
+const verifySchema = z.object({
+    status: z.enum(['verified', 'rejected'], 'Hasil verifikasi harus disetujui atau ditolak.'),
+    catatan: z.string('Catatan verifikasi harus berupa teks.').max(2000, 'Catatan verifikasi maksimal 2000 karakter.').nullable().optional(),
+});
 
 const electronicUpdateSchema = electronicInputSchema.omit({
     arsipId: true,
@@ -180,7 +186,12 @@ router.post('/', permissionMiddleware('arsip', 'create'), async (req: AuthReques
             ipAddress: req.ip,
         });
         res.status(201).json(result);
-    } catch (error) { next(error); }
+    } catch (error) {
+        if (hasPostgresErrorCode(error, '23505', 'arsip_elektronik_attachment_unique')) {
+            return res.status(409).json({ error: 'Electronic metadata already exists', message: 'Berkas ini sudah memiliki metadata elektronik.' });
+        }
+        next(error);
+    }
 });
 
 // PUT /api/arsip-elektronik/:id — Update metadata
@@ -207,12 +218,11 @@ router.post('/:id/verify', permissionMiddleware('arsip', 'update'), async (req: 
         if (!(await getAuthorizedRecord(req, id, 'mutate'))) {
             return res.status(404).json({ error: 'Record not found', message: 'Data tidak ditemukan.' });
         }
-        const { status, catatan } = req.body;
-        if (!status || !['verified', 'rejected'].includes(status)) {
-            return res.status(400).json({ error: 'status must be "verified" or "rejected"', message: 'Hasil verifikasi harus disetujui atau ditolak.' });
-        }
+        const parsed = verifySchema.safeParse(req.body);
+        if (!parsed.success) return validationError(res, parsed.error);
+        const { status, catatan } = parsed.data;
         const userId = req.user?.id || 'system';
-        const result = await arsipElektronikService.verify(id, userId, status, catatan, {
+        const result = await arsipElektronikService.verify(id, userId, status, catatan ?? undefined, {
             userId: req.user?.id, userEmail: req.user?.email, ipAddress: req.ip,
         });
         if (!result) {

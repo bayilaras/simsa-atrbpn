@@ -4,6 +4,8 @@ import { authMiddleware, AuthRequest } from '../middlewares/auth.middleware.js';
 import { resolveUnitKerjaId } from '../utils/resolve-unit-kerja.js';
 import { boundedPositiveInteger } from '../utils/bounded-positive-integer.js';
 import { allowedSecurityClassifications } from '../services/record-access.service.js';
+import { validateQuery } from '../middlewares/validate.middleware.js';
+import { tahunQuerySchema } from '../validators/daftar-query.schemas.js';
 
 const router = Router();
 
@@ -13,14 +15,14 @@ const MAX_EXPIRING_DAYS = 365;
 router.use(authMiddleware);
 
 // GET /api/dashboard/stats - Get dashboard statistics
-router.get('/stats', async (req: AuthRequest, res, next) => {
+router.get('/stats', validateQuery(tahunQuerySchema), async (req: AuthRequest, res, next) => {
     try {
         const unitKerjaId = resolveUnitKerjaId(req);
-        const { tahun } = req.query;
+        const tahun: number | undefined = res.locals.validatedQuery?.tahun;
 
         const stats = await dashboardService.getStats(
             unitKerjaId,
-            tahun ? Number(tahun) : undefined,
+            tahun,
             allowedSecurityClassifications(req.user),
         );
 
@@ -65,14 +67,14 @@ router.get('/expiring', async (req: AuthRequest, res, next) => {
 });
 
 // GET /api/dashboard/comparison - Get unit kerja comparison
-router.get('/comparison', async (req: AuthRequest, res, next) => {
+router.get('/comparison', validateQuery(tahunQuerySchema), async (req: AuthRequest, res, next) => {
     try {
         const unitKerjaId = resolveUnitKerjaId(req);
-        const { tahun } = req.query;
+        const tahun: number | undefined = res.locals.validatedQuery?.tahun;
 
         const comparison = await dashboardService.getUnitKerjaComparison(
             unitKerjaId,
-            tahun ? Number(tahun) : undefined,
+            tahun,
             allowedSecurityClassifications(req.user),
             req.user?.role === 'super_admin',
         );

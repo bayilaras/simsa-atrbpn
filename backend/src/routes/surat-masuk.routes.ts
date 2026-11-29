@@ -14,8 +14,10 @@ import {
     querySuratMasukSchema,
     nextSuratNumberQuerySchema,
     archiveRegistrationSchema,
+    hapusSuratSchema,
 } from '../validators/schemas';
 import { createLogger } from '../utils/logger';
+import { tahunQuerySchema } from '../validators/daftar-query.schemas.js';
 import { blobStorageService } from '../services/blob-storage.service';
 import { deleteRequestCreatedBlob } from '../utils/blob-upload-compensation.js';
 import { bolehMemakaiLokasiUnit, resolveRecordUnitScope, scopeForAuthorizedRead } from '../utils/record-unit-scope.js';
@@ -115,16 +117,16 @@ router.get('/', validateQuery(querySuratMasukSchema), async (req: AuthRequest, r
 });
 
 // GET /api/surat-masuk/stats - Get statistics
-router.get('/stats', async (req: AuthRequest, res, next) => {
+router.get('/stats', validateQuery(tahunQuerySchema), async (req: AuthRequest, res, next) => {
     try {
         // Resolve unitKerjaId based on user's role (enforces unit kerja isolation)
         const requestedUnit = typeof req.query.unitKerjaId === 'string' ? req.query.unitKerjaId : undefined;
         const unitKerjaId = resolveListUnitKerjaId(req, requestedUnit);
-        const { tahun } = req.query;
+        const tahun: number | undefined = res.locals.validatedQuery?.tahun;
 
         const stats = await suratMasukService.getStats(
             unitKerjaId,
-            tahun ? Number(tahun) : undefined,
+            tahun,
             allowedSecurityClassifications(req.user),
         );
 
@@ -370,8 +372,11 @@ router.put('/:id', validateIdParam(),
                 return res.status(404).json({ error: 'Surat masuk not found', message: 'Surat masuk tidak ditemukan.' });
             }
             const access = await recordAccessService.check(req.user, 'surat_masuk', id);
+            // Pembaca surat diberi tahu alasannya; selain itu 404 agar keberadaan surat tidak terbuka.
             if (!access.exists || !access.mutable) {
-                return res.status(404).json({ error: 'Surat masuk not found', message: 'Surat masuk tidak ditemukan.' });
+                if (!(access.exists && access.allowed && existing.isArchived)) {
+                    return res.status(404).json({ error: 'Surat masuk not found', message: 'Surat masuk tidak ditemukan.' });
+                }
             }
             if (existing.isArchived) {
                 return res.status(409).json({
@@ -508,8 +513,11 @@ router.delete('/:id', validateIdParam(), canWriteMiddleware(), async (req: AuthR
             return res.status(404).json({ error: 'Surat masuk not found', message: PESAN_SURAT_HAPUS_TIDAK_DITEMUKAN });
         }
         const access = await recordAccessService.check(req.user, 'surat_masuk', id);
+        // Pembaca surat diberi tahu alasannya; selain itu 404 agar keberadaan surat tidak terbuka.
         if (!access.exists || !access.mutable) {
-            return res.status(404).json({ error: 'Surat masuk not found', message: PESAN_SURAT_HAPUS_TIDAK_DITEMUKAN });
+            if (!(access.exists && access.allowed && existing.isArchived)) {
+                return res.status(404).json({ error: 'Surat masuk not found', message: PESAN_SURAT_HAPUS_TIDAK_DITEMUKAN });
+            }
         }
         if (existing.isArchived) {
             return res.status(409).json({
@@ -517,7 +525,11 @@ router.delete('/:id', validateIdParam(), canWriteMiddleware(), async (req: AuthR
             });
         }
         // §5/T13: alasan wajib untuk anggota rangkaian; express.json mengurai badan DELETE.
-        const alasan = typeof req.body?.alasan === 'string' ? req.body.alasan : undefined;
+        const badan = hapusSuratSchema.safeParse(req.body ?? {});
+        if (!badan.success) {
+            return sendValidationFailure(res, badan.error.issues);
+        }
+        const alasan = badan.data.alasan;
         const result = await suratMasukService.delete(id, req.user?.id, unitScope, {
             userId: req.user?.id,
             userEmail: req.user?.email,

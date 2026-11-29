@@ -133,3 +133,55 @@ describe('PUT /api/settings/unit-kerja/:id — nama unit', () => {
         expect(update.mock.calls[0][1].name).toBe('Dit. BPPT');
     });
 });
+
+describe('unit kerja dan format nomor: tipe isian', () => {
+    beforeEach(() => {
+        mocks.user.role = 'super_admin';
+        mocks.user.unitKerjaId = null;
+    });
+
+    it.each([
+        ['keterangan bukan teks', { description: { isi: 'x' } }],
+        ['keterangan terlalu panjang', { description: 'k'.repeat(5001) }],
+        ['penanda distribusi bukan pilihan', { canReceiveDistribution: 'ya' }],
+    ])('PUT unit kerja menolak %s (400) tanpa memanggil layanan', async (_label, body) => {
+        const update = vi.spyOn(settingsService, 'updateUnitKerja');
+        await request(app).put('/api/settings/unit-kerja/dir_bppt').send(body).expect(400);
+        expect(update).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        ['kode bukan teks', { id: ['dir_baru'], name: 'Direktorat Baru' }],
+        ['kode lebih dari 50 karakter', { id: 'd'.repeat(51), name: 'Direktorat Baru' }],
+        ['unit induk bukan teks', { id: 'dir_baru', name: 'Direktorat Baru', parentId: 7 }],
+        ['jenis unit terlalu panjang', { id: 'dir_baru', name: 'Direktorat Baru', unitType: 'j'.repeat(31) }],
+    ])('POST unit kerja menolak %s (400) tanpa memanggil layanan', async (_label, body) => {
+        const create = vi.spyOn(settingsService, 'createUnitKerja');
+        await request(app).post('/api/settings/unit-kerja').send(body).expect(400);
+        expect(create).not.toHaveBeenCalled();
+    });
+
+    it('POST unit kerja dengan kode yang sudah ada dijawab 409', async () => {
+        vi.spyOn(settingsService, 'createUnitKerja').mockRejectedValue(
+            Object.assign(new Error('duplicate key'), { code: '23505', constraint: 'unit_kerja_pkey' }));
+        const res = await request(app).post('/api/settings/unit-kerja').send({ id: 'dir_bppt', name: 'Dit. BPPT' }).expect(409);
+        expect(res.body.message).toBe('Kode unit kerja sudah dipakai.');
+    });
+
+    it('POST unit kerja yang sah diteruskan dengan isian yang dipangkas', async () => {
+        const create = vi.spyOn(settingsService, 'createUnitKerja').mockResolvedValue({ id: 'dir_baru' } as any);
+        await request(app).post('/api/settings/unit-kerja')
+            .send({ id: ' dir_baru ', name: ' Direktorat Baru ', parentId: 'ditjen', unitType: 'direktorat' }).expect(201);
+        expect(create.mock.calls[0][0]).toEqual({ id: 'dir_baru', name: 'Direktorat Baru', description: undefined, parentId: 'ditjen', unitType: 'direktorat' });
+    });
+
+    it('PUT format nomor menolak format yang bukan teks (400)', async () => {
+        mocks.user.role = 'admin_unit';
+        mocks.user.unitKerjaId = 'dir_bppt';
+        const update = vi.spyOn(settingsService, 'updateSuratTemplates');
+        const res = await request(app).put('/api/settings/surat-templates')
+            .send({ unitKerjaId: 'dir_bppt', masukFormat: ['{noUrut}/{tahun}'] }).expect(400);
+        expect(res.body.code).toBe('VALIDATION_ERROR');
+        expect(update).not.toHaveBeenCalled();
+    });
+});

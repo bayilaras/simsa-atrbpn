@@ -1,7 +1,7 @@
 import { db } from '../config/database';
 import { suratKeluar, NewSuratKeluar, SuratKeluar, suratMasuk } from '../db/schema';
-import { eq, and, desc, sql, gte, lte, like, or, isNull, inArray, getTableColumns } from 'drizzle-orm';
-import { cocokTeksCari } from '../utils/cari-teks.js';
+import { eq, and, desc, sql, gte, lte, or, isNull, inArray, getTableColumns } from 'drizzle-orm';
+import { cocokTeksCari, memuatTeks } from '../utils/cari-teks.js';
 import { ConflictError, DatabaseError, ValidationError } from '../utils/errors';
 import {
     scopedRecordByIdWhere,
@@ -130,10 +130,10 @@ export class SuratKeluarService {
             conditions.push(eq(suratKeluar.naskahDinas, naskahDinas));
         }
         if (klasifikasiFasilitatif) {
-            conditions.push(like(suratKeluar.klasifikasiFasilitatif, `%${klasifikasiFasilitatif}%`));
+            conditions.push(memuatTeks(suratKeluar.klasifikasiFasilitatif, klasifikasiFasilitatif, { pekaHuruf: true }));
         }
         if (klasifikasiSubstantif) {
-            conditions.push(like(suratKeluar.klasifikasiSubstantif, `%${klasifikasiSubstantif}%`));
+            conditions.push(memuatTeks(suratKeluar.klasifikasiSubstantif, klasifikasiSubstantif, { pekaHuruf: true }));
         }
         if (search && search.trim()) {
             conditions.push(

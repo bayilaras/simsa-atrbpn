@@ -147,6 +147,18 @@ describe('autentikasi PDF route', () => {
         expect(state.service.create).toHaveBeenCalledTimes(1);
     });
 
+    it('refuses more than 200 items in one berita acara before any lookup', async () => {
+        const itemArsipIds = Array.from({ length: 201 }, (_, index) =>
+            `30000000-0000-4000-8000-${String(index).padStart(12, '0')}`);
+        await request(app).post('/autentikasi').send({
+            nomorBeritaAcara: 'BA-AUT/002',
+            tanggalAutentikasi: '2026-10-27',
+            kegiatan: 'Autentikasi alih media',
+            itemArsipIds,
+        }).expect(400);
+        expect(state.service.findParentArsipIds).not.toHaveBeenCalled();
+    });
+
     it('does not leak verification errors', async () => {
         state.verifyUploadedBuffer.mockRejectedValueOnce(new Error('database secret'));
 

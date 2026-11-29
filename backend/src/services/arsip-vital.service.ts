@@ -1,6 +1,7 @@
 import { db } from '../config/database';
 import { arsipVital, NewArsipVital, ArsipVital, arsip } from '../db/schema';
-import { eq, and, desc, sql, lte, ilike, or, inArray } from 'drizzle-orm';
+import { eq, and, desc, sql, lte, or, inArray } from 'drizzle-orm';
+import { memuatTeks } from '../utils/cari-teks.js';
 import {
     scopedRecordByIdWhere,
     type RecordUnitScope,
@@ -63,9 +64,9 @@ class ArsipVitalService {
         if (search) {
             conditions.push(
                 or(
-                    ilike(arsipVital.alasanPenetapan, `%${search}%`),
-                    ilike(arsipVital.penanggungJawab, `%${search}%`),
-                    ilike(arsipVital.lokasiBackup, `%${search}%`)
+                    memuatTeks(arsipVital.alasanPenetapan, search),
+                    memuatTeks(arsipVital.penanggungJawab, search),
+                    memuatTeks(arsipVital.lokasiBackup, search)
                 )!
             );
         }
