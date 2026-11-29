@@ -1788,6 +1788,25 @@ export class ArsipService {
     ) {
         // Keep held/missing-trigger counts visible, but never mix them into actionable
         // lifecycle collections.
+        const scope = and(
+            eq(arsip.unitKerjaId, unitKerjaId),
+            archiveSecurityCondition(securityClassifications),
+        );
+        // Held, unverified-rule and untriggered archives are only counted, in
+        // the same precedence the loop below applies, so their snapshot and
+        // evidence are never loaded; only the rest reach the canonical evaluator.
+        const [hitungan] = await db
+            .select({
+                total: sql<number>`count(*)::int`,
+                held: sql<number>`count(*) filter (where ${arsip.legalHold})::int`,
+                unverifiedRules: sql<number>`count(*) filter (where not ${arsip.legalHold}
+                    and ${arsip.ruleProvenanceStatus} is distinct from 'verified')::int`,
+                missingTrigger: sql<number>`count(*) filter (where not ${arsip.legalHold}
+                    and ${arsip.ruleProvenanceStatus} = 'verified'
+                    and ${arsip.currentRetentionTriggerEventId} is null)::int`,
+            })
+            .from(arsip)
+            .where(scope);
         const rows = await db
             .select(ARCHIVE_LIST_WITH_RULE_SNAPSHOT)
             .from(arsip)
@@ -1800,8 +1819,10 @@ export class ArsipService {
             .leftJoin(jraAppraisalDecisions, CURRENT_APPRAISAL_DECISION_JOIN)
             .leftJoin(jraAppraisalCases, CURRENT_APPRAISAL_CASE_JOIN)
             .where(and(
-                eq(arsip.unitKerjaId, unitKerjaId),
-                archiveSecurityCondition(securityClassifications),
+                scope,
+                eq(arsip.legalHold, false),
+                eq(arsip.ruleProvenanceStatus, 'verified'),
+                isNotNull(arsip.currentRetentionTriggerEventId),
             ));
 
         const notifications = {
@@ -1810,13 +1831,14 @@ export class ArsipService {
             willExpire: [] as ArsipDaftar[],          // Akan kadaluarsa (30 hari)
             expired: [] as ArsipDaftar[],             // Sudah kadaluarsa, perlu action
         };
-        let held = 0;
-        let missingTrigger = 0;
-        let unverifiedRules = 0;
+        let held = hitungan?.held ?? 0;
+        let missingTrigger = hitungan?.missingTrigger ?? 0;
+        let unverifiedRules = hitungan?.unverifiedRules ?? 0;
         let manualReview = 0;
 
         for (const row of rows as ArchiveWithRuleSnapshot[]) {
             const arch = withoutRuleSnapshot(row);
+            // The query already left these out; kept as a fail-closed invariant.
             if (arch.legalHold) {
                 held += 1;
                 continue;
@@ -1877,7 +1899,7 @@ export class ArsipService {
                 missingTrigger,
                 unverifiedRules,
                 manualReview,
-                total: rows.length,
+                total: hitungan?.total ?? 0,
             }
         };
     }
