@@ -660,4 +660,12 @@ describe('ArchiveRuleAssignmentService', () => {
         expect(calls.filter(call => call.method === 'insert')).toHaveLength(1);
         expect(calls.filter(call => call.method === 'update')).toHaveLength(1);
     });
+
+    it('uses the Jakarta date as today for the lifecycle status', () => {
+        // 31 Dec 20:00 UTC = 1 Jan 03:00 WIB; the inactive period ended on 31 Dec.
+        const status = service.getArchiveStatus('2021-12-31', {
+            activeMonths: 12, inactiveMonths: 48, calculationMode: 'duration', dispositionCode: 'musnah',
+        } as any, new Date('2026-12-31T20:00:00.000Z'));
+        expect(status).toBe('kadaluarsa');
+    });
 });
