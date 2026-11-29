@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { arsipVitalService } from '../services/arsip-vital.service';
 import { authMiddleware, AuthRequest } from '../middlewares/auth.middleware';
 import { canReadMiddleware, canWriteMiddleware } from '../middlewares/role.middleware';
-import { validateBody, uuidParamValidator } from '../middlewares/validate.middleware';
+import { validateBody, validateQuery, uuidParamValidator } from '../middlewares/validate.middleware';
 import { createArsipVitalSchema, updateArsipVitalSchema } from '../validators/schemas';
 
 import { printTemplateService } from '../services/print-template.service';
@@ -14,6 +14,7 @@ import {
 } from '../services/record-access.service.js';
 import type { CriticalAuditContext } from '../services/audit-log.service.js';
 import { auditExport } from '../services/export-audit';
+import { daftarQuerySchema } from '../validators/daftar-query.schemas.js';
 
 const router = Router();
 
@@ -67,7 +68,7 @@ router.get('/print/daftar', canReadMiddleware(), async (req: AuthRequest, res, n
 router.param('id', uuidParamValidator);
 
 // GET /api/arsip-vital - List all arsip vital
-router.get('/', async (req: AuthRequest, res, next) => {
+router.get('/', validateQuery(daftarQuerySchema), async (req: AuthRequest, res, next) => {
     try {
         const unitKerjaId = resolveUnitKerjaId(req) || req.user?.unitKerjaId;
         const { kategoriVital, tingkatKekritisan, statusProteksi, search, page, limit } = req.query;
@@ -113,7 +114,7 @@ router.get('/stats', async (req: AuthRequest, res, next) => {
 });
 
 // GET /api/arsip-vital/due-review - Get items due for review
-router.get('/due-review', async (req: AuthRequest, res, next) => {
+router.get('/due-review', validateQuery(daftarQuerySchema), async (req: AuthRequest, res, next) => {
     try {
         const unitKerjaId = resolveUnitKerjaId(req) || req.user?.unitKerjaId;
         const { daysAhead } = req.query;

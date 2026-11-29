@@ -85,7 +85,8 @@ afterAll(async () => { await database?.close(); });
 afterEach(() => { vi.restoreAllMocks(); holder.audit.mockReset(); });
 
 async function nomorTabel(jenis: 'surat-masuk' | 'surat-keluar' | 'arsip', filter: Filter, kolom: 'nomorSurat' | 'nomorBerkas') {
-    const response = await request(app).get(`/api/reports/${jenis}`).query({ ...filter, limit: 1000 }).expect(200);
+    const response = await request(app).get(`/api/reports/${jenis}`).query({ ...filter, limit: 100 }).expect(200);
+    // One page holds the whole fixture: the table is compared row for row with the export.
     expect(response.body.pagination.total).toBe(response.body.data.length);
     return response.body.data.map((row: any) => row[kolom]).sort() as string[];
 }

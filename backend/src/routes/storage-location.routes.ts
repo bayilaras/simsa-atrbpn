@@ -2,11 +2,12 @@ import { Router } from 'express';
 import { storageLocationService } from '../services/storage-location.service';
 import { authMiddleware, AuthRequest } from '../middlewares/auth.middleware';
 import { canWriteMiddleware } from '../middlewares/role.middleware';
-import { validateBody, uuidParamValidator } from '../middlewares/validate.middleware';
+import { validateBody, validateQuery, uuidParamValidator } from '../middlewares/validate.middleware';
 import { createStorageLocationSchema, updateStorageLocationSchema } from '../validators/schemas';
 import { resolveRecordUnitScope } from '../utils/record-unit-scope.js';
 import { getFrontendOrigin } from '../utils/frontend-origin.js';
 import { allowedSecurityClassifications } from '../services/record-access.service.js';
+import { lokasiSimpanQuerySchema } from '../validators/daftar-query.schemas.js';
 
 const router = Router();
 
@@ -35,7 +36,7 @@ function writeUnitScope(req: AuthRequest, createUnit?: unknown): string | null {
 // Validate all :id params as UUID
 router.param('id', uuidParamValidator);
 
-router.get('/', async (req: AuthRequest, res, next) => {
+router.get('/', validateQuery(lokasiSimpanQuerySchema), async (req: AuthRequest, res, next) => {
     try {
         const unitKerjaId = readUnitScope(req);
         if (!unitKerjaId) {
