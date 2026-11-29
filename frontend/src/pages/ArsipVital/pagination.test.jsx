@@ -35,12 +35,28 @@ describe('vital archive API pagination contract', () => {
         render(<ArsipVital />)
         await screen.findByText('VITAL-HALAMAN-1')
         expect(screen.getByText('Halaman 1 dari 2')).toBeVisible()
+        // Kontrol halaman adalah tombol: terjangkau papan ketik, dan mati di ujung daftar.
+        expect(screen.getByRole('button', { name: 'Ke halaman sebelumnya' })).toBeDisabled()
+        expect(screen.getByRole('button', { name: 'Ke halaman berikutnya' })).toBeEnabled()
         fireEvent.click(screen.getByLabelText('Ke halaman berikutnya'))
         expect(await screen.findByText('VITAL-HALAMAN-2')).toBeVisible()
         await waitFor(() => expect(mocks.findAll).toHaveBeenLastCalledWith(expect.objectContaining({ unitKerjaId: 'ditjen', page: 2, limit: 10 })))
         expect(screen.getByText('Halaman 2 dari 2')).toBeVisible()
         expect(screen.queryByText('VITAL-HALAMAN-1')).not.toBeInTheDocument()
+        expect(screen.getByRole('button', { name: 'Ke halaman berikutnya' })).toBeDisabled()
         expect(console.error).not.toHaveBeenCalled()
         expect(mocks.toast).not.toHaveBeenCalled()
+    })
+
+    it('names the icon buttons of each row after the record they act on', async () => {
+        mocks.findAll.mockResolvedValue({
+            success: true, total: 1, page: 1, totalPages: 1,
+            data: [{ id: 'vital-1', nomorBerkas: 'VITAL-1', uraianBerkas: 'Arsip sintetis' }],
+        })
+        render(<ArsipVital />)
+        expect(await screen.findByRole('button', { name: 'Lihat detail VITAL-1' })).toBeVisible()
+        expect(screen.getByRole('button', { name: 'Hapus penetapan VITAL-1' })).toBeVisible()
+        expect(screen.getByRole('button', { name: 'Muat ulang daftar' })).toBeVisible()
+        expect(screen.getByRole('textbox', { name: 'Cari arsip vital' })).toBeVisible()
     })
 })

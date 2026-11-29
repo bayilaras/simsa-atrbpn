@@ -2,7 +2,7 @@ import { canManageUnit } from '@/lib/role-access';
 import React, { createContext, useContext, useState, useEffect, useRef, useCallback } from 'react';
 import { authService } from '../services/auth.service';
 import { clearOfflineStorage } from '../lib/offline-storage';
-import { hapusDrafPenggunaLain, hapusSemuaDrafIsian } from '../lib/draf-isian';
+import { hapusDrafKedaluwarsa, hapusDrafPenggunaLain, hapusSemuaDrafIsian } from '../lib/draf-isian';
 import { hapusKeadaanDaftarPenggunaLain, hapusSemuaKeadaanDaftar } from '../lib/keadaan-daftar';
 import { normalizeAuthenticatedUserUnitScope } from '../lib/unit-kerja-scope';
 import {
@@ -11,12 +11,16 @@ import {
     bacaWaktuAktivitas,
     catatAktivitasBersama,
     catatKontakServer,
+    KODE_SESI_TAK_TERJAWAB,
     KUNCI_AKTIVITAS_BERSAMA,
+    KUNCI_KELUAR_BERSAMA,
     lamaTanpaKontak,
     lupakanHalamanKembali,
     PERPANJANG_SESI_SETELAH_MS,
+    PESAN_KELUAR_DI_TAB_LAIN,
     PESAN_SESI_BERAKHIR,
     sesiBerakhirKarenaTidakAktif,
+    siarkanKeluar,
 } from '../lib/sesi-masuk';
 
 const AuthContext = createContext(null);
@@ -25,6 +29,7 @@ const AuthContext = createContext(null);
 const IDLE_TIMEOUT_MS = 30 * 60 * 1000;       // 30 minutes
 const IDLE_WARNING_MS = 25 * 60 * 1000;        // Warning at 25 minutes (5 min before logout)
 const ACTIVITY_THROTTLE_MS = 30 * 1000;        // Throttle activity tracking to once per 30 seconds
+const SAPU_DRAF_MS = 5 * 60 * 1000;            // Expired form drafts are removed this often
 
 export function AuthProvider({ children }) {
     const [user, setUser] = useState(null);
@@ -38,6 +43,9 @@ export function AuthProvider({ children }) {
     // Halaman yang dibuka saat sesi sebelumnya berakhir, bila pengguna yang
     // sama masuk lagi (lib/sesi-masuk.js). Dipakai sekali, lalu dikosongkan.
     const [halamanKembali, setHalamanKembali] = useState(null);
+    // Pemeriksaan sesi tidak terjawab server: bukan "belum masuk", jadi
+    // pengguna ditawari Coba lagi alih-alih dilempar ke halaman masuk.
+    const [sesiTakTerjawab, setSesiTakTerjawab] = useState(false);
     const signingOutRef = useRef(false);
     const authEpochRef = useRef(0);
 
@@ -108,6 +116,25 @@ export function AuthProvider({ children }) {
         }, Math.max(0, IDLE_TIMEOUT_MS - berlalu));
     }, []);
 
+    // Sesi server sudah ditutup di tempat lain (keluar di tab lain, atau
+    // halaman dipulihkan dari riwayat setelah sesi berakhir): tutup tampilan
+    // tab ini tanpa menghubungi server. Isian formulir yang belum disimpan
+    // tetap ada, seperti saat server menolak sesi.
+    const tutupSesiLokal = useCallback((pesan) => {
+        if (signingOutRef.current) return;
+        authEpochRef.current += 1;
+        if (warningTimerRef.current) clearTimeout(warningTimerRef.current);
+        if (idleTimerRef.current) clearTimeout(idleTimerRef.current);
+        warningTimerRef.current = null;
+        idleTimerRef.current = null;
+        setIdleWarning(false);
+        setHalamanKembali(null);
+        setSessionNotice(pesan);
+        setUser(null);
+        setLoading(false);
+        void clearOfflineStorage();
+    }, []);
+
     // Reset idle timers when user activity is detected
     const resetIdleTimer = useCallback(() => {
         const now = Date.now();
@@ -131,24 +158,48 @@ export function AuthProvider({ children }) {
         // Aktivitas di tab lain: hitung ulang dari sana (peringatan di tab ini
         // ikut hilang) tanpa menulis balik dan tanpa menghubungi server.
         const aktivitasTabLain = (event) => {
+            if (event.key === KUNCI_KELUAR_BERSAMA && event.newValue) {
+                tutupSesiLokal(PESAN_KELUAR_DI_TAB_LAIN);
+                return;
+            }
             if (event.key !== KUNCI_AKTIVITAS_BERSAMA) return;
             const waktu = bacaWaktuAktivitas(event.newValue);
             if (waktu > lastActivityRef.current) armIdleTimers(waktu);
         };
 
         events.forEach(event => window.addEventListener(event, resetIdleTimer, { passive: true }));
+        // Halaman yang dipulihkan dari riwayat peramban (tombol Kembali) tampil
+        // tanpa permintaan baru; tanyakan dulu ke server apakah sesinya masih ada.
+        const halamanDipulihkan = (event) => {
+            if (!event.persisted) return;
+            authService.refreshSession().then(status => {
+                if (status === 'aktif') catatKontakServer();
+                else if (status === 'berakhir') tutupSesiLokal(null);
+            }).catch(() => {});
+        };
+
         window.addEventListener('storage', aktivitasTabLain);
+        window.addEventListener('pageshow', halamanDipulihkan);
         resetIdleTimer(); // Initialize timers
 
         return () => {
             events.forEach(event => window.removeEventListener(event, resetIdleTimer));
             window.removeEventListener('storage', aktivitasTabLain);
+            window.removeEventListener('pageshow', halamanDipulihkan);
             if (warningTimerRef.current) clearTimeout(warningTimerRef.current);
             if (idleTimerRef.current) clearTimeout(idleTimerRef.current);
             warningTimerRef.current = null;
             idleTimerRef.current = null;
         };
-    }, [user, resetIdleTimer, armIdleTimers]);
+    }, [user, resetIdleTimer, armIdleTimers, tutupSesiLokal]);
+
+    // Draf isian yang melewati batas umurnya dihapus selama tab terbuka, juga
+    // di halaman masuk, tanpa menunggu formulirnya dibuka lagi.
+    useEffect(() => {
+        hapusDrafKedaluwarsa();
+        const sapu = setInterval(hapusDrafKedaluwarsa, SAPU_DRAF_MS);
+        return () => clearInterval(sapu);
+    }, []);
 
     // Check authentication on mount
     useEffect(() => {
@@ -164,6 +215,7 @@ export function AuthProvider({ children }) {
         let kembali = null;
         try {
             setLoading(true);
+            setSesiTakTerjawab(false);
             const session = await authService.getSession();
             if (!isCurrent()) return null;
 
@@ -183,6 +235,12 @@ export function AuthProvider({ children }) {
         } catch (err) {
             if (!isCurrent()) return;
             console.error('Auth check failed:', err);
+            if (err?.code === KODE_SESI_TAK_TERJAWAB) {
+                // Server tidak terjawab: sesi mungkin masih sah. Pengguna yang
+                // sudah tampil dibiarkan, dan tidak ada data lokal yang dihapus.
+                setSesiTakTerjawab(true);
+                return null;
+            }
             await clearOfflineStorage();
             if (isCurrent()) setUser(null);
         } finally {
@@ -253,6 +311,9 @@ export function AuthProvider({ children }) {
         if (signingOutRef.current) return;
         signingOutRef.current = true;
         authEpochRef.current += 1;
+        // Tab lain di peramban ini ikut menutup tampilannya.
+        siarkanKeluar();
+        setSesiTakTerjawab(false);
         setLoading(true);
         setSigningOut(true);
         setError(null);
@@ -310,6 +371,7 @@ export function AuthProvider({ children }) {
         sessionNotice,
         halamanKembali,
         hapusHalamanKembali,
+        sesiTakTerjawab,
         signInWithGoogle,
         signInWithEmail,
         signUp,

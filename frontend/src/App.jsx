@@ -11,6 +11,7 @@ import { OfflineIndicator } from '@/components/OfflineIndicator'
 import ErrorBoundary, { HalamanGalat } from '@/components/ErrorBoundary'
 import { IdleWarningBanner } from '@/components/IdleWarningBanner'
 import { ProvisionedAccessGate } from '@/components/ProvisionedAccessGate'
+import { SesiBelumTerperiksa } from '@/components/SesiBelumTerperiksa'
 import { useAuth } from './context/AuthContext'
 import Login from '@/pages/Login' // Eager: first page users see
 import PrintLayout from '@/layouts/PrintLayout'
@@ -139,11 +140,17 @@ function useHalamanKembali() {
 
 // Protected route wrapper
 function ProtectedRoute({ children }) {
-  const { isAuthenticated, loading, user, checkAuth, signOut } = useAuth();
+  const { isAuthenticated, loading, user, checkAuth, signOut, sesiTakTerjawab } = useAuth();
   const halamanKembali = useHalamanKembali()
 
   if (loading) {
     return <PageLoader />;
+  }
+
+  // Server tidak menjawab pemeriksaan sesi: sesi mungkin masih sah, jadi
+  // pengguna tidak dilempar ke halaman masuk.
+  if (!isAuthenticated && sesiTakTerjawab) {
+    return <SesiBelumTerperiksa onCobaLagi={checkAuth} />;
   }
 
   if (!isAuthenticated) {
