@@ -326,12 +326,12 @@ export default function PenyusutanArsip() {
                         <div className="flex flex-wrap items-center justify-between gap-3">
                             <CardTitle className="text-base font-semibold">Riwayat Usulan</CardTitle>
                             <div className="flex gap-1">
-                                <Button size="icon" variant="ghost" className="h-8 w-8" onClick={() => { loadBatches(); loadCandidates(); }}>
-                                    <RefreshCw className="h-4 w-4" />
+                                <Button size="icon" variant="ghost" className="h-8 w-8" aria-label="Muat ulang riwayat usulan" title="Muat ulang riwayat usulan" onClick={() => { loadBatches(); loadCandidates(); }}>
+                                    <RefreshCw aria-hidden="true" className="h-4 w-4" />
                                 </Button>
                                 {!legacyTransferReadOnly && (
-                                    <Button size="icon" className="h-8 w-8" onClick={() => setShowCreate(true)}>
-                                        <Plus className="h-4 w-4" />
+                                    <Button size="icon" className="h-8 w-8" aria-label="Buat usulan baru" title="Buat usulan baru" onClick={() => setShowCreate(true)}>
+                                        <Plus aria-hidden="true" className="h-4 w-4" />
                                     </Button>
                                 )}
                             </div>

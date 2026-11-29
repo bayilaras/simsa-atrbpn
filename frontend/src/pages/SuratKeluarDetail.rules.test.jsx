@@ -35,6 +35,12 @@ it('shows saved outgoing labels and retention and passes the complete pair to re
     expect(screen.getByLabelText('Surat sumber arsip')).toHaveTextContent('"jraItemId":97')
 })
 
+it('names the icon-only back button', async () => {
+    mocks.getById.mockResolvedValue({ id: 'surat-id', nomorSurat: '003/2026', perihal: 'Surat uji', unitKerjaId: 'unit-a' })
+    render(<MemoryRouter initialEntries={['/surat/keluar/surat-id']}><Routes><Route path="/surat/keluar/:id" element={<SuratKeluarDetail />} /></Routes></MemoryRouter>)
+    expect(await screen.findByRole('button', { name: 'Kembali ke halaman sebelumnya' })).toBeInTheDocument()
+})
+
 it('hides owner mutations and approval loading when read through a rangkaian', async () => {
     mocks.canWrite = true
     mocks.getById.mockResolvedValue({ id: 'surat-id', nomorSurat: '002/2026', perihal: 'ND BPPT', unitKerjaId: 'dir_bppt', approvalStatus: 'draft', aksesMelalui: 'pengawas' })
