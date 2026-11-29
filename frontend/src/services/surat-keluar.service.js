@@ -44,16 +44,19 @@ export const suratKeluarService = {
     },
 
     // Create new surat keluar (supports file upload via Vercel Blob)
-    async create(data, file = null, { onProgress } = {}) {
+    async create(data, file = null, { onProgress, signal, onUnggahSelesai } = {}) {
         // Upload file to Vercel Blob first if present
         let fileUrl = null;
         let fileOriginalName = null;
 
         if (file) {
             try {
-                const blob = await uploadFileToBlob(file, { folder: 'surat-keluar', onProgress });
+                const blob = await uploadFileToBlob(file, { folder: 'surat-keluar', onProgress, signal });
                 fileUrl = blob.url;
                 fileOriginalName = file.name;
+                // Dibatalkan tepat saat unggahan selesai: surat tidak disimpan.
+                signal?.throwIfAborted();
+                onUnggahSelesai?.();
             } catch (uploadError) {
                 console.error('Blob upload failed:', uploadError);
                 throw uploadError instanceof Error ? uploadError : new Error('Gagal mengunggah file. Silakan coba lagi.', { cause: uploadError });
@@ -73,15 +76,18 @@ export const suratKeluarService = {
     },
 
     // Update surat keluar (supports file upload via Vercel Blob)
-    async update(id, data, file = null, { onProgress } = {}) {
+    async update(id, data, file = null, { onProgress, signal, onUnggahSelesai } = {}) {
         let fileUrl = null;
         let fileOriginalName = null;
 
         if (file) {
             try {
-                const blob = await uploadFileToBlob(file, { folder: 'surat-keluar', onProgress });
+                const blob = await uploadFileToBlob(file, { folder: 'surat-keluar', onProgress, signal });
                 fileUrl = blob.url;
                 fileOriginalName = file.name;
+                // Dibatalkan tepat saat unggahan selesai: surat tidak disimpan.
+                signal?.throwIfAborted();
+                onUnggahSelesai?.();
             } catch (uploadError) {
                 console.error('Blob upload failed:', uploadError);
                 throw uploadError instanceof Error ? uploadError : new Error('Gagal mengunggah file. Silakan coba lagi.', { cause: uploadError });

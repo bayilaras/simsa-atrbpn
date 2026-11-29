@@ -1,6 +1,7 @@
 import { CATATAN_LAMPIRAN_OPSIONAL, PETUNJUK_LAMPIRAN_MENYUSUL, buildSuratFormPayload, linkDokumenError } from '@/lib/surat-form-payload'
 import { buildSuratArchiveSelection, readSuratArchiveSelection, selectedSuratArchiveRules, validateSuratArchiveSelection } from '@/lib/surat-archive-selection'
 import { archiveUploadError } from '@/lib/archive-upload';
+import { BATAS_ISIAN_SURAT_MASUK, galatPanjangIsian, PESAN_UNGGAH_DIBATALKAN, unggahDibatalkan } from '@/lib/periksa-isian-surat';
 import { JENIS_NASKAH_DINAS } from '@/lib/jenis-naskah';
 import { createElement, useCallback, useState, useRef, useEffect } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
@@ -162,6 +163,10 @@ export default function TambahSuratMasuk() {
     const [selectedFile, setSelectedFile] = useState(null);
     // Persen unggah berkas saat menyimpan; null bila tidak ada berkas yang diunggah.
     const [kemajuanUnggah, setKemajuanUnggah] = useState(null);
+    // Unggahan yang sedang berjalan dapat dibatalkan sampai berkasnya selesai
+    // diunggah; setelah itu surat sedang disimpan dan tidak dapat ditarik lagi.
+    const pembatalUnggahRef = useRef(null);
+    const [unggahBisaDibatalkan, setUnggahBisaDibatalkan] = useState(false);
     const [existingFile, setExistingFile] = useState(null);
     // Saat mencatat surat baru, isian dibaca dari teks PDF yang dipilih (modul opsional).
     const isiDariPdfAktif = !isEditMode && Boolean(filesEnabled) && capabilities.letterPdfPrefill === true;
@@ -187,6 +192,9 @@ export default function TambahSuratMasuk() {
         return () => {
             mountedRef.current = false;
             clearTimeout(navigationTimerRef.current);
+            // Halaman ditinggalkan saat berkas masih diunggah: unggahan
+            // dihentikan agar surat tidak tersimpan di latar tanpa diketahui.
+            pembatalUnggahRef.current?.abort();
         };
     }, []);
 
@@ -452,6 +460,8 @@ export default function TambahSuratMasuk() {
             const validationError = archiveUploadError(file);
             if (validationError) {
                 setError(validationError);
+                // Berkas bernama sama (mis. setelah dikecilkan) dapat dipilih lagi.
+                e.target.value = '';
                 return;
             }
             setSelectedFile(file);
@@ -485,9 +495,13 @@ export default function TambahSuratMasuk() {
         if (galatDiterima) return { field: 'tanggalDiterima', message: galatDiterima };
         const galatNoAgenda = isEditMode ? null : galatNomorUrut(formData.noUrut, 'No. Agenda');
         if (galatNoAgenda) return { field: 'noUrut', message: galatNoAgenda };
-        if (!formData.perihal) return { field: 'perihal', message: 'Perihal wajib diisi' };
-        if (!formData.dari) return { field: 'dari', message: 'Pengirim (Dari) wajib diisi' };
-        if (!formData.kepada) return { field: 'kepada', message: 'Penerima (Kepada) wajib diisi' };
+        // Isian hanya-spasi dan isian yang terlalu panjang ditolak di sini,
+        // sebelum berkas diunggah, bukan oleh server sesudahnya.
+        if (!formData.perihal?.trim()) return { field: 'perihal', message: 'Perihal wajib diisi' };
+        if (!formData.dari?.trim()) return { field: 'dari', message: 'Pengirim (Dari) wajib diisi' };
+        if (!formData.kepada?.trim()) return { field: 'kepada', message: 'Penerima (Kepada) wajib diisi' };
+        const galatPanjang = galatPanjangIsian(formData, BATAS_ISIAN_SURAT_MASUK);
+        if (galatPanjang) return galatPanjang;
         // Lampiran opsional; link yang diketik tetap harus berupa alamat lengkap.
         const galatLink = filesEnabled ? linkDokumenError(formData.linkDokumen) : null;
         if (galatLink) return { field: 'linkDokumen', message: galatLink };
@@ -558,9 +572,16 @@ export default function TambahSuratMasuk() {
         const berkasDiunggah = filesEnabled && selectedFile ? selectedFile : null;
         setKemajuanUnggah(berkasDiunggah ? 0 : null);
         // Opsi unggah hanya dikirim bila ada berkas; tanpa berkas pemanggilan layanan tetap tiga argumen.
+        const pembatal = berkasDiunggah ? new AbortController() : null;
+        pembatalUnggahRef.current = pembatal;
+        setUnggahBisaDibatalkan(Boolean(pembatal));
         const opsiUnggah = berkasDiunggah ? [{
             onProgress: ({ percentage } = {}) => {
                 if (mountedRef.current) setKemajuanUnggah(Math.min(100, Math.max(0, Math.round(Number(percentage) || 0))));
+            },
+            signal: pembatal.signal,
+            onUnggahSelesai: () => {
+                if (mountedRef.current) setUnggahBisaDibatalkan(false);
             },
         }] : [];
 
@@ -616,17 +637,26 @@ export default function TambahSuratMasuk() {
         } catch (err) {
             if (!mountedRef.current) return;
             saveLockedRef.current = false;
+            if (unggahDibatalkan(err)) {
+                setError(PESAN_UNGGAH_DIBATALKAN);
+                setFieldErrors({});
+                return;
+            }
             const { ringkasan, perIsian } = uraikanGalatSimpan(err);
             setError(ringkasan);
             setFieldErrors(perIsian);
             setKonflikVersi(dataSudahBerubah(err));
         } finally {
+            if (pembatalUnggahRef.current === pembatal) pembatalUnggahRef.current = null;
             if (mountedRef.current) {
                 setIsSubmitting(false);
                 setKemajuanUnggah(null);
+                setUnggahBisaDibatalkan(false);
             }
         }
     };
+
+    const batalkanUnggah = () => pembatalUnggahRef.current?.abort();
 
     // Data diubah orang lain: muat ulang dari server; isian di formulir ini dibuang.
     const muatUlangData = () => {
@@ -1384,7 +1414,9 @@ export default function TambahSuratMasuk() {
                 </Card>
                 )}
 
-                {/* Floating Action Bar */}
+                </fieldset>
+
+                {/* Floating Action Bar: di luar fieldset agar Batalkan unggah tetap dapat ditekan saat menyimpan. */}
                 <div className="fixed bottom-0 left-0 right-0 p-4 bg-card/80 backdrop-blur-md border-t border-border/50 z-40 flex items-center justify-between sm:justify-end gap-3 shadow-[0_-4px_6px_-1px_rgba(0,0,0,0.1)]">
                     <div className="mr-auto flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center">
                         <div className="hidden sm:block">
@@ -1393,9 +1425,15 @@ export default function TambahSuratMasuk() {
                         <KemajuanUnggah persen={kemajuanUnggah} />
                     </div>
 
-                    <Button type="button" variant="outline" size="lg" disabled={saveLocked} onClick={batal} className="rounded-full px-6">
-                        Batal
-                    </Button>
+                    {unggahBisaDibatalkan ? (
+                        <Button type="button" variant="outline" size="lg" onClick={batalkanUnggah} className="rounded-full px-6">
+                            Batalkan unggah
+                        </Button>
+                    ) : (
+                        <Button type="button" variant="outline" size="lg" disabled={saveLocked} onClick={batal} className="rounded-full px-6">
+                            Batal
+                        </Button>
+                    )}
                     <Button
                         type="submit"
                         size="lg"
@@ -1415,7 +1453,6 @@ export default function TambahSuratMasuk() {
                         )}
                     </Button>
                 </div>
-                </fieldset>
             </form>
 
             <DialogKonfirmasi
