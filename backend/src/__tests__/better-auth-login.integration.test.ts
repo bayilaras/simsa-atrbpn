@@ -172,6 +172,32 @@ describe('Better Auth sign-in on an account table migrated by 0052', () => {
         await request(app).get('/api/auth/reset-password/synthetic-token?callbackURL=%2Flogin').expect(404);
     });
 
+    it('answers 404 for Better Auth endpoints the client never calls', async () => {
+        // A provisioned account, so the pending-access guard does not answer first.
+        await database.query(`UPDATE users SET role = 'super_admin' WHERE id = $1`, [USER.colleague]);
+        const { app, signIn } = await loginApp();
+        const signedIn = await signIn('rekan@example.test', PASSWORD).expect(200);
+        const cookie = ([] as string[]).concat(signedIn.headers['set-cookie'] ?? [])
+            .map((value) => value.split(';')[0]).join('; ');
+
+        // Profile, session and account endpoints the client never calls are
+        // off; profile changes go through PUT /api/settings/profile.
+        for (const path of [
+            '/update-user', '/change-email', '/delete-user', '/link-social', '/unlink-account',
+            '/revoke-session', '/revoke-sessions', '/revoke-other-sessions', '/send-verification-email',
+            '/refresh-token', '/get-access-token',
+        ]) {
+            await request(app).post(`/api/auth${path}`)
+                .set('Origin', ORIGIN).set('Cookie', cookie).set('Content-Type', 'application/json')
+                .send(JSON.stringify({ name: 'Synthetic rename', providerId: 'google' })).expect(404);
+        }
+        for (const path of ['/list-sessions', '/verify-email?token=synthetic-token', '/account-info']) {
+            await request(app).get(`/api/auth${path}`).set('Origin', ORIGIN).set('Cookie', cookie).expect(404);
+        }
+        // The endpoints the client does use stay available.
+        await request(app).get('/api/auth/list-accounts').set('Origin', ORIGIN).set('Cookie', cookie).expect(200);
+    }, 30_000);
+
     it('keeps signing in and counting per account when the JSON body was already parsed', async () => {
         const parseFirst = express.json();
         const { signIn } = await loginApp((req, res, next) => {

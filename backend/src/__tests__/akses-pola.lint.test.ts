@@ -52,7 +52,7 @@ describe('pola akses kelas keamanan', () => {
             'services/global-search.service.ts': 2,
             'services/layanan-arsip.service.ts': 1,
             'services/notification.service.ts': 3,
-            'services/penyusutan.service.ts': 2,
+            'services/penyusutan.service.ts': 1,
             'services/report.service.ts': 1,
             'services/retention-governance.service.ts': 2,
             // Hitungan isi lokasi simpan memakai ekspresi yang sama dengan

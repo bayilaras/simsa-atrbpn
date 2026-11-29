@@ -401,7 +401,12 @@ describe('deployed rate limit policy', { timeout: 30_000 }, () => {
             'x-forwarded-for': '203.0.113.99, 198.51.100.1',
         }), auth.options)).toBe('192.0.2.10');
         expect(auth.options.advanced?.ipAddress?.ipv6Subnet).toBe(56);
-        expect(auth.options.disabledPaths).toEqual(['/verify-password', '/request-password-reset', '/reset-password', '/reset-password/:token']);
+        expect(auth.options.disabledPaths).toEqual([
+            '/verify-password', '/request-password-reset', '/reset-password', '/reset-password/:token',
+            '/update-user', '/change-email', '/delete-user', '/link-social', '/unlink-account',
+            '/list-sessions', '/revoke-session', '/revoke-sessions', '/revoke-other-sessions',
+            '/send-verification-email', '/verify-email', '/refresh-token', '/get-access-token', '/account-info',
+        ]);
         expect(auth.options.rateLimit?.customRules).toEqual({
             '/sign-in/email': { window: 10, max: 10 },
             '/sign-in/social': { window: 10, max: 10 },

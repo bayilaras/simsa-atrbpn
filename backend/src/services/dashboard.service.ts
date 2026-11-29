@@ -12,13 +12,14 @@ import {
 import { unitKerja } from '../db/schema/unit-kerja.js';
 import { archiveLending } from '../db/schema/archive-lending.js';
 import { storageLocations } from '../db/schema/storage-locations.js';
-import { penyusutanArsip, penyusutanItems } from '../db/schema/penyusutan.js';
+import { penyusutanArsip } from '../db/schema/penyusutan.js';
 import { arsipVital } from '../db/schema/arsip-vital.js';
 import { arsipTerjaga } from '../db/schema/arsip-terjaga.js';
 import { sql, eq, and, gte, lte, lt, count, inArray, or, isNull, isNotNull } from 'drizzle-orm';
 import { createLogger } from '../utils/logger.js';
 import { jakartaDate, jakartaYearMonth, selisihHariKalender } from '../utils/jakarta-date.js';
 import { arsipService } from './arsip.service.js';
+import { batchSecurityCondition } from './access/batch-penyusutan.js';
 import {
     CURRENT_APPRAISAL_CASE_JOIN,
     CURRENT_APPRAISAL_DECISION_JOIN,
@@ -581,14 +582,13 @@ export const dashboardService = {
                         lendingTarget,
                     )),
 
-                // 5. Penyusutan — count per status
+                // 5. Penyusutan — count per status, with the batch list's
+                // visibility rule (every item within the caller's classes).
                 db.select({
                     status: penyusutanArsip.status,
-                    count: sql<number>`count(distinct ${penyusutanArsip.id})::int`,
+                    count: sql<number>`count(*)::int`,
                 }).from(penyusutanArsip)
-                    .innerJoin(penyusutanItems, eq(penyusutanItems.penyusutanId, penyusutanArsip.id))
-                    .innerJoin(arsip, eq(penyusutanItems.arsipId, arsip.id))
-                    .where(and(...penyusutanUnitFilter, archiveClass))
+                    .where(and(...penyusutanUnitFilter, batchSecurityCondition(securityClassifications)))
                     .groupBy(penyusutanArsip.status),
 
                 // 6. Vital — unprotected
