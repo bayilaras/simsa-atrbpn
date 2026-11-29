@@ -31,24 +31,31 @@ const PaginationItem = React.forwardRef(({ className, ...props }, ref) => (
 ))
 PaginationItem.displayName = "PaginationItem"
 
+// A link only when it has somewhere to go. Without `href` an <a> is not
+// reachable with the keyboard, so page controls driven by onClick are buttons
+// (and can be `disabled`).
 const PaginationLink = ({
     className,
     isActive,
     size = "icon",
     ...props
-}) => (
-    <a
-        aria-current={isActive ? "page" : undefined}
-        className={cn(
-            buttonVariants({
-                variant: isActive ? "outline" : "ghost",
-                size,
-            }),
-            className
-        )}
-        {...props}
-    />
-)
+}) => {
+    const Komponen = props.href ? "a" : "button"
+    return (
+        <Komponen
+            type={props.href ? undefined : "button"}
+            aria-current={isActive ? "page" : undefined}
+            className={cn(
+                buttonVariants({
+                    variant: isActive ? "outline" : "ghost",
+                    size,
+                }),
+                className
+            )}
+            {...props}
+        />
+    )
+}
 PaginationLink.displayName = "PaginationLink"
 
 const PaginationPrevious = ({

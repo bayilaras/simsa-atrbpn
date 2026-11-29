@@ -32,6 +32,8 @@ import { useAppConfig } from '@/context/app-config-context'
 import { useNotificationUnitScope } from '@/hooks/use-notification-unit-scope'
 import { useNamaUnitKerja } from '@/hooks/use-nama-unit-kerja'
 import { OperationsStatusIndicator } from '@/components/OperationsStatusIndicator'
+import { useKonfirmasi } from '@/hooks/use-konfirmasi'
+import { adaPerubahanBelumDisimpan } from '@/lib/perubahan-belum-disimpan'
 
 // Role label mapping for display in Indonesian
 const ROLE_LABELS = {
@@ -59,6 +61,20 @@ export function AppHeader() {
     const { user: authUser, signOut } = useAuth()
     const { capabilities } = useAppConfig()
     const navigate = useNavigate()
+    const [konfirmasi, dialogKonfirmasi] = useKonfirmasi()
+
+    // Keluar menghapus draf isian; formulir yang sedang diisi ditanya dulu,
+    // sama seperti saat berpindah menu.
+    const keluar = async () => {
+        if (adaPerubahanBelumDisimpan() && !(await konfirmasi({
+            judul: 'Keluar dari SIMSA?',
+            pesan: 'Anda memiliki isian yang belum disimpan. Bila keluar sekarang, isian tersebut hilang dan tidak dapat dipulihkan.',
+            aksi: 'Keluar',
+            batal: 'Tetap di halaman',
+            berbahaya: true,
+        }))) return
+        signOut()
+    }
 
     const [searchOpen, setSearchOpen] = useState(false)
     const [activeTab, setActiveTab] = useState('all') // 'all', 'surat-masuk', 'arsip-retensi'
@@ -71,7 +87,7 @@ export function AppHeader() {
     const namaUnitSaya = useNamaUnitKerja(authUser?.unitKerjaId || '')
     const notifUnitKerjaId = notificationUnitScope.unitKerjaId
 
-    const { counts, loading, hasUrgent, refresh, markAsRead, markAllAsRead, getByCategory, suratCount, arsipCount, workflowCount } = useNotifications({
+    const { counts, loading, error: galatNotifikasi, hasUrgent, refresh, markAsRead, markAllAsRead, getByCategory, suratCount, arsipCount, workflowCount } = useNotifications({
         unitKerjaId: notifUnitKerjaId,
         limit: 20,
         refreshInterval: 60000, // Refresh every minute
@@ -374,6 +390,18 @@ export function AppHeader() {
                             <div className="flex items-center justify-center py-12">
                                 <Loader2 className="h-6 w-6 animate-spin text-muted-foreground/50" />
                             </div>
+                        ) : galatNotifikasi && filteredNotifications.length === 0 ? (
+                            <div role="alert" className="flex flex-col items-center justify-center gap-3 px-6 py-12 text-center">
+                                <AlertCircle aria-hidden="true" className="h-6 w-6 text-destructive" />
+                                <div>
+                                    <p className="text-sm font-medium">Notifikasi gagal dimuat</p>
+                                    <p className="mt-1 text-xs text-muted-foreground">Daftar ini belum tentu kosong. Periksa koneksi, lalu coba lagi.</p>
+                                </div>
+                                <Button type="button" variant="outline" size="sm" onClick={() => refresh()}>
+                                    <RefreshCw aria-hidden="true" className="mr-2 h-3.5 w-3.5" />
+                                    Coba lagi
+                                </Button>
+                            </div>
                         ) : filteredNotifications.length === 0 ? (
                             <div className="flex flex-col items-center justify-center py-12 text-muted-foreground/70">
                                 <div className="bg-muted/50 p-4 rounded-full mb-3 ring-1 ring-border/50">
@@ -496,7 +524,7 @@ export function AppHeader() {
                             Panduan Pengguna
                         </DropdownMenuItem>
                         <DropdownMenuSeparator />
-                        <DropdownMenuItem onClick={signOut} className="text-destructive focus:text-destructive cursor-pointer rounded-md bg-destructive/5 focus:bg-destructive/10">
+                        <DropdownMenuItem onSelect={keluar} className="text-destructive focus:text-destructive cursor-pointer rounded-md bg-destructive/5 focus:bg-destructive/10">
                             <LogOut className="mr-2 h-4 w-4" />
                             Keluar
                         </DropdownMenuItem>
@@ -506,6 +534,7 @@ export function AppHeader() {
 
             {/* Global Search Dialog */}
             <GlobalSearch open={searchOpen} onOpenChange={setSearchOpen} />
+            {dialogKonfirmasi}
         </>
     )
 }

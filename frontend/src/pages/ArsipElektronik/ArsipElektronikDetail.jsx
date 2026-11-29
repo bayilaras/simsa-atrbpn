@@ -12,7 +12,7 @@ import PreservationActionForm from '@/components/arsip-elektronik/PreservationAc
 import { formatFileSize } from './constants'
 
 export default function ArsipElektronikDetail({
-    open, onOpenChange, selectedItem, verifyNote, setVerifyNote, onVerify
+    open, onOpenChange, selectedItem, verifyNote, setVerifyNote, onVerify, menyimpan = false
 }) {
     const [preservationRevision, setPreservationRevision] = useState(0)
     const { capabilities } = useAppConfig()
@@ -69,10 +69,10 @@ export default function ArsipElektronikDetail({
                                 </div>
                             </div>
                             <DialogFooter>
-                                <Button variant="destructive" onClick={() => onVerify('rejected')}>
+                                <Button variant="destructive" disabled={menyimpan} onClick={() => onVerify('rejected')}>
                                     <XCircle className="mr-1 h-4 w-4" /> Tolak
                                 </Button>
-                                <Button onClick={() => onVerify('verified')} disabled={selectedItem.qcStatus !== 'passed'}>
+                                <Button onClick={() => onVerify('verified')} disabled={menyimpan || selectedItem.qcStatus !== 'passed'}>
                                     <CheckCircle className="mr-1 h-4 w-4" /> Verifikasi
                                 </Button>
                             </DialogFooter>

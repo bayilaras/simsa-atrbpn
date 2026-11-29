@@ -1,4 +1,4 @@
-import { useState, useCallback } from 'react'
+import { useState, useCallback, useRef } from 'react'
 import { arsipService } from '@/services/arsip.service'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -10,24 +10,28 @@ import {
 import {
     Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '@/components/ui/select'
-import { ShieldAlert, Search, FileCheck, Calendar } from 'lucide-react'
+import { ShieldAlert, Search, FileCheck, Calendar, Loader2 } from 'lucide-react'
 import { KATEGORI_CONFIG } from './constants'
+import { PERIODE_MAKS, PERIODE_MIN } from './payload'
 
-export default function ArsipTerjagaForm({ open, onOpenChange, form, setForm, onSubmit, unitKerjaId }) {
+export default function ArsipTerjagaForm({ open, onOpenChange, form, setForm, onSubmit, unitKerjaId, menyimpan = false }) {
     const [arsipSearch, setArsipSearch] = useState('')
     const [arsipList, setArsipList] = useState([])
     const [loadingArsip, setLoadingArsip] = useState(false)
+    // Hanya jawaban pencarian terbaru yang boleh mengisi daftar pilihan.
+    const urutanCari = useRef(0)
 
     const searchArsip = useCallback(async (query) => {
         if (!query || query.length < 3) return
+        const urutan = ++urutanCari.current
         setLoadingArsip(true)
         try {
             const res = await arsipService.search({ q: query, limit: 5, unitKerjaId })
-            if (res.success) setArsipList(res.data)
+            if (urutan === urutanCari.current && res.success) setArsipList(res.data)
         } catch (err) {
             console.error(err)
         } finally {
-            setLoadingArsip(false)
+            if (urutan === urutanCari.current) setLoadingArsip(false)
         }
     }, [unitKerjaId])
 
@@ -53,10 +57,11 @@ export default function ArsipTerjagaForm({ open, onOpenChange, form, setForm, on
                     <div className="space-y-3">
                         <Label className="text-base font-semibold">1. Identifikasi Arsip</Label>
                         <div className="p-4 bg-muted/40 rounded-lg space-y-3 border">
-                            <Label>Cari Arsip dari Database *</Label>
+                            <Label htmlFor="arsip-terjaga-cari">Cari Arsip dari Database *</Label>
                             <div className="relative">
                                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                                 <Input
+                                    id="arsip-terjaga-cari"
                                     placeholder="Ketik nomor berkas atau isi ringkas..."
                                     value={arsipSearch}
                                     onChange={e => { setArsipSearch(e.target.value); searchArsip(e.target.value) }}
@@ -65,15 +70,17 @@ export default function ArsipTerjagaForm({ open, onOpenChange, form, setForm, on
                             </div>
                             {loadingArsip && <p className="text-xs text-muted-foreground animate-pulse">Sedang mencari...</p>}
                             {arsipList.length > 0 && !form.arsipId && (
-                                <div className="border rounded-md max-h-40 overflow-y-auto bg-card shadow-sm">
+                                <ul aria-label="Hasil pencarian arsip" className="border rounded-md max-h-40 overflow-y-auto bg-card shadow-sm">
                                     {arsipList.map(a => (
-                                        <div key={a.id} className="p-3 hover:bg-purple-50 dark:hover:bg-purple-500/15 cursor-pointer border-b last:border-0 text-sm group"
-                                            onClick={() => { setForm(f => ({ ...f, arsipId: a.id })); setArsipSearch(a.nomorBerkas || a.uraianBerkas || a.id) }}>
-                                            <div className="font-medium group-hover:text-purple-700 dark:group-hover:text-purple-300">{a.nomorBerkas || 'Tanpa Nomor'}</div>
-                                            <div className="text-muted-foreground text-xs">{a.uraianBerkas || a.perihalOriginal || '-'}</div>
-                                        </div>
+                                        <li key={a.id} className="border-b last:border-0">
+                                            <button type="button" className="block w-full p-3 text-left text-sm hover:bg-purple-50 dark:hover:bg-purple-500/15 focus-visible:bg-purple-50 dark:focus-visible:bg-purple-500/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring group"
+                                                onClick={() => { setForm(f => ({ ...f, arsipId: a.id })); setArsipSearch(a.nomorBerkas || a.uraianBerkas || a.id) }}>
+                                                <span className="block font-medium group-hover:text-purple-700 dark:group-hover:text-purple-300">{a.nomorBerkas || 'Tanpa Nomor'}</span>
+                                                <span className="block text-muted-foreground text-xs">{a.uraianBerkas || a.perihalOriginal || '-'}</span>
+                                            </button>
+                                        </li>
                                     ))}
-                                </div>
+                                </ul>
                             )}
                             {form.arsipId && (
                                 <div className="flex items-center gap-2 text-sm text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-500/15 p-2 rounded border border-emerald-100">
@@ -134,8 +141,8 @@ export default function ArsipTerjagaForm({ open, onOpenChange, form, setForm, on
                                 <Input type="date" value={form.tanggalReviewSelanjutnya} onChange={e => setForm(f => ({ ...f, tanggalReviewSelanjutnya: e.target.value }))} />
                             </div>
                             <div className="space-y-2">
-                                <Label>Periode (Hari)</Label>
-                                <Input type="number" value={form.periodePelaporanHari} onChange={e => setForm(f => ({ ...f, periodePelaporanHari: Number(e.target.value) }))} min={1} />
+                                <Label htmlFor="arsip-terjaga-periode">Periode (Hari)</Label>
+                                <Input id="arsip-terjaga-periode" type="number" inputMode="numeric" value={form.periodePelaporanHari} onChange={e => setForm(f => ({ ...f, periodePelaporanHari: e.target.value }))} min={PERIODE_MIN} max={PERIODE_MAKS} step={1} placeholder="365" />
                             </div>
                         </div>
                     </div>
@@ -146,8 +153,11 @@ export default function ArsipTerjagaForm({ open, onOpenChange, form, setForm, on
                     </div>
                 </div>
                 <DialogFooter sticky>
-                    <Button variant="outline" onClick={() => handleOpenChange(false)}>Batal</Button>
-                    <Button onClick={onSubmit} disabled={!form.arsipId} className="bg-purple-600 hover:bg-purple-700">Tetapkan</Button>
+                    <Button variant="outline" disabled={menyimpan} onClick={() => handleOpenChange(false)}>Batal</Button>
+                    <Button onClick={onSubmit} disabled={!form.arsipId || menyimpan} className="bg-purple-600 hover:bg-purple-700">
+                        {menyimpan && <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />}
+                        {menyimpan ? 'Menyimpan…' : 'Tetapkan'}
+                    </Button>
                 </DialogFooter>
             </DialogContent>
         </Dialog>

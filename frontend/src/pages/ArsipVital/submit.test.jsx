@@ -136,6 +136,46 @@ describe('vital archive form values match the backend contract', () => {
     })
 })
 
+describe('vital archive saves are sent once', () => {
+    it('ignores a second Tetapkan click while the first request is still running', async () => {
+        let selesaikan
+        mocks.create.mockImplementation(() => new Promise((resolve) => { selesaikan = resolve }))
+        mocks.formPatch = { arsipId: ARSIP_ID, kategoriVital: 'aset', tingkatKekritisan: 'kritis' }
+        render(<ArsipVital />)
+        fireEvent.click(await screen.findByRole('button', { name: 'Tetapkan Arsip Vital' }))
+        fireEvent.click(screen.getByRole('button', { name: 'Isi formulir' }))
+        const tetapkan = screen.getByRole('button', { name: 'Tetapkan' })
+        fireEvent.click(tetapkan)
+        fireEvent.click(tetapkan)
+        fireEvent.click(tetapkan)
+
+        await waitFor(() => expect(mocks.create).toHaveBeenCalledTimes(1))
+        selesaikan({ success: true })
+        await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'Berhasil' })))
+        expect(mocks.create).toHaveBeenCalledTimes(1)
+        expect(mocks.toast).toHaveBeenCalledTimes(1)
+    })
+
+    it('ignores a second Simpan Perubahan click while the first request is still running', async () => {
+        let selesaikan
+        mocks.update.mockImplementation(() => new Promise((resolve) => { selesaikan = resolve }))
+        mocks.findAll.mockResolvedValue({
+            success: true, total: 1, page: 1, totalPages: 1,
+            data: [{ id: 'vital-3', arsipId: ARSIP_ID, nomorBerkas: 'VITAL-3', kategoriVital: 'aset', tingkatKekritisan: 'kritis', statusProteksi: 'perlu_review' }],
+        })
+        render(<ArsipVital />)
+        fireEvent.click(await screen.findByRole('button', { name: 'Buka VITAL-3' }))
+        const simpan = screen.getByRole('button', { name: 'Simpan Perubahan' })
+        fireEvent.click(simpan)
+        fireEvent.click(simpan)
+
+        await waitFor(() => expect(mocks.update).toHaveBeenCalledTimes(1))
+        selesaikan({ success: true })
+        await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'Berhasil' })))
+        expect(mocks.update).toHaveBeenCalledTimes(1)
+    })
+})
+
 describe('vital archive statistics match the backend response', () => {
     it('shows the category and criticality breakdowns returned by the stats endpoint', async () => {
         mocks.getStats.mockResolvedValue({

@@ -596,12 +596,14 @@ export const createArsipTerjagaSchema = z.object({
     arsipId: uuidSchema,
     unitKerjaId: z.string().min(1, 'Unit kerja wajib diisi').max(50),
     kategoriTerjaga: z.enum(['kepulauan', 'perjanjian_internasional', 'masalah_strategis']),
-    dasarHukum: z.string().max(2000).optional(),
-    uraianIsi: z.string().max(2000).optional(),
+    // Optional fields follow the Arsip Vital rule above: a blank input is
+    // "not provided", and null on update clears the stored value.
+    dasarHukum: optionalVitalField(z.string().max(2000)),
+    uraianIsi: optionalVitalField(z.string().max(2000)),
     periodePelaporanHari: z.coerce.number().int().min(1).max(3650).optional().default(365),
-    tanggalPenetapan: dateSchema.optional(),
-    tanggalReviewSelanjutnya: dateSchema.optional(),
-    catatan: z.string().max(2000).optional(),
+    tanggalPenetapan: optionalVitalField(dateSchema),
+    tanggalReviewSelanjutnya: optionalVitalField(dateSchema),
+    catatan: optionalVitalField(z.string().max(2000)),
 }).strict();
 
 export const updateArsipTerjagaSchema = createArsipTerjagaSchema.partial()

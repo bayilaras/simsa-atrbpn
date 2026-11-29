@@ -1,5 +1,6 @@
 import { authClient } from '../lib/auth-client';
 import { clearOfflineStorage } from '../lib/offline-storage';
+import { KODE_SESI_TAK_TERJAWAB } from '../lib/sesi-masuk';
 
 // Keep Better Auth's error code so callers can show a specific message.
 function authClientError(error, fallback) {
@@ -31,13 +32,20 @@ export function createAuthService({
     // fresh, and signing in, up or out discards an unused one.
     let prefetchedSession = null;
 
+    // Never rejects, so an unused boot prefetch cannot become an unhandled
+    // rejection. `gagal` means the server did not answer the question; that
+    // is not the same as "no session".
     async function readSession() {
         try {
             const session = await legacyClient.getSession();
-            return session.data;
+            if (session?.error) {
+                console.error('Failed to get session:', session.error);
+                return { gagal: true };
+            }
+            return { data: session?.data ?? null };
         } catch (error) {
             console.error('Failed to get session:', error);
-            return null;
+            return { gagal: true };
         }
     }
 
@@ -46,10 +54,21 @@ export function createAuthService({
             if (!prefetchedSession) prefetchedSession = readSession();
         },
 
+        /**
+         * The current session, or null when the server says there is none.
+         * Throws an error with code KODE_SESI_TAK_TERJAWAB when the server
+         * could not be asked (network failure, 5xx, rate limit).
+         */
         async getSession() {
             const prefetched = prefetchedSession;
             prefetchedSession = null;
-            return prefetched ?? readSession();
+            const hasil = await (prefetched ?? readSession());
+            if (hasil.gagal) {
+                const galat = new Error('Belum dapat terhubung ke server untuk memeriksa sesi.');
+                galat.code = KODE_SESI_TAK_TERJAWAB;
+                throw galat;
+            }
+            return hasil.data;
         },
 
         /**
