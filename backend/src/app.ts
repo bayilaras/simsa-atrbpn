@@ -282,18 +282,26 @@ app.all('/api/auth/*splat', wrappedAuthHandler);
 app.all('/api/auth/:path', wrappedAuthHandler);
 app.all('/api/auth/:path/:subpath', wrappedAuthHandler);
 
-// Body parsing - AFTER Better Auth handler
 app.use('/api', createOptionalModuleAccessMiddleware());
+
+// CSRF Protection — validate token on state-changing requests
+// Applies to /api routes only (excludes auth routes which have their own CSRF)
+// Note: cookieParser and csrfCookieSetter are applied earlier (before health check)
+// CSRF and the general rate limit read only cookies, headers and the session,
+// so they run before the body is read: a request that will be refused, or
+// that is over its quota, never makes this instance parse and sanitize a
+// multi-megabyte body.
+app.use('/api', csrfProtection);
+
+// Apply general rate limiting to all API routes
+app.use('/api', generalLimiter);
+
+// Body parsing - AFTER Better Auth handler, CSRF and the general rate limit
 app.use(express.json({ limit: '10mb' }));  // Limit body size to prevent DoS
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 
 // Input sanitization — strip HTML tags and encode dangerous characters
 app.use(sanitizeInput);
-
-// CSRF Protection — validate token on state-changing requests
-// Applies to /api routes only (excludes auth routes which have their own CSRF)
-// Note: cookieParser and csrfCookieSetter are applied earlier (before health check)
-app.use('/api', csrfProtection);
 
 // Defense in depth: hiding file controls in the UI is not authorization.
 // Reject file operations before any domain router or upload parser runs.
@@ -340,9 +348,6 @@ app.get('/api/blob-test', authMiddleware as any, roleMiddleware(['super_admin'])
         });
     }
 });
-
-// Apply general rate limiting to all API routes
-app.use('/api', generalLimiter);
 
 // API Routes
 app.use('/api/surat-masuk', suratMasukRoutes);
