@@ -3,7 +3,7 @@ import { arsipService } from '../services/arsip.service';
 import { authMiddleware, AuthRequest } from '../middlewares/auth.middleware';
 import { canWriteMiddleware } from '../middlewares/role.middleware';
 import { canAccessUnit, Role } from '../config/permissions';
-import { validateBody, validateIdParam } from '../middlewares/validate.middleware';
+import { validateBody, validateIdParam, validateQuery } from '../middlewares/validate.middleware';
 import { legalHoldActionSchema } from '../validators/schemas';
 import { sensitiveLimiter } from '../middlewares/rate-limiter.middleware';
 import { createLogger } from '../utils/logger';
@@ -13,6 +13,7 @@ import {
     recordAccessService,
 } from '../services/record-access.service.js';
 import { resolveEffectiveUnitKerjaId } from '../utils/resolve-unit-kerja.js';
+import { daftarQuerySchema, disposalReportBodySchema } from '../validators/daftar-query.schemas.js';
 
 const log = createLogger('RetentionRoutes');
 
@@ -64,7 +65,7 @@ router.get('/summary', async (req: AuthRequest, res: Response, next) => {
     }
 });
 
-router.get('/candidates', async (req: AuthRequest, res: Response, next) => {
+router.get('/candidates', validateQuery(daftarQuerySchema), async (req: AuthRequest, res: Response, next) => {
     try {
         const unitKerjaId = resolveScopedUnit(req, res);
         if (!unitKerjaId) return;
@@ -88,7 +89,7 @@ router.get('/candidates', async (req: AuthRequest, res: Response, next) => {
     }
 });
 
-router.post('/disposal-report', async (req: AuthRequest, res: Response, next) => {
+router.post('/disposal-report', validateBody(disposalReportBodySchema), async (req: AuthRequest, res: Response, next) => {
     try {
         const unitKerjaId = resolveScopedUnit(req, res, 'body');
         if (!unitKerjaId) return;

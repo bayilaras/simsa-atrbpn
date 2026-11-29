@@ -9,6 +9,8 @@ import { auditExport } from '../services/export-audit';
 import { eksporAuditLogService } from '../services/export-audit-log';
 import { ExportCompletenessError } from '../services/export-completeness.js';
 import { excelDariTabel, JENIS_KONTEN, SaringanEksporTidakSah } from '../services/export-tabel';
+import { validateQuery } from '../middlewares/validate.middleware.js';
+import { auditLogQuerySchema } from '../validators/daftar-query.schemas.js';
 
 const log = createLogger('AuditLogRoutes');
 
@@ -57,7 +59,7 @@ router.use(authMiddleware);
 // exists, exposing them to unit admins/auditors would leak cross-unit activity.
 router.use(roleMiddleware(['super_admin']));
 
-router.get('/', async (req: Request, res: Response) => {
+router.get('/', validateQuery(auditLogQuerySchema), async (req: Request, res: Response) => {
     try {
         const { entityType, entityId, action, userId, search, startDate, endDate, page, limit } = req.query;
 

@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, or } from 'drizzle-orm';
+import { and, desc, eq, inArray, or, sql } from 'drizzle-orm';
 import { db } from '../config/database.js';
 import {
     approvalHistory,
@@ -20,7 +20,7 @@ import { lockAuthorizationMandatesShared } from '../utils/authorization-mandate-
 import { denganRetryDeadlock } from '../utils/deadlock-retry.js';
 import { afterSuratKeluarChanged } from './rangkaian/tindak-lanjut.hook.js';
 import auditLogService from './audit-log.service.js';
-import { recordAccessService, type ReadExecutor } from './record-access.service.js';
+import { readRefKey, recordAccessService, type ReadExecutor } from './record-access.service.js';
 
 const log = createLogger('ApprovalService');
 
@@ -324,7 +324,7 @@ export class ApprovalService {
             throw new ForbiddenError('Role Anda tidak memiliki kewenangan persetujuan.');
         }
 
-        return db
+        const rows = await db
             .select({
                 requestId: approvalRequests.id,
                 suratId: suratKeluar.id,
@@ -350,6 +350,19 @@ export class ApprovalService {
                 eq(suratKeluar.isSigned, false),
             ))
             .orderBy(desc(approvalSteps.createdAt));
+
+        // A designated approver still sees that a letter waits for them, but
+        // its number and subject only when they may read it: the same test
+        // approve and reject apply (assertPenyetujuDapatMembaca).
+        const akses = rows.length > 0
+            ? await recordAccessService.checkMany(actor, rows.map(row => ({ type: 'surat_keluar' as const, id: row.suratId })))
+            : new Map<string, { allowed: boolean; masked: boolean }>();
+        return rows.map(row => {
+            const baca = akses.get(readRefKey({ type: 'surat_keluar', id: row.suratId }));
+            return baca?.allowed === true && !baca.masked
+                ? { ...row, masked: false as const }
+                : { ...row, nomorSurat: null, perihal: null, masked: true as const };
+        });
     }
 
     async submit(
@@ -873,19 +886,25 @@ export class ApprovalService {
         return hasil;
     }
 
-    async getHistory(suratId: string, unitScope: RecordUnitScope) {
+    async getHistory(suratId: string, actor: ApprovalActor, unitScope: RecordUnitScope) {
         const [surat] = await db
             .select({ id: suratKeluar.id })
             .from(suratKeluar)
-            .where(scopedRecordByIdWhere(
-                suratKeluar.id,
-                suratId,
-                suratKeluar.unitKerjaId,
-                unitScope,
+            .where(and(
+                scopedRecordByIdWhere(
+                    suratKeluar.id,
+                    suratId,
+                    suratKeluar.unitKerjaId,
+                    unitScope,
+                ),
+                sql`${suratKeluar.isDeleted} IS NOT TRUE`,
             ))
             .limit(1);
 
-        if (!surat) throw new NotFoundError('Surat keluar');
+        // Approval notes are letter content: a letter the caller may not read
+        // answers like one that does not exist.
+        const akses = surat ? await recordAccessService.checkRead(actor, 'surat_keluar', suratId) : null;
+        if (!akses?.exists || !akses.allowed || akses.masked) throw new NotFoundError('Surat keluar');
 
         const [request] = await db
             .select({ id: approvalRequests.id })
