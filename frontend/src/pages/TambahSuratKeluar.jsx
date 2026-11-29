@@ -53,6 +53,7 @@ import {
 import { gantiPesanPeramban } from '@/lib/pesan-peramban';
 import { SearchableSelect } from '@/components/ui/searchable-select';
 import { Alert, AlertDescription } from '@/components/ui/alert';
+import GagalMuatSurat from '@/components/GagalMuatSurat';
 import {
     Send,
     ChevronLeft,
@@ -105,6 +106,8 @@ export default function TambahSuratKeluar({ mode: modeProp } = {}) {
 
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [isLoading, setIsLoading] = useState(false);
+    // Edit: data surat gagal dimuat, formulir diganti pesan dengan Coba lagi.
+    const [gagalMuat, setGagalMuat] = useState(false);
     const [error, setError] = useState(null);
     const [fieldErrors, setFieldErrors] = useState({});
     const [success, setSuccess] = useState(false);
@@ -208,6 +211,7 @@ export default function TambahSuratKeluar({ mode: modeProp } = {}) {
 
     const fetchSuratData = useCallback(async () => {
         setIsLoading(true);
+        setGagalMuat(false);
         try {
             const data = await suratKeluarService.getById(id);
             // getById now succeeds cross-unit and reports how: 'owner' for the
@@ -287,7 +291,7 @@ export default function TambahSuratKeluar({ mode: modeProp } = {}) {
                 return;
             }
             console.error('Error fetching surat data:', err);
-            setError('Gagal memuat data surat');
+            setGagalMuat(true);
         } finally {
             setIsLoading(false);
         }
@@ -350,6 +354,8 @@ export default function TambahSuratKeluar({ mode: modeProp } = {}) {
     const namaBerkas = selectedFile?.name ?? null;
     useEffect(() => {
         if (!isDirty || tawaranDraf || saveLocked) return;
+        // Surat yang diubah baru punya draf setelah datanya dimuat.
+        if (isEditMode && !dimuat) return;
         simpanDraf({ formData, referensi, namaBerkas, ...(isEditMode ? { dimuat } : {}) });
     }, [dimuat, formData, isDirty, isEditMode, namaBerkas, referensi, saveLocked, simpanDraf, tawaranDraf]);
 
@@ -623,6 +629,16 @@ export default function TambahSuratKeluar({ mode: modeProp } = {}) {
                     <Link to={`/surat/keluar/${id}`}>Kembali ke Detail Surat</Link>
                 </Button>
             </div>
+        );
+    }
+
+    if (isEditMode && gagalMuat) {
+        return (
+            <GagalMuatSurat
+                onCobaLagi={() => { void fetchSuratData(); }}
+                kembaliKe="/surat/keluar"
+                labelKembali="Kembali ke daftar surat keluar"
+            />
         );
     }
 

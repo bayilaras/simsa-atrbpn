@@ -43,6 +43,7 @@ import {
 } from '@/components/ui/select';
 import { SearchableSelect } from '@/components/ui/searchable-select';
 import { Alert, AlertDescription } from '@/components/ui/alert';
+import GagalMuatSurat from '@/components/GagalMuatSurat';
 import { useLacakSearch } from '@/hooks/use-lacak-search';
 import { useDisposisiOpsi } from '@/hooks/use-disposisi-opsi';
 import { ReferensiSection } from '@/components/surat-keluar/ReferensiSection';
@@ -152,6 +153,8 @@ export default function TambahSuratMasuk() {
 
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [isLoading, setIsLoading] = useState(false);
+    // Edit: data surat gagal dimuat, formulir diganti pesan dengan Coba lagi.
+    const [gagalMuat, setGagalMuat] = useState(false);
     const [error, setError] = useState(null);
     const [fieldErrors, setFieldErrors] = useState({});
     const [success, setSuccess] = useState(false);
@@ -250,6 +253,7 @@ export default function TambahSuratMasuk() {
 
     const fetchSuratData = useCallback(async () => {
         setIsLoading(true);
+        setGagalMuat(false);
         try {
             const data = await suratMasukService.getById(id);
             // getById now succeeds cross-unit and reports how: 'owner' for the
@@ -323,7 +327,7 @@ export default function TambahSuratMasuk() {
                 return;
             }
             console.error('Error fetching surat data:', err);
-            setError('Gagal memuat data surat');
+            setGagalMuat(true);
         } finally {
             setIsLoading(false);
         }
@@ -393,6 +397,8 @@ export default function TambahSuratMasuk() {
     const namaBerkas = selectedFile?.name ?? null;
     useEffect(() => {
         if (!isDirty || tawaranDraf || saveLocked) return;
+        // Surat yang diubah baru punya draf setelah datanya dimuat.
+        if (isEditMode && !dimuat) return;
         simpanDraf({ formData, alasanKoreksi, referensi, namaBerkas, ...(isEditMode ? { dimuat } : {}) });
     }, [alasanKoreksi, dimuat, formData, isDirty, isEditMode, namaBerkas, referensi, saveLocked, simpanDraf, tawaranDraf]);
 
@@ -689,6 +695,16 @@ export default function TambahSuratMasuk() {
                 <Loader2 aria-hidden="true" className="h-5 w-5 animate-spin" />
                 Memuat data surat masuk…
             </div>
+        );
+    }
+
+    if (isEditMode && gagalMuat) {
+        return (
+            <GagalMuatSurat
+                onCobaLagi={() => { void fetchSuratData(); }}
+                kembaliKe="/surat/masuk"
+                labelKembali="Kembali ke daftar surat masuk"
+            />
         );
     }
 
