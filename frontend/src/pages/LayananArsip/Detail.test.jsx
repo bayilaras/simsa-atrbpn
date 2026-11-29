@@ -22,7 +22,7 @@ const tampilkan = () => render(
 )
 
 beforeEach(() => vi.clearAllMocks())
-afterEach(cleanup)
+afterEach(() => { cleanup(); vi.restoreAllMocks() })
 
 it('menampilkan teks memuat berbahasa Indonesia', async () => {
     mocks.getById.mockReturnValue(new Promise(() => {}))
@@ -40,4 +40,30 @@ it('pesan server saat status gagal diperbarui ditampilkan apa adanya', async () 
     await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith(expect.objectContaining({
         title: 'Gagal', description: 'Status permohonan sudah berubah. Muat ulang halaman.', variant: 'destructive',
     })))
+})
+
+it('galat server menampilkan "gagal dimuat" dengan Coba lagi dan tombol kembali', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    mocks.getById.mockRejectedValueOnce(Object.assign(new Error('Server error'), { status: 500 }))
+    mocks.getById.mockResolvedValueOnce(permohonan)
+    tampilkan()
+
+    expect(await screen.findByRole('heading', { name: 'Permohonan Gagal Dimuat' })).toBeInTheDocument()
+    expect(screen.queryByText('Data tidak ditemukan')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Kembali ke Daftar' })).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Coba lagi' }))
+
+    expect(await screen.findByRole('button', { name: /Proses Permohonan/ })).toBeInTheDocument()
+    expect(mocks.getById).toHaveBeenCalledTimes(2)
+})
+
+it('jawaban 404 berarti permohonan tidak ditemukan, dengan tombol kembali', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    mocks.getById.mockRejectedValue(Object.assign(new Error('Permohonan tidak ditemukan'), { status: 404 }))
+    tampilkan()
+
+    expect(await screen.findByRole('heading', { name: 'Permohonan Tidak Ditemukan' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Coba lagi' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Kembali ke Daftar' })).toBeInTheDocument()
 })
