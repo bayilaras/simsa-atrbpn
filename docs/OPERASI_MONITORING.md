@@ -16,6 +16,42 @@ Bila job utama workflow ini gagal atau terhenti karena batas waktu, job `notify-
 
 Hanya job `notify-failure` yang memiliki izin `issues: write`; job itu tidak memakai environment produksi dan tidak menerima secret. Workflow monitor berjalan tiap jam, sehingga komentar baru paling sering ditambahkan enam jam sekali selama isu masih terbuka. Jeda itu dihitung dari laporan terakhir yang ditulis workflow, sehingga komentar orang lain tidak menundanya. Tutup isu setelah penyebabnya ditangani; kegagalan berikutnya membuka isu baru. Run yang dilewati (bukan cabang default, atau workflow dinonaktifkan) dan run yang berhasil tidak membuat isu. Pemberitahuan memerlukan fitur Issues aktif di repositori; bila job `notify-failure` sendiri gagal, kegagalan hanya terlihat di tab Actions.
 
+## Jadwal GitHub dan pemantau luar
+
+Workflow monitor, fixity, dan backup memakai jadwal GitHub Actions, yang hanya *best effort*. Pengukuran 11–26 November 2026 (`gh run list --event schedule`):
+
+| Workflow | Jadwal tertulis | Yang terjadi |
+|---|---|---|
+| `operations-monitor.yml` | tiap jam | 2–4 kali sehari, jeda sampai sekitar 11,6 jam |
+| `operations-fixity.yml` | 4 kali sehari | sekitar 2 kali sehari |
+| `operations-recovery.yml` (backup harian) | sekali sehari | sekali sehari, terlambat 5,5–11 jam |
+
+Akibatnya, gangguan bisa tidak terdeteksi monitor selama berjam-jam. Wake pemindai tidak bergantung pada jadwal ini karena memakai Vercel Cron (lihat [antivirus](OPERASI_ANTIVIRUS_BITSTREAM.md)).
+
+**Nonaktif otomatis setelah 60 hari.** Pada repositori publik, GitHub menonaktifkan workflow terjadwal setelah 60 hari tanpa aktivitas repositori, misalnya tanpa commit. Saat itu backup, fixity, dan monitor berhenti bersamaan, dan karena run yang tidak pernah dimulai tidak membuka isu, kanal pemberitahuan di atas juga diam. Tanda yang tersisa hanyalah backup kedaluwarsa (36 jam) di Monitoring Operasional, yang menyalakan tanda **Operasional: perlu perhatian** di header Super Admin.
+
+- Periksa paling tidak sebulan sekali: tab **Actions** menampilkan pemberitahuan bila workflow dinonaktifkan, atau jalankan `gh workflow list --all` dan cari status `disabled_inactivity`.
+- Aktifkan kembali dengan tombol **Enable workflow** pada workflow terkait, atau `gh workflow enable operations-monitor.yml` (juga `operations-fixity.yml` dan `operations-recovery.yml`). Setelah itu jalankan monitor manual satu kali.
+
+**Pemantau luar (belum terpasang).** Kanal yang tidak bergantung pada GitHub adalah layanan pemantau uptime luar. Rancangannya:
+- dua pemeriksaan tiap 5 menit: kata kunci `"status":"alive"` pada `https://simsa-frontend.vercel.app/health` (melewati rewrite frontend ke backend), dan HTTP 200 pada halaman depan frontend;
+- pemberitahuan ke pengelola dan admin kedua.
+
+Jangan arahkan pemeriksaan yang sering ke `/ready` atau `/api/health`: keduanya menjalankan probe database dan akan membuat compute Neon terus menyala. `/health` tidak menyentuh database. Pemasangan memerlukan akun pada layanan pemantau, yang dibuat oleh pengelola. Setelah terpasang, catat di sini layanan yang dipakai, alamat yang dipantau, dan penerima pemberitahuan.
+
+## Melacak galat 500
+
+Respons 500 dan 503 memuat `requestId`, yang juga dikirim sebagai header `X-Request-ID`. Di Vercel → `simsa-backend` → Logs, cari `requestId` itu. Galat tak terduga dicatat sebagai `http_unhandled_error` dengan:
+
+| Field | Isi | Contoh |
+|---|---|---|
+| `err.type` | jenis galat | `Error`, `TypeError` |
+| `err.code` | kode yang dikenal, misalnya SQLSTATE PostgreSQL | `23505` duplikat, `57014` batas waktu query, `55P03` batas waktu kunci |
+| `route` | pola rute, tanpa id atau query | `GET /api/surat-masuk/:id` |
+| `source` | baris kode pertama aplikasi; di build Vercel berupa berkas bundel | `services/arsip.service.ts:836` |
+
+Pesan galat, query, nilai, dan stack lengkap tidak pernah dicatat, karena dapat memuat isi surat atau kredensial. Log runtime Vercel hanya disimpan sebentar sesuai paket, jadi cari secepatnya. Peringatan otomatis untuk lonjakan 5xx belum ada; bila dipasang (misalnya log drain atau fitur peringatan Vercel), saring pada `event = http_unhandled_error`.
+
 ## Bukti backup dan pemulihan
 
 Panel membaca objek **privat** `operations/recovery-status-v1.json` pada penyimpanan Blob aplikasi. Pembacaan dibatasi 16 KiB dan lima detik, tanpa cache CDN. Setiap pembacaan dihitung sebagai satu *simple operation* Blob, jadi pembacaan yang berhasil dipakai ulang paling lama 10 menit oleh instans backend yang sama. Tidak ada URL penyimpanan, nama dokumen, data pengguna, atau kredensial dalam respons panel.

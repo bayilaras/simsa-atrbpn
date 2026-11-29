@@ -440,11 +440,50 @@ export function globalErrorHandler(err: Error, req: Request, res: Response, next
 
     // Unexpected errors
     // Exception messages can contain SQL values, signed URLs or credentials.
-    // Keep operational classification and correlation, not raw exception data.
-    const errorType = err instanceof Error && ['Error', 'TypeError', 'RangeError', 'SyntaxError', 'ReferenceError', 'AggregateError', 'AbortError'].includes(err.name)
-        ? err.name : 'Error';
-    logger.error({ event: 'http_unhandled_error', requestId, errorType }, 'Unhandled error');
+    // The entry keeps what leads to a cause without them: the error through
+    // the logger's serializer (type and an allow-listed code such as the
+    // SQLSTATE), the route pattern (no ids or query) and the source line.
+    const source = sourceLine(err);
+    logger.error({
+        event: 'http_unhandled_error',
+        requestId,
+        ...(err !== null && typeof err === 'object' ? { err } : {}),
+        route: routePattern(req),
+        ...(source ? { source } : {}),
+    }, 'Unhandled error');
     res.status(publicErrorStatus(err)).json(publicErrorResponse(err, requestId));
+}
+
+const HTTP_METHODS = new Set(['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS']);
+
+/**
+ * "GET /api/surat-masuk/:id": the mount and the route as declared, never the
+ * requested values. Express has reset req.baseUrl by the time an error leaves
+ * a router, so the mount is the request path minus the segments the declared
+ * route consumed; every mount in this file is static. Anything that still
+ * looks like a value is dropped.
+ */
+function routePattern(req: Request): string {
+    const method = HTTP_METHODS.has(req.method) ? req.method : 'OTHER';
+    const routePath = req.route?.path;
+    if (typeof routePath !== 'string' || !/^[\w/:.-]{1,160}$/.test(routePath)) return method;
+    const requested = (req.originalUrl || '').split('?')[0].replace(/\/+$/, '').split('/');
+    const consumed = routePath.replace(/\/+$/, '').split('/').length - 1;
+    const mount = requested.slice(0, Math.max(1, requested.length - consumed)).join('/');
+    const looksLikeValue = /\d{4,}|[0-9a-f]{8}-[0-9a-f]{4}/i.test(mount) || !/^[\w/-]{0,120}$/.test(mount);
+    const declared = `${looksLikeValue ? '' : mount}${routePath === '/' && mount ? '' : routePath}`;
+    return `${method} ${declared || '/'}`;
+}
+
+/** The first application frame as "services/arsip.service.ts:836" (or its bundled file); no message. */
+function sourceLine(err: unknown): string | undefined {
+    const stack = err instanceof Error && typeof err.stack === 'string' ? err.stack : '';
+    for (const line of stack.split('\n').slice(1, 30)) {
+        if (line.includes('node_modules')) continue;
+        const frame = /[/\\](?:src|dist-vercel|dist)[/\\]([\w.\\/-]{1,160}\.(?:ts|js|mjs)):(\d{1,7}):\d+\)?\s*$/.exec(line);
+        if (frame) return `${frame[1].replaceAll('\\', '/')}:${frame[2]}`;
+    }
+    return undefined;
 }
 
 app.use(globalErrorHandler);
