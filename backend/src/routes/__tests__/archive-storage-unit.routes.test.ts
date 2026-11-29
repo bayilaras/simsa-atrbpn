@@ -126,7 +126,7 @@ describe('archive lending and storage unit boundaries', () => {
         expect(state.lending.getHistoryByArsipId).toHaveBeenCalledWith(arsipId, 'sesditjen', ['biasa', 'terbatas']);
         expect(state.lending.getHistoryByLocationId).toHaveBeenCalledWith(locationId, 'sesditjen', ['biasa', 'terbatas']);
         expect(state.storage.generateArsipQRCode)
-            .toHaveBeenCalledWith(arsipId, expect.any(String), 'sesditjen');
+            .toHaveBeenCalledWith(arsipId, expect.any(String), 'sesditjen', expect.any(Function));
         expect(state.storage.findByIdWithArsipCount)
             .toHaveBeenCalledWith(locationId, 'sesditjen', ['biasa', 'terbatas']);
         expect(state.storage.generateQRCode)

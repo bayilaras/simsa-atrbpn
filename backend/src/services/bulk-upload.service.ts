@@ -16,6 +16,7 @@ import type { ExtractedMetadata } from './ocr.service.js';
 import { ocrProcessService } from './ocr-process.service.js';
 import { blobStorageService } from './blob-storage.service.js';
 import { createLogger } from '../utils/logger.js';
+import { jakartaDate, jakartaYearMonth } from '../utils/jakarta-date.js';
 import { auditLogService, type CriticalAuditContext } from './audit-log.service.js';
 import {
     ocrCapacityService,
@@ -671,11 +672,11 @@ export class BulkUploadService {
                     unitKerjaId: batch.unitKerjaId,
                     jenisArsip: confirmedItem.jenisArsip || 'masuk',
                     mediaType: 'elektronik',
-                    tahun: confirmedItem.tahun || new Date().getFullYear(),
+                    tahun: confirmedItem.tahun || jakartaYearMonth().year,
                     nomorBerkas: confirmedItem.nomorBerkas || metadata?.nomorSurat,
                     uraianBerkas: confirmedItem.uraianBerkas || metadata?.perihal,
                     kodeKlasifikasi: confirmedItem.kodeKlasifikasi,
-                    tanggalArsip: metadata?.tanggalSurat || new Date().toISOString().split('T')[0],
+                    tanggalArsip: metadata?.tanggalSurat || jakartaDate(),
                     nomorSuratOriginal: metadata?.nomorSurat,
                     perihalOriginal: metadata?.perihal,
                     tanggalSuratOriginal: metadata?.tanggalSurat,

@@ -1,4 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
+
+const logged = vi.hoisted(() => ({ error: vi.fn() }));
+vi.mock('../utils/logger.js', () => ({
+    createLogger: () => ({ error: logged.error, warn: vi.fn(), info: vi.fn(), debug: vi.fn() }),
+}));
+
 import { DurableFinalObjectService } from '../services/durable-final-object.service.js';
 import type { StoredFile } from '../storage/types.js';
 
@@ -50,6 +56,19 @@ describe('API final-object writes on private Vercel Blob', () => {
         await service.compensate(null, new Error('nothing written'));
 
         expect(blob.deleteFile).toHaveBeenCalledExactlyOnceWith(stored.url);
+    });
+
+    it('logs a failed compensation without the raw private locator', async () => {
+        const blob = storage();
+        blob.deleteFile.mockResolvedValue(false);
+        const service = new DurableFinalObjectService({ provider: () => 'vercel-blob', storage: blob });
+
+        await service.compensate({ stored }, new Error('transaction rolled back'));
+
+        expect(logged.error).toHaveBeenCalledOnce();
+        const [fields] = logged.error.mock.calls[0];
+        expect(JSON.stringify(fields)).not.toContain(stored.url);
+        expect(fields.locator).toMatchObject({ host: 'store.private.blob.vercel-storage.com', sha256: expect.any(String) });
     });
 
     it('rejects disabled storage before any injected storage dependency can run', async () => {

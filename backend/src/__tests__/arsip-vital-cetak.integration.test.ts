@@ -10,6 +10,11 @@ import { bootRangkaianDatabase } from './helpers/rangkaian-pglite';
 // arsip, dan filter yang sama dengan tabel di layar.
 const holder = vi.hoisted(() => ({ db: null as any }));
 vi.mock('../config/database', () => ({ get db() { return holder.db; } }));
+// Cetak daftar adalah ekspor PDF hingga 1.000 baris: harus melalui pembatas ekspor.
+const pembatas = vi.hoisted(() => ({ dilalui: 0 }));
+vi.mock('../middlewares/rate-limiter.middleware', () => ({
+    exportLimiter: (_req: any, _res: any, next: any) => { pembatas.dilalui += 1; next(); },
+}));
 vi.mock('../middlewares/auth.middleware', () => ({ authMiddleware: (req: any, _res: any, next: any) => {
     req.user = { id: '17000000-0000-4000-8000-000000000001', email: 'admin@example.test', role: 'admin_unit', unitKerjaId: 'dir_bppt' }; next();
 } }));
@@ -83,6 +88,12 @@ async function cetak(query: Record<string, string> = {}) {
 const nomorBerkas = (teks: string[]) => teks.filter(nilai => nilai.startsWith('VITAL-')).sort();
 
 describe('Cetak Daftar Arsip Vital', () => {
+    it('melalui pembatas ekspor', async () => {
+        pembatas.dilalui = 0;
+        await cetak();
+        expect(pembatas.dilalui).toBe(1);
+    });
+
     it('menulis nama unit, media dan kategori sesuai data, serta tanggal WIB', async () => {
         const teks = await cetak();
         expect(teks).toContain('Unit Kerja: Direktorat BPPT');

@@ -22,6 +22,7 @@ import {
 } from './archive-rule-assignment.service';
 import { arsipService } from './arsip.service';
 import { klasifikasiInSql } from './access/visibility-spec';
+import { jakartaDate, jakartaYearMonth } from '../utils/jakarta-date.js';
 
 const SUPERVISION_RETENTION_SELECT = {
     id: arsip.id,
@@ -77,16 +78,18 @@ export class SupervisionService {
         const startDate = new Date();
         startDate.setDate(endDate.getDate() - days);
 
+        // created_at is a timestamp without time zone holding UTC; bucket by the WIB calendar day.
+        const hariWib = sql<string>`to_char((${auditLog.createdAt} AT TIME ZONE 'UTC') AT TIME ZONE 'Asia/Jakarta', 'YYYY-MM-DD')`;
         const stats = await db
             .select({
-                date: sql<string>`to_char(${auditLog.createdAt}, 'YYYY-MM-DD')`,
+                date: hariWib,
                 action: auditLog.action,
                 count: sql<number>`count(*)::int`,
             })
             .from(auditLog)
             .where(gte(auditLog.createdAt, startDate))
-            .groupBy(sql`to_char(${auditLog.createdAt}, 'YYYY-MM-DD')`, auditLog.action)
-            .orderBy(sql`to_char(${auditLog.createdAt}, 'YYYY-MM-DD')`);
+            .groupBy(hariWib, auditLog.action)
+            .orderBy(hariWib);
 
         // Pivot data for chart
         const dates = [...new Set(stats.map(s => s.date))].sort();
@@ -138,11 +141,12 @@ export class SupervisionService {
      * Get compliance statistics
      */
     async getComplianceStats() {
+        // Hari ini dan batas ke depan menurut kalender WIB, bukan jam server.
         const now = new Date();
-        const today = now.toISOString().split('T')[0];
-        const in30Days = new Date(now);
+        const today = jakartaDate(now);
+        const in30Days = new Date(`${today}T00:00:00.000Z`);
         in30Days.setUTCDate(in30Days.getUTCDate() + 30);
-        const in90Days = new Date(now);
+        const in90Days = new Date(`${today}T00:00:00.000Z`);
         in90Days.setUTCDate(in90Days.getUTCDate() + 90);
 
         // Every operational metric is derived from the immutable rule snapshot,
@@ -218,7 +222,9 @@ export class SupervisionService {
 
         // 3. Metadata Completeness (Example: missing optional but important fields like 'deskripsi' or 'box_number')
         // For now, let's count archives created this month
-        const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+        // 1st of the Jakarta month at 00:00 WIB (UTC+7, no daylight saving) as a UTC instant.
+        const { year, month } = jakartaYearMonth(now);
+        const startOfMonth = new Date(Date.UTC(year, month - 1, 1) - 7 * 3_600_000);
         const [newArchives] = await db
             .select({ count: sql<number>`count(*)::int` })
             .from(arsip)
@@ -242,10 +248,10 @@ export class SupervisionService {
      */
     async getComplianceIssues(limit: number = 50, securityClassifications?: string[] | null) {
         const safeLimit = Math.max(1, Math.min(limit, 200));
-        const now = new Date();
-        const in90Days = new Date(now);
+        // Same Jakarta calendar as getComplianceStats, so the summary and this list agree.
+        const today = jakartaDate(new Date());
+        const in90Days = new Date(`${today}T00:00:00.000Z`);
         in90Days.setUTCDate(in90Days.getUTCDate() + 90);
-        const today = now.toISOString().slice(0, 10);
         const dueCutoff = in90Days.toISOString().slice(0, 10);
 
         // Only classes the role may list; unrecognized legacy values never surface.

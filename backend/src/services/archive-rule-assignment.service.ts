@@ -13,6 +13,7 @@ import {
     retentionTriggerVerifications,
 } from '../db/schema';
 import { ConflictError, ValidationError } from '../utils/errors';
+import { jakartaDate } from '../utils/jakarta-date.js';
 
 export interface RuleSelectionInput {
     klasifikasiItemId?: number;
@@ -480,11 +481,8 @@ export class ArchiveRuleAssignmentService {
         const dates = this.calculateRetentionDates(triggerDate, normalized);
         if (!dates.tanggalKadaluarsa) return 'aktif';
 
-        const today = new Date(Date.UTC(
-            now.getUTCFullYear(),
-            now.getUTCMonth(),
-            now.getUTCDate(),
-        ));
+        // Hari ini menurut kalender WIB, bukan tanggal UTC jam server.
+        const today = new Date(`${jakartaDate(now)}T00:00:00.000Z`);
         const activeEnd = new Date(`${dates.tanggalAktifBerakhir}T00:00:00.000Z`);
         const inactiveEnd = new Date(`${dates.tanggalInaktifBerakhir}T00:00:00.000Z`);
         const thirtyDaysFromNow = new Date(today);

@@ -614,7 +614,7 @@ export class SuratKeluarService {
     ) {
         // Mirror dashboard pattern: conditionally apply unitKerjaId filter
         const conditions = [
-            eq(suratKeluar.isDeleted, false),
+            sql`${suratKeluar.isDeleted} IS NOT TRUE`,
             ...(unitKerjaId !== null ? [eq(suratKeluar.unitKerjaId, unitKerjaId)] : []),
             ...(tahun ? [eq(suratKeluar.tahun, tahun)] : []),
             ...(securityClassifications !== undefined && securityClassifications !== null

@@ -3,6 +3,7 @@ import {
     type SimsaStorageProvider,
 } from '../config/cloud-platform.js';
 import type { CopyFileOptions, StoredFile, UploadFileOptions } from '../storage/types.js';
+import { describeLocatorForLog } from '../storage/locator.js';
 import { ServiceUnavailableError } from '../utils/errors.js';
 import { createLogger } from '../utils/logger.js';
 import { blobStorageService } from './blob-storage.service.js';
@@ -57,7 +58,7 @@ export class DurableFinalObjectService {
         this.requireStorageProvider();
         const deleted = await this.storage.deleteFile(write.stored.url);
         if (!deleted) {
-            log.error({ locator: write.stored.url, err: cause },
+            log.error({ locator: describeLocatorForLog(write.stored.url), err: cause },
                 'Blob compensation failed; manual cleanup is required');
         }
     }

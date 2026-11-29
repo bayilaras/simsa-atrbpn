@@ -109,6 +109,24 @@ describe('regulatory rule-set request schemas', () => {
         }).success).toBe(false);
     });
 
+    it('caps imported retention periods at 1200 months (100 years)', () => {
+        const jra = (activeMonths: number, inactiveMonths: number) => importRegulatoryRuleItemsSchema.safeParse({
+            items: [{
+                kode: 'S.VI.A.0001',
+                uraian: 'Dokumen pengadaan tanah',
+                tipe: 'substantif',
+                level: 0,
+                calculationMode: 'duration',
+                activeMonths,
+                inactiveMonths,
+                dispositionCode: 'musnah',
+            }],
+        }).success;
+        expect(jra(1200, 1200)).toBe(true);
+        expect(jra(1201, 36)).toBe(false);
+        expect(jra(24, 4_000_000)).toBe(false);
+    });
+
     it('validates completeness page coverage and substantive workflow notes', () => {
         expect(regulatoryCompletenessManifestSchema.safeParse({
             expectedItemCount: 10,

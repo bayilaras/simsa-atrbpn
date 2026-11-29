@@ -15,6 +15,7 @@ import {
 import type { CriticalAuditContext } from '../services/audit-log.service.js';
 import { auditExport } from '../services/export-audit';
 import { daftarQuerySchema } from '../validators/daftar-query.schemas.js';
+import { exportLimiter } from '../middlewares/rate-limiter.middleware';
 
 const router = Router();
 
@@ -29,8 +30,8 @@ function criticalAuditContext(req: AuthRequest): CriticalAuditContext {
 // Authentication must run before every authorization check, including print.
 router.use(authMiddleware);
 
-// Print Daftar Arsip Vital
-router.get('/print/daftar', canReadMiddleware(), async (req: AuthRequest, res, next) => {
+// Print Daftar Arsip Vital (a PDF export of up to 1,000 rows, rate-limited like /api/export)
+router.get('/print/daftar', exportLimiter, canReadMiddleware(), async (req: AuthRequest, res, next) => {
     try {
         const unitKerjaId = resolveUnitKerjaId(req) || req.user?.unitKerjaId;
         if (!unitKerjaId) return res.status(400).json({ error: 'Unit Kerja ID required', message: 'Pilih unit kerja terlebih dahulu.' });

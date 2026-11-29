@@ -114,6 +114,33 @@ function validateFrontendUrl(source: NodeJS.ProcessEnv): void {
     }
 }
 
+// Cron, monitor, and scanner-dispatch callers authenticate with these secrets.
+// Each consumer fails closed (401/503), so a bad value only surfaces as silent
+// automation failures. Warn at startup instead of failing: these secrets guard
+// background jobs, and refusing to start would take every user request down.
+function warnInvalidAutomationSecrets(source: NodeJS.ProcessEnv, scannerOnDemand: boolean): void {
+    if (source.VERCEL !== '1' || source.VERCEL_ENV !== 'production') return;
+    const atLeast32 = (value: string | undefined) => typeof value === 'string' && value.length >= 32;
+    const checks: Array<[string, boolean]> = [
+        ['CRON_SECRET', atLeast32(source.CRON_SECRET)],
+        ['OPERATIONS_MONITOR_TOKEN', atLeast32(source.OPERATIONS_MONITOR_TOKEN)],
+    ];
+    if (scannerOnDemand) {
+        // Same shape the dispatcher and the internal scan function accept.
+        checks.push(['MALWARE_SCAN_DISPATCH_TOKEN',
+            /^[A-Za-z0-9_-]{43,128}$/.test(source.MALWARE_SCAN_DISPATCH_TOKEN || '')]);
+    }
+    for (const [variable, valid] of checks) {
+        if (valid) continue;
+        process.stderr.write(`${JSON.stringify({
+            level: 'warn',
+            event: 'automation_secret_invalid',
+            variable,
+            msg: `${variable} is missing or too short; requests using it will be rejected`,
+        })}\n`);
+    }
+}
+
 export function validateRuntimeEnv(
     runtime: SimsaRuntime,
     source: NodeJS.ProcessEnv = process.env,
@@ -234,6 +261,8 @@ export function validateRuntimeEnv(
         assertValidBlobStorageEnvironment(source, { requireCallbackUrl: false });
         return;
     }
+
+    warnInvalidAutomationSecrets(source, runtimeMalwareConfig.worker.runtime === 'on-demand');
 
     if (
         runtimeProfile === 'internal'

@@ -519,9 +519,15 @@ export class StorageLocationService {
         };
     }
 
-    async generateArsipQRCode(arsipId: string, baseUrl: string, unitKerjaId: RecordUnitScope) {
-        // A label needs only identity; klasifikasiKeamanan stays for the route's
-        // classification gate.
+    async generateArsipQRCode(
+        arsipId: string,
+        baseUrl: string,
+        unitKerjaId: RecordUnitScope,
+        isAllowedClass?: (klasifikasiKeamanan: string | null) => boolean,
+    ) {
+        // A label needs only identity; klasifikasiKeamanan stays for the
+        // classification gate. A record outside the caller's classes gets the
+        // same answer as a missing one, before any QR is rendered.
         const [arsipItem] = await db
             .select({
                 id: arsip.id,
@@ -538,7 +544,7 @@ export class StorageLocationService {
                 ))
             .limit(1);
 
-        if (!arsipItem) {
+        if (!arsipItem || (isAllowedClass && !isAllowedClass(arsipItem.klasifikasiKeamanan))) {
             throw new AppError('Arsip tidak ditemukan.', 404);
         }
 

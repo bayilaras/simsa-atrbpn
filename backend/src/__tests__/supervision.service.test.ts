@@ -1,6 +1,8 @@
+import { PgDialect } from 'drizzle-orm/pg-core';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const resultQueue: any[] = [];
+const whereCalls: any[] = [];
 function enqueue(...results: any[]) { resultQueue.push(...results); }
 
 const mockChain: any = new Proxy({}, {
@@ -9,7 +11,10 @@ const mockChain: any = new Proxy({}, {
             const value = resultQueue.shift() ?? [];
             return (resolve: any) => resolve(value);
         }
-        return (..._args: any[]) => mockChain;
+        return (...args: any[]) => {
+            if (prop === 'where') whereCalls.push(args[0]);
+            return mockChain;
+        };
     },
 });
 
@@ -96,6 +101,47 @@ describe('SupervisionService retention compliance', () => {
         });
     });
 
+    it('uses the Jakarta date for retention deadlines and the start of the month', async () => {
+        const tzAsli = process.env.TZ;
+        process.env.TZ = 'UTC';
+        vi.useFakeTimers({ toFake: ['Date'] });
+        // 31 Dec 20:00 UTC = 1 Jan 03:00 WIB.
+        vi.setSystemTime(new Date('2026-12-31T20:00:00.000Z'));
+        try {
+            const evaluation = (expiry: string) => ({
+                verified: true,
+                blockReason: null,
+                calculationEligible: true,
+                calculationBlockReason: null,
+                normalizedRetention: { dispositionCode: 'musnah' },
+                dates: { tanggalAktifBerakhir: null, tanggalInaktifBerakhir: expiry, tanggalKadaluarsa: expiry },
+                status: 'kadaluarsa',
+                effectiveDispositionCode: 'musnah',
+                effectiveDecisionSource: 'jra',
+                effectiveAppraisalDecisionId: null,
+                dispositionEligible: true,
+                dispositionBlockReason: null,
+            });
+            enqueue([
+                { id: 'hari-ini', ruleProvenanceStatus: 'verified', jraItemId: 1, currentRetentionTriggerEventId: 'e1', legalHold: false, disposalStatus: 'active', jraRuleSetStatus: 'active', evaluation: evaluation('2027-01-01') },
+                { id: 'hari-ke-30', ruleProvenanceStatus: 'verified', jraItemId: 1, currentRetentionTriggerEventId: 'e2', legalHold: false, disposalStatus: 'active', jraRuleSetStatus: 'active', evaluation: evaluation('2027-01-31') },
+            ]);
+            enqueue([{ manualRules: 0 }]);
+            enqueue([{ count: 0 }]);
+            enqueue([{ count: 0 }]);
+            whereCalls.length = 0;
+
+            const result = await supervisionService.getComplianceStats();
+            expect(result).toMatchObject({ overdueRetention: 1, dueWithin30Days: 1, dueWithin90Days: 0 });
+            // 1 Jan 00:00 WIB = 31 Dec 17:00 UTC; created_at is stored as UTC.
+            const { params } = new PgDialect().sqlToQuery(whereCalls.at(-1));
+            expect(params).toContain('2026-12-31T17:00:00.000Z');
+        } finally {
+            vi.useRealTimers();
+            if (tzAsli === undefined) delete process.env.TZ; else process.env.TZ = tzAsli;
+        }
+    });
+
     it('labels every issue in the quality work queue', async () => {
         enqueue([{
             id: 'archive-1',
@@ -123,5 +169,34 @@ describe('SupervisionService retention compliance', () => {
             'legal_hold',
             'stale_rule_version',
         ]);
+    });
+
+    it('judges "due within 90 days" against the Jakarta date, like the compliance summary', async () => {
+        const tzAsli = process.env.TZ;
+        process.env.TZ = 'UTC';
+        vi.useFakeTimers({ toFake: ['Date'] });
+        // 31 Dec 20:00 UTC = 1 Jan 03:00 WIB: an archive that expired on 31 Dec is overdue, not "due".
+        vi.setSystemTime(new Date('2026-12-31T20:00:00.000Z'));
+        try {
+            const kadaluarsa = (expiry: string) => ({
+                verified: true, blockReason: null, calculationEligible: true, calculationBlockReason: null,
+                normalizedRetention: { dispositionCode: 'musnah' },
+                dates: { tanggalAktifBerakhir: null, tanggalInaktifBerakhir: expiry, tanggalKadaluarsa: expiry },
+                status: 'kadaluarsa', effectiveDispositionCode: 'musnah', effectiveDecisionSource: 'jra',
+                effectiveAppraisalDecisionId: null, dispositionEligible: true, dispositionBlockReason: null,
+            });
+            const baris = (id: string, expiry: string) => ({
+                id, nomorBerkas: id, uraianBerkas: 'Uraian', unitKerjaId: 'UNIT', ruleProvenanceStatus: 'verified',
+                currentRetentionTriggerEventId: 'e1', legalHold: false, jraItemId: 1, jraRuleSetStatus: 'active',
+                createdAt: new Date(), evaluation: kadaluarsa(expiry),
+            });
+            enqueue([baris('kemarin-wib', '2026-12-31'), baris('hari-ini-wib', '2027-01-01'), baris('hari-ke-90', '2027-04-01')]);
+            const hasil = await supervisionService.getComplianceIssues();
+            expect(hasil.map((issue: any) => issue.id)).toEqual(['hari-ini-wib', 'hari-ke-90']);
+            expect(hasil.every((issue: any) => issue.issues.includes('due_within_90_days'))).toBe(true);
+        } finally {
+            vi.useRealTimers();
+            if (tzAsli === undefined) delete process.env.TZ; else process.env.TZ = tzAsli;
+        }
     });
 });

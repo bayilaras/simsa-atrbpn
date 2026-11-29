@@ -16,6 +16,9 @@ const router = Router();
 // request (Express ETag -> 304), so a newly published edition is never stale.
 const CATALOG_CACHE_CONTROL = 'private, no-cache';
 
+// Editions other than the active one are opened only in the super_admin editor.
+const readsInactiveRuleSets = (req: AuthRequest) => req.user?.role === 'super_admin';
+
 // Apply auth middleware to all routes
 router.use(authMiddleware);
 
@@ -31,6 +34,7 @@ router.get('/', validateQuery(katalogQuerySchema), async (req: AuthRequest, res:
                 tipe as string,
                 ruleSetId as string,
                 organizationalScope,
+                readsInactiveRuleSets(req),
             );
             res.setHeader('Cache-Control', CATALOG_CACHE_CONTROL);
             return res.json({ success: true, data: tree });
@@ -41,6 +45,7 @@ router.get('/', validateQuery(katalogQuerySchema), async (req: AuthRequest, res:
             search: search as string,
             ruleSetId: ruleSetId as string,
             organizationalScope,
+            includeInactive: readsInactiveRuleSets(req),
         });
 
         res.setHeader('Cache-Control', CATALOG_CACHE_CONTROL);
@@ -53,7 +58,7 @@ router.get('/', validateQuery(katalogQuerySchema), async (req: AuthRequest, res:
 
 router.get('/stats', validateQuery(katalogQuerySchema), async (req: AuthRequest, res: Response, next) => {
     try {
-        const stats = await klasifikasiService.getStats(req.query.ruleSetId as string);
+        const stats = await klasifikasiService.getStats(req.query.ruleSetId as string, readsInactiveRuleSets(req));
         res.json({ success: true, data: stats });
     } catch (error) {
         log.error({ err: error }, 'Error fetching stats:');
@@ -68,14 +73,14 @@ router.get('/:kode', validateQuery(katalogQuerySchema), async (req: AuthRequest,
         const scope = req.query.scope === 'kanwil' || req.query.scope === 'kantah'
             ? req.query.scope
             : 'kementerian';
-        const item = await klasifikasiService.getByKode(kode, ruleSetId, scope);
+        const item = await klasifikasiService.getByKode(kode, ruleSetId, scope, readsInactiveRuleSets(req));
 
         if (!item) {
             return res.status(404).json({ error: 'Klasifikasi not found', message: 'Klasifikasi tidak ditemukan.' });
         }
 
         // Also get children
-        const children = await klasifikasiService.getChildren(kode, ruleSetId, scope);
+        const children = await klasifikasiService.getChildren(kode, ruleSetId, scope, readsInactiveRuleSets(req));
 
         res.json({ success: true, data: { ...item, children } });
     } catch (error) {

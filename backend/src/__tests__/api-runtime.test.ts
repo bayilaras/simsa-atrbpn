@@ -13,7 +13,7 @@ afterEach(() => {
             if (!priorListeners.get(event)?.includes(listener)) process.removeListener(event, listener);
         }
     }
-    for (const module of ['../app.js', '../config/env.js', '../utils/logger.js', '../services/malware-scan.worker.js']) {
+    for (const module of ['../app.js', '../config/env.js', '../utils/logger.js', '../services/malware-scan.worker.js', '../config/database.js']) {
         vi.doUnmock(module);
     }
     vi.unstubAllEnvs();
@@ -37,8 +37,61 @@ describe('validated API runtime lifecycle', () => {
         }));
         vi.doMock('../utils/logger.js', () => ({ logger }));
         vi.doMock('../services/malware-scan.worker.js', () => ({ malwareScanWorker: worker }));
-        return { listen, server, worker, logger };
+        const pool = { end: vi.fn(async () => undefined) };
+        vi.doMock('../config/database.js', () => ({ pool }));
+        return { listen, server, worker, logger, pool };
     }
+
+    function listenerFor(event: (typeof managedEvents)[number]) {
+        const added = process.listeners(event).filter(listener => !priorListeners.get(event)?.includes(listener));
+        expect(added).toHaveLength(1);
+        return added[0] as (...args: unknown[]) => void;
+    }
+
+    function stubExit() {
+        let resolveExit!: (code: number | undefined) => void;
+        const exited = new Promise<number | undefined>(resolve => { resolveExit = resolve; });
+        vi.spyOn(process, 'exit').mockImplementation(((code?: number) => { resolveExit(code); }) as never);
+        return exited;
+    }
+
+    it('drains the database pool on SIGTERM and exits 0', async () => {
+        const state = setup('external');
+        state.server.close.mockImplementation((callback: () => void) => callback());
+        await import('../api-runtime.js');
+        const exited = stubExit();
+        listenerFor('SIGTERM')();
+        expect(await exited).toBe(0);
+        expect(state.pool.end).toHaveBeenCalledOnce();
+    });
+
+    it('logs an uncaught exception, drains the pool, and exits non-zero', async () => {
+        const state = setup('external');
+        state.server.close.mockImplementation((callback: () => void) => callback());
+        await import('../api-runtime.js');
+        const exited = stubExit();
+        const error = new Error('boom');
+        listenerFor('uncaughtException')(error);
+        expect(await exited).toBe(1);
+        expect(state.logger.fatal).toHaveBeenCalledWith({ err: error }, 'Uncaught Exception');
+        expect(state.pool.end).toHaveBeenCalledOnce();
+    });
+
+    it('does not wait forever for a pool that never closes', async () => {
+        vi.useFakeTimers();
+        try {
+            const state = setup('external');
+            state.pool.end.mockImplementation(() => new Promise(() => undefined));
+            state.server.close.mockImplementation((callback: () => void) => callback());
+            await import('../api-runtime.js');
+            const exited = stubExit();
+            listenerFor('SIGTERM')();
+            await vi.advanceTimersByTimeAsync(5_000);
+            expect(await exited).toBe(0);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
 
     it('preserves the full API listener and embedded worker startup', async () => {
         const state = setup('embedded');

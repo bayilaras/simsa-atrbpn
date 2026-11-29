@@ -22,7 +22,9 @@ export const dateSchema = z.string()
         const parsed = new Date(`${value}T00:00:00.000Z`);
         return !Number.isNaN(parsed.getTime())
             && parsed.toISOString().slice(0, 10) === value;
-    }, 'Tanggal tidak valid');
+    }, 'Tanggal tidak valid')
+    // Tahun 0001-0099 dibaca Date.UTC sebagai 19xx; surat dan arsip tidak ada yang sebelum 1900.
+    .refine((value) => value >= '1900-01-01', 'Tanggal tidak boleh sebelum tahun 1900');
 
 const optionalNomorSuratSchema = z.preprocess(
     value => typeof value === 'string' && value.trim() === '' ? undefined : value,

@@ -55,4 +55,23 @@ describe('Pengguna Paling Aktif', () => {
             { userId: PEMBACA, userName: 'Pembaca Surat', userEmail: 'pembaca@example.test', actionCount: 1 },
         ]);
     });
+
+    it('mengelompokkan aktivitas harian menurut tanggal WIB, bukan tanggal UTC', async () => {
+        // created_at adalah timestamp tanpa zona yang disimpan dalam UTC (sesi database UTC).
+        await database.exec(`SET TIME ZONE 'UTC'`);
+        await database.query(
+            `INSERT INTO audit_log (user_id, user_email, action, entity_type, created_at) VALUES ($1, 'x@example.test', 'create', 'arsip', '2026-12-31 20:00:00')`,
+            [PETUGAS],
+        );
+        vi.useFakeTimers({ toFake: ['Date'] });
+        // 31 Dec 21:00 UTC = 1 Jan 04:00 WIB.
+        vi.setSystemTime(new Date('2026-12-31T21:00:00.000Z'));
+        try {
+            await expect(supervisionService.getActivityStats(7)).resolves.toEqual([
+                { date: '2027-01-01', create: 1, update: 0, delete: 0, archive: 0 },
+            ]);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
 });
