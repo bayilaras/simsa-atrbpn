@@ -175,7 +175,7 @@ describe('AutentikasiService', () => {
             const generate = vi.spyOn(autentikasiService, 'generateBeritaAcaraPdfBuffer');
 
             await expect(autentikasiService.create(input, auditContext))
-                .rejects.toThrow(/terverifikasi.*immutable.*malware.*integritas/i);
+                .rejects.toThrow(/terverifikasi.*tidak dapat diubah.*malware.*integritas/i);
             expect(generate).not.toHaveBeenCalled();
             expect(externalMocks.uploadFile).not.toHaveBeenCalled();
         });

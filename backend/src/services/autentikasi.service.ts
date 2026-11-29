@@ -74,7 +74,7 @@ export class AutentikasiService {
                     .for('update');
                 if (eligibleItems.length !== uniqueItemIds.length) {
                     throw new ConflictError(
-                        'Arsip harus terverifikasi, immutable, bersih dari malware, dan lolos pemeriksaan integritas',
+                        'Arsip harus terverifikasi, tidak dapat diubah, bersih dari malware, dan lolos pemeriksaan integritas',
                     );
                 }
 
