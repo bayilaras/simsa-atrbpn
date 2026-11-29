@@ -19,7 +19,7 @@ const SAFE_ERROR_CODES = new Set([
     // Common PostgreSQL SQLSTATE values; do not accept arbitrary five-character strings.
     '08000', '08001', '08003', '08004', '08006', '08P01', '22001', '22003', '22007', '22P02',
     '23502', '23503', '23505', '23514', '40001', '40P01', '42501', '42601', '42703', '42P01',
-    '53300', '53400', '55P03', '57014', '57P01', '57P02', '57P03', '58030', 'XX000',
+    '53300', '53400', '55P03', '57014', '57P01', '57P02', '57P03', '58030', 'XX000', '25P03',
     'BASELINE_INVALID', 'LIMITS_INVALID', 'BYTE_LIMIT_EXCEEDED', 'READ_TIMEOUT', 'OBJECT_UNAVAILABLE',
     'connection_failed', 'timeout', 'stream_error', 'size_limit', 'scanner_error', 'protocol_error',
     'EXPORT_LIMIT_EXCEEDED', 'EXPORT_RESULT_CHANGED',
