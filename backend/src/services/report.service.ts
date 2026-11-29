@@ -12,7 +12,7 @@ import {
     retentionTriggerEvents,
     retentionTriggerVerifications,
 } from '../db/schema';
-import { eq, and, desc, sql, gte, lte, or, isNull, inArray } from 'drizzle-orm';
+import { eq, and, desc, sql, gte, lte, or, isNull, isNotNull, inArray } from 'drizzle-orm';
 import { klasifikasiInSql } from './access/visibility-spec';
 import { archiveLendingService } from './archive-lending.service';
 import { periodeLaporanArsip, periodeLaporanSurat } from './laporan-periode';
@@ -376,7 +376,20 @@ class ReportService {
             conditions.push(eq(arsip.tahun, periode.tahun));
         }
 
-        const rows = await db
+        // 'expiring' and 'permanent' keep only archives whose canonical
+        // evaluation verifies, which needs verified rules and a trigger (and no
+        // hold for 'expiring'): those conditions go to SQL so the rest is never
+        // loaded. Every other type keeps every row, so only the requested page
+        // is loaded and evaluated; the order and the count are the full scan's.
+        const disaringEvaluasi = type === 'expiring' || type === 'permanent';
+        if (disaringEvaluasi) {
+            conditions.push(eq(arsip.ruleProvenanceStatus, 'verified'), isNotNull(arsip.currentRetentionTriggerEventId));
+        }
+        if (type === 'expiring') {
+            conditions.push(eq(arsip.legalHold, false));
+        }
+
+        const kueriBaris = db
             .select({
                 id: arsip.id,
                 kodeKlasifikasi: arsip.kodeKlasifikasi,
@@ -420,7 +433,9 @@ class ReportService {
             .leftJoin(jraAppraisalDecisions, CURRENT_APPRAISAL_DECISION_JOIN)
             .leftJoin(jraAppraisalCases, CURRENT_APPRAISAL_CASE_JOIN)
             .where(and(...conditions))
-            .orderBy(desc(arsip.createdAt), desc(arsip.id));
+            .orderBy(desc(arsip.createdAt), desc(arsip.id))
+            .$dynamic();
+        const rows = disaringEvaluasi ? await kueriBaris : await kueriBaris.limit(limit).offset(offset);
 
         const canonicalRows = rows.flatMap((row) => {
             const evaluation = this.evaluateArchiveRetention(row);
@@ -486,8 +501,10 @@ class ReportService {
             return [canonical];
         });
 
-        const total = canonicalRows.length;
-        const filteredData = canonicalRows.slice(offset, offset + limit);
+        const total = disaringEvaluasi
+            ? canonicalRows.length
+            : Number((await db.select({ n: sql<number>`count(*)::int` }).from(arsip).where(and(...conditions)))[0]?.n ?? 0);
+        const filteredData = disaringEvaluasi ? canonicalRows.slice(offset, offset + limit) : canonicalRows;
 
         const stats = await this.getArsipStats(unitKerjaId, year, securityClassifications);
 
@@ -555,7 +572,9 @@ class ReportService {
             .leftJoin(retentionTriggerVerifications, CURRENT_RETENTION_VERIFICATION_JOIN)
             .leftJoin(jraAppraisalDecisions, CURRENT_APPRAISAL_DECISION_JOIN)
             .leftJoin(jraAppraisalCases, CURRENT_APPRAISAL_CASE_JOIN)
-            .where(and(...conditions));
+            // A verified evaluation needs verified rules and a trigger; other
+            // archives can never count as Permanen, so they are not loaded.
+            .where(and(...conditions, eq(arsip.ruleProvenanceStatus, 'verified'), isNotNull(arsip.currentRetentionTriggerEventId)));
         const permanentCount = retentionRows.filter((row) => {
             const evaluation = this.evaluateArchiveRetention(row);
             return evaluation.verified
