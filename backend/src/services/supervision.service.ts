@@ -248,10 +248,10 @@ export class SupervisionService {
      */
     async getComplianceIssues(limit: number = 50, securityClassifications?: string[] | null) {
         const safeLimit = Math.max(1, Math.min(limit, 200));
-        const now = new Date();
-        const in90Days = new Date(now);
+        // Same Jakarta calendar as getComplianceStats, so the summary and this list agree.
+        const today = jakartaDate(new Date());
+        const in90Days = new Date(`${today}T00:00:00.000Z`);
         in90Days.setUTCDate(in90Days.getUTCDate() + 90);
-        const today = now.toISOString().slice(0, 10);
         const dueCutoff = in90Days.toISOString().slice(0, 10);
 
         // Only classes the role may list; unrecognized legacy values never surface.

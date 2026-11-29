@@ -170,4 +170,33 @@ describe('SupervisionService retention compliance', () => {
             'stale_rule_version',
         ]);
     });
+
+    it('judges "due within 90 days" against the Jakarta date, like the compliance summary', async () => {
+        const tzAsli = process.env.TZ;
+        process.env.TZ = 'UTC';
+        vi.useFakeTimers({ toFake: ['Date'] });
+        // 31 Dec 20:00 UTC = 1 Jan 03:00 WIB: an archive that expired on 31 Dec is overdue, not "due".
+        vi.setSystemTime(new Date('2026-12-31T20:00:00.000Z'));
+        try {
+            const kadaluarsa = (expiry: string) => ({
+                verified: true, blockReason: null, calculationEligible: true, calculationBlockReason: null,
+                normalizedRetention: { dispositionCode: 'musnah' },
+                dates: { tanggalAktifBerakhir: null, tanggalInaktifBerakhir: expiry, tanggalKadaluarsa: expiry },
+                status: 'kadaluarsa', effectiveDispositionCode: 'musnah', effectiveDecisionSource: 'jra',
+                effectiveAppraisalDecisionId: null, dispositionEligible: true, dispositionBlockReason: null,
+            });
+            const baris = (id: string, expiry: string) => ({
+                id, nomorBerkas: id, uraianBerkas: 'Uraian', unitKerjaId: 'UNIT', ruleProvenanceStatus: 'verified',
+                currentRetentionTriggerEventId: 'e1', legalHold: false, jraItemId: 1, jraRuleSetStatus: 'active',
+                createdAt: new Date(), evaluation: kadaluarsa(expiry),
+            });
+            enqueue([baris('kemarin-wib', '2026-12-31'), baris('hari-ini-wib', '2027-01-01'), baris('hari-ke-90', '2027-04-01')]);
+            const hasil = await supervisionService.getComplianceIssues();
+            expect(hasil.map((issue: any) => issue.id)).toEqual(['hari-ini-wib', 'hari-ke-90']);
+            expect(hasil.every((issue: any) => issue.issues.includes('due_within_90_days'))).toBe(true);
+        } finally {
+            vi.useRealTimers();
+            if (tzAsli === undefined) delete process.env.TZ; else process.env.TZ = tzAsli;
+        }
+    });
 });
