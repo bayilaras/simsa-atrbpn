@@ -44,7 +44,10 @@ export const arsipTerjaga = pgTable('arsip_terjaga', {
     createdBy: uuid('created_by').references(() => users.id),
     createdAt: timestamp('created_at').defaultNow().notNull(),
     updatedAt: timestamp('updated_at').defaultNow().notNull(),
-});
+}, (table) => [
+    // One designation per archive (migration 0057).
+    uniqueIndex('arsip_terjaga_arsip_uidx').on(table.arsipId),
+]);
 
 // Relations
 export const arsipTerjagaRelations = relations(arsipTerjaga, ({ one }) => ({
