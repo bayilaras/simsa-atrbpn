@@ -260,3 +260,19 @@ describe('batas parameter dasbor', () => {
         await request(app).get('/api/dashboard/recent').query({ limit }).set(sebagai(PENGGUNA.tu)).expect(200);
     });
 });
+
+describe('jejak audit Ubah Metadata arsip', () => {
+    it('mencatat isian sebelum dan sesudah tanpa teks OCR', async () => {
+        const { arsipService } = await import('../services/arsip.service');
+        await arsipService.update(ARSIP.biasa, { keterangan: 'Keterangan baru' }, { userId: USER_ID.tu, userEmail: 'tu@example.test' });
+
+        const { rows } = await database.query<{ changes: any }>(
+            "SELECT changes FROM audit_log WHERE entity_type = 'arsip' AND entity_id = $1 AND action = 'update'", [ARSIP.biasa]);
+        expect(rows).toHaveLength(1);
+        const { changes } = rows[0];
+        expect(changes.after).toMatchObject({ id: ARSIP.biasa, keterangan: 'Keterangan baru', uraianBerkas: 'Uraian berkas biasa' });
+        expect(changes.before).toMatchObject({ id: ARSIP.biasa, uraianBerkas: 'Uraian berkas biasa' });
+        expect(JSON.stringify(changes)).not.toContain(PROBE.biasa);
+        tanpaIsi(changes);
+    });
+});
