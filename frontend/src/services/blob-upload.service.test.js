@@ -1,21 +1,84 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
     PESAN_NAMA_BERKAS_TIDAK_DIDUKUNG,
+    PESAN_UNGGAH_BATAS_LAJU,
+    PESAN_UNGGAH_COBA_LAGI,
     PESAN_UNGGAH_DITOLAK,
+    PESAN_UNGGAH_SERVER_TERGANGGU,
+    PESAN_UNGGAH_SESI_BERAKHIR,
     businessUploadTimeoutMs,
     uploadFileToBlob,
     waitForVercelBlobReady,
 } from './blob-upload.service';
 
-const blobSdk = vi.hoisted(() => ({ upload: vi.fn(), getStatus: vi.fn() }));
+const blobSdk = vi.hoisted(() => ({ upload: vi.fn(), getStatus: vi.fn(), postToken: vi.fn() }));
 vi.mock('@vercel/blob/client', () => blobSdk);
-vi.mock('./api', () => ({ api: { get: blobSdk.getStatus } }));
+vi.mock('./api', () => ({ api: { get: blobSdk.getStatus, post: blobSdk.postToken } }));
 vi.mock('../lib/cloud-provider-config', () => ({ STORAGE_PROVIDER: 'vercel-blob' }));
 const ruleSetId = '08002020-0800-4080-8080-000000000008';
 
 beforeEach(() => {
     blobSdk.getStatus.mockReset();
     blobSdk.getStatus.mockResolvedValue({ status: 'ready', expiresAt: '2040-01-01T00:00:00.000Z' });
+    // Server menolak berkasnya (400) kecuali uji menyatakan sebab lain.
+    blobSdk.postToken.mockReset();
+    blobSdk.postToken.mockRejectedValue(Object.assign(new Error('Upload pathname is not permitted'), { status: 400 }));
+});
+
+describe('why the upload could not be prepared', () => {
+    const file = { name: 'surat.pdf', type: 'application/pdf', size: 10 };
+    const gagalToken = () => new Error('Vercel Blob: Failed to  retrieve the client token');
+    const galatServer = (status, message = 'galat') => Object.assign(new Error(message), { status });
+
+    beforeEach(() => {
+        blobSdk.upload.mockReset();
+        blobSdk.upload.mockRejectedValue(gagalToken());
+    });
+
+    it.each([
+        [429, 'UPLOAD_RATE_LIMITED', PESAN_UNGGAH_BATAS_LAJU],
+        [401, 'UPLOAD_SESSION_ENDED', PESAN_UNGGAH_SESI_BERAKHIR],
+        [503, 'UPLOAD_SERVER_UNAVAILABLE', PESAN_UNGGAH_SERVER_TERGANGGU],
+        [undefined, 'UPLOAD_SERVER_UNAVAILABLE', PESAN_UNGGAH_SERVER_TERGANGGU],
+    ])('names the cause for a token request answered with %s instead of blaming the file', async (status, code, message) => {
+        blobSdk.postToken.mockRejectedValue(galatServer(status));
+        await expect(uploadFileToBlob(file, { folder: 'surat-masuk' })).rejects.toMatchObject({ code, message });
+        expect(message).not.toBe(PESAN_UNGGAH_DITOLAK);
+    });
+
+    it('asks the server once, with the same token request the SDK sent', async () => {
+        blobSdk.postToken.mockRejectedValue(galatServer(429));
+        await expect(uploadFileToBlob(file, { folder: 'surat-masuk' })).rejects.toMatchObject({ code: 'UPLOAD_RATE_LIMITED' });
+        expect(blobSdk.postToken).toHaveBeenCalledOnce();
+        expect(blobSdk.postToken.mock.calls[0][0]).toBe('/api/client-upload');
+        expect(blobSdk.postToken.mock.calls[0][1]).toEqual({
+            type: 'blob.generate-client-token',
+            payload: { pathname: 'surat-masuk/surat.pdf', clientPayload: null, multipart: false },
+        });
+    });
+
+    it('shows the server message for a refused permission', async () => {
+        blobSdk.postToken.mockRejectedValue(galatServer(403, 'Unggah sumber regulasi hanya dapat dilakukan Super Admin.'));
+        await expect(uploadFileToBlob(file, { folder: 'surat-masuk' }))
+            .rejects.toMatchObject({ code: 'UPLOAD_FORBIDDEN', message: 'Unggah sumber regulasi hanya dapat dilakukan Super Admin.' });
+    });
+
+    it('asks to try again when the server accepts the repeated request', async () => {
+        blobSdk.postToken.mockResolvedValue({ clientToken: 'token' });
+        await expect(uploadFileToBlob(file, { folder: 'surat-masuk' }))
+            .rejects.toMatchObject({ code: 'UPLOAD_PREPARE_FAILED', message: PESAN_UNGGAH_COBA_LAGI });
+    });
+
+    it('keeps the "file rejected" message when the server refuses the file itself', async () => {
+        await expect(uploadFileToBlob(file, { folder: 'surat-masuk' }))
+            .rejects.toMatchObject({ code: 'UPLOAD_REJECTED', message: PESAN_UNGGAH_DITOLAK });
+    });
+
+    it('does not ask the server about other storage errors', async () => {
+        blobSdk.upload.mockRejectedValue(new Error('Vercel Blob: Access denied, please provide a valid token for this resource.'));
+        await expect(uploadFileToBlob(file, { folder: 'surat-masuk' })).rejects.toMatchObject({ code: 'UPLOAD_REJECTED' });
+        expect(blobSdk.postToken).not.toHaveBeenCalled();
+    });
 });
 
 describe('direct upload validation', () => {

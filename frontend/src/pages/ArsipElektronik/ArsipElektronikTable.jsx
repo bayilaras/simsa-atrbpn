@@ -116,11 +116,11 @@ export default function ArsipElektronikTable({
                                         </TableCell>
                                         <TableCell data-label="Aksi">
                                             <div className="flex gap-1">
-                                                <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => onOpenVerify(item)}>
+                                                <Button variant="ghost" size="icon" className="h-7 w-7" aria-label={`Lihat detail dan verifikasi ${item.registrationCode || 'dokumen'}`} title="Lihat detail dan verifikasi" onClick={() => onOpenVerify(item)}>
                                                     <Eye className="h-3.5 w-3.5" />
                                                 </Button>
                                                 {user?.role === 'super_admin' && !item.immutable && (
-                                                    <Button variant="ghost" size="icon" className="h-7 w-7 text-destructive" onClick={() => onDelete(item.id)}>
+                                                    <Button variant="ghost" size="icon" className="h-7 w-7 text-destructive" aria-label={`Hapus metadata ${item.registrationCode || 'dokumen'}`} title="Hapus metadata" onClick={() => onDelete(item.id)}>
                                                         <Trash2 className="h-3.5 w-3.5" />
                                                     </Button>
                                                 )}

@@ -11,6 +11,7 @@ import {
 import { Badge } from '@/components/ui/badge'
 import { useToast } from '@/hooks/use-toast'
 import { useKonfirmasi } from '@/hooks/use-konfirmasi'
+import { useKunciSimpan } from '@/hooks/use-kunci-simpan'
 import {
     ShieldAlert, Plus, AlertTriangle,
     Shield, ShieldCheck, ShieldX, Printer, FileText, CheckCircle2
@@ -80,6 +81,7 @@ export default function ArsipVital() {
 
     // Only the newest list request may write to the table
     const loadSeq = useRef(0)
+    const [menyimpan, jalankanSimpan] = useKunciSimpan()
 
     useEffect(() => {
         const timer = setTimeout(() => setDebouncedSearch(search), SEARCH_DEBOUNCE_MS)
@@ -134,17 +136,19 @@ export default function ArsipVital() {
             toast({ title: 'Validasi Gagal', description: 'Mohon lengkapi arsip, kategori, dan tingkat kekritisan', variant: 'destructive' })
             return
         }
-        try {
-            await arsipVitalService.create(buildCreatePayload(form, unitKerjaId))
-            toast({ title: 'Berhasil', description: 'Arsip vital berhasil ditetapkan' })
-            setShowCreateDialog(false)
-            loadData(); loadStats()
-        } catch (err) {
-            toast({ title: 'Gagal', description: err.message, variant: 'destructive' })
-        }
+        await jalankanSimpan(async () => {
+            try {
+                await arsipVitalService.create(buildCreatePayload(form, unitKerjaId))
+                toast({ title: 'Berhasil', description: 'Arsip vital berhasil ditetapkan' })
+                setShowCreateDialog(false)
+                loadData(); loadStats()
+            } catch (err) {
+                toast({ title: 'Gagal', description: err.message, variant: 'destructive' })
+            }
+        })
     }
 
-    const handleUpdate = async () => {
+    const handleUpdate = () => jalankanSimpan(async () => {
         try {
             await arsipVitalService.update(selectedItem.id, buildUpdatePayload(form, formFromItem(selectedItem)))
             toast({ title: 'Berhasil', description: 'Data berhasil diperbarui' })
@@ -152,7 +156,7 @@ export default function ArsipVital() {
         } catch (err) {
             toast({ title: 'Gagal', description: err.message, variant: 'destructive' })
         }
-    }
+    })
 
     const handleDelete = async (id) => {
         const setuju = await konfirmasi({
@@ -341,7 +345,14 @@ export default function ArsipVital() {
                                             const sp = STATUS_PROTEKSI_CONFIG[item.statusProteksi] || {}
                                             return (
                                                 <TableRow key={item.id} className="cursor-pointer hover:bg-muted/50" onClick={() => openDetail(item)}>
-                                                    <TableCell data-label="Nomor Berkas" className="font-medium">{item.nomorBerkas || '-'}</TableCell>
+                                                    <TableCell data-label="Nomor Berkas" className="font-medium">
+                                                        {/* Baris dapat diklik; tombol ini jalan yang sama untuk papan ketik. */}
+                                                        <button type="button" className="rounded text-left underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                                            aria-label={`Lihat detail ${item.nomorBerkas || 'arsip vital'}`}
+                                                            onClick={(event) => { event.stopPropagation(); openDetail(item) }}>
+                                                            {item.nomorBerkas || 'Tanpa nomor berkas'}
+                                                        </button>
+                                                    </TableCell>
                                                     <TableCell data-label="Uraian">{item.uraianBerkas || '-'}</TableCell>
                                                     <TableCell data-label="Kekritisan"><Badge variant="outline" className={kek.color}>{kek.label}</Badge></TableCell>
                                                     <TableCell data-label="Tgl. Review" className="text-red-600 dark:text-red-400 font-medium">{item.tanggalReviewSelanjutnya ? new Date(item.tanggalReviewSelanjutnya).toLocaleDateString('id-ID') : '-'}</TableCell>
@@ -407,6 +418,7 @@ export default function ArsipVital() {
                 setForm={setForm}
                 onSubmit={handleCreate}
                 unitKerjaId={unitKerjaId}
+                menyimpan={menyimpan}
             />
 
             {/* Detail/Edit Dialog → extracted component */}
@@ -419,6 +431,7 @@ export default function ArsipVital() {
                 form={form}
                 setForm={setForm}
                 onUpdate={handleUpdate}
+                menyimpan={menyimpan}
             />
 
             {dialogKonfirmasi}

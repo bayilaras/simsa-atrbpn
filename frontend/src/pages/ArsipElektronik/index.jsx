@@ -9,6 +9,7 @@ import {
     Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from '@/components/ui/table'
 import { useToast } from '@/hooks/use-toast'
+import { useKunciSimpan } from '@/hooks/use-kunci-simpan'
 import { arsipElektronikService } from '@/services/arsip-elektronik.service'
 import { STATUS_CONFIG, TABS, INITIAL_FORM, formatFileSize } from './constants'
 import ArsipElektronikTable from './ArsipElektronikTable'
@@ -34,6 +35,7 @@ export default function ArsipElektronik() {
     const { toast } = useToast()
 
     const [newForm, setNewForm] = useState(INITIAL_FORM)
+    const [menyimpan, jalankanSimpan] = useKunciSimpan()
 
     const fetchData = useCallback(async () => {
         setLoading(true)
@@ -77,31 +79,35 @@ export default function ArsipElektronik() {
     // Handlers
     const handleVerify = async (status) => {
         if (!selectedItem) return
-        try {
-            await arsipElektronikService.verify(selectedItem.id, status, verifyNote)
-            toast({ title: `Dokumen ${status === 'verified' ? 'diverifikasi' : 'ditolak'}` })
-            setVerifyDialogOpen(false); setVerifyNote(''); setSelectedItem(null)
-            fetchPending(); fetchData()
-        } catch (err) { toast({ title: 'Gagal', description: err.message, variant: 'destructive' }) }
+        await jalankanSimpan(async () => {
+            try {
+                await arsipElektronikService.verify(selectedItem.id, status, verifyNote)
+                toast({ title: `Dokumen ${status === 'verified' ? 'diverifikasi' : 'ditolak'}` })
+                setVerifyDialogOpen(false); setVerifyNote(''); setSelectedItem(null)
+                fetchPending(); fetchData()
+            } catch (err) { toast({ title: 'Gagal', description: err.message, variant: 'destructive' }) }
+        })
     }
 
     const handleCreate = async () => {
-        try {
-            if (!newForm.arsipId || !newForm.fileAttachmentId) {
-                toast({ title: 'Pilih arsip dan lampiran terkendali terlebih dahulu', variant: 'destructive' }); return
-            }
-            const cleanForm = Object.fromEntries(
-                Object.entries(newForm).filter(([, value]) => value !== '' && value !== null)
-            )
-            await arsipElektronikService.create({
-                ...cleanForm,
-                resolusiDPI: cleanForm.resolusiDPI ? Number(cleanForm.resolusiDPI) : undefined,
-                colorDepth: cleanForm.colorDepth ? Number(cleanForm.colorDepth) : undefined,
-                jumlahHalaman: cleanForm.jumlahHalaman ? Number(cleanForm.jumlahHalaman) : undefined,
-            })
-            toast({ title: 'Bitstream dan metadata elektronik berhasil diregistrasi' })
-            setAddDialogOpen(false); setNewForm(INITIAL_FORM); fetchData()
-        } catch (err) { toast({ title: 'Gagal', description: err.message, variant: 'destructive' }) }
+        if (!newForm.arsipId || !newForm.fileAttachmentId) {
+            toast({ title: 'Pilih arsip dan lampiran terkendali terlebih dahulu', variant: 'destructive' }); return
+        }
+        await jalankanSimpan(async () => {
+            try {
+                const cleanForm = Object.fromEntries(
+                    Object.entries(newForm).filter(([, value]) => value !== '' && value !== null)
+                )
+                await arsipElektronikService.create({
+                    ...cleanForm,
+                    resolusiDPI: cleanForm.resolusiDPI ? Number(cleanForm.resolusiDPI) : undefined,
+                    colorDepth: cleanForm.colorDepth ? Number(cleanForm.colorDepth) : undefined,
+                    jumlahHalaman: cleanForm.jumlahHalaman ? Number(cleanForm.jumlahHalaman) : undefined,
+                })
+                toast({ title: 'Bitstream dan metadata elektronik berhasil diregistrasi' })
+                setAddDialogOpen(false); setNewForm(INITIAL_FORM); fetchData()
+            } catch (err) { toast({ title: 'Gagal', description: err.message, variant: 'destructive' }) }
+        })
     }
 
     const handleDelete = async (id) => {
@@ -290,14 +296,14 @@ export default function ArsipElektronik() {
             {/* Add Dialog → extracted component */}
             <ArsipElektronikForm
                 open={addDialogOpen} onOpenChange={setAddDialogOpen}
-                form={newForm} setForm={setNewForm} onSubmit={handleCreate}
+                form={newForm} setForm={setNewForm} onSubmit={handleCreate} menyimpan={menyimpan}
             />
 
             {/* Verify Dialog → extracted component */}
             <ArsipElektronikDetail
                 open={verifyDialogOpen} onOpenChange={setVerifyDialogOpen}
                 selectedItem={selectedItem} verifyNote={verifyNote}
-                setVerifyNote={setVerifyNote} onVerify={handleVerify}
+                setVerifyNote={setVerifyNote} onVerify={handleVerify} menyimpan={menyimpan}
             />
         </div>
     )

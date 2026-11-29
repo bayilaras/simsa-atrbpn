@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 // setelah masuk lagi (lib/sesi-masuk.js).
 
 const state = vi.hoisted(() => ({
-    path: '/', router: null, listeners: new Set(), dashboard: vi.fn(),
+    path: '/', router: null, listeners: new Set(), dashboard: vi.fn(), detailDipasang: vi.fn(),
     auth: { user: null, halamanKembali: null },
 }))
 vi.mock('@/context/AuthContext', async () => {
@@ -16,6 +16,7 @@ vi.mock('@/context/AuthContext', async () => {
         return {
             loading: false, isAuthenticated: Boolean(auth.user), user: auth.user, checkAuth: vi.fn(), signOut: vi.fn(),
             halamanKembali: auth.halamanKembali, hapusHalamanKembali: state.hapusHalamanKembali,
+            sesiTakTerjawab: Boolean(auth.sesiTakTerjawab),
         }
     } }
 })
@@ -36,6 +37,17 @@ vi.mock('@/components/IdleWarningBanner', () => ({ IdleWarningBanner: () => null
 vi.mock('@/components/AppServiceNotice', () => ({ AppServiceNotice: () => null }))
 vi.mock('@/pages/Dashboard', () => ({ default: () => { state.dashboard(); return <h1>Dashboard tersedia</h1> } }))
 vi.mock('@/pages/SuratMasuk', () => ({ default: () => <h1>Surat tersedia</h1> }))
+vi.mock('@/pages/SuratMasukDetail', async () => {
+    const { useEffect } = await import('react')
+    const { useParams } = await import('react-router-dom')
+    function DetailTiruan() {
+        const { id } = useParams()
+        // Dipanggil sekali per pemasangan komponen, dengan id saat dipasang.
+        useEffect(() => { state.detailDipasang(id) }, []) // eslint-disable-line react-hooks/exhaustive-deps
+        return <h1>Detail surat {id}</h1>
+    }
+    return { default: DetailTiruan }
+})
 vi.mock('@/pages/LembarDisposisi', () => ({ default: () => <h1>Lembar disposisi</h1> }))
 vi.mock('@/pages/UserGuide', () => ({ default: () => <h1>Panduan penggunaan</h1> }))
 vi.mock('@/pages/Login', () => ({ default: () => <h1>Masuk kembali</h1> }))
@@ -72,6 +84,20 @@ afterEach(() => {
     state.router?.dispose()
 })
 
+describe('halaman detail saat :id berganti', () => {
+    it('dipasang ulang untuk rekod yang baru, tidak memakai ulang keadaan rekod sebelumnya', async () => {
+        state.path = '/surat/masuk/sm-a'
+        render(<App />)
+        expect(await screen.findByRole('heading', { name: 'Detail surat sm-a' })).toBeInTheDocument()
+        expect(state.detailDipasang.mock.calls).toEqual([['sm-a']])
+
+        await act(async () => { await state.router.navigate('/surat/masuk/sm-b') })
+
+        expect(await screen.findByRole('heading', { name: 'Detail surat sm-b' })).toBeInTheDocument()
+        expect(state.detailDipasang.mock.calls).toEqual([['sm-a'], ['sm-b']])
+    })
+})
+
 describe('halaman kembali setelah sesi berakhir', () => {
     it('sesi yang berakhir mengingat halaman yang sedang dibuka, tanpa menaruhnya di alamat halaman masuk', async () => {
         state.path = '/surat/masuk?status=baru&halaman=2'
@@ -85,6 +111,21 @@ describe('halaman kembali setelah sesi berakhir', () => {
 
         // Pengguna yang sama mendapat halaman itu kembali; pengguna lain tidak.
         expect(ambilHalamanKembali('u-1')).toBe('/surat/masuk?status=baru&halaman=2')
+    })
+
+    it('pemeriksaan sesi yang tidak terjawab menawarkan Coba lagi, bukan halaman masuk', async () => {
+        state.path = '/surat/masuk?status=baru'
+        state.auth = { user: null, halamanKembali: null, sesiTakTerjawab: true }
+        render(<App />)
+
+        expect(await screen.findByRole('heading', { name: 'Belum dapat terhubung ke server' })).toBeInTheDocument()
+        expect(screen.getByRole('button', { name: 'Coba lagi' })).toBeInTheDocument()
+        expect(screen.queryByRole('heading', { name: 'Masuk kembali' })).toBeNull()
+        expect(alamat()).toBe('/surat/masuk?status=baru')
+
+        // Server menjawab lagi dan sesinya masih sah: halaman yang dituju terbuka.
+        await ubahSesi({ user: PENGGUNA, sesiTakTerjawab: false })
+        expect(await screen.findByRole('heading', { name: 'Surat tersedia' })).toBeInTheDocument()
     })
 
     it('rute cetak juga diingat', async () => {
