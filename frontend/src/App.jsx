@@ -12,6 +12,7 @@ import ErrorBoundary, { HalamanGalat } from '@/components/ErrorBoundary'
 import { IdleWarningBanner } from '@/components/IdleWarningBanner'
 import { ProvisionedAccessGate } from '@/components/ProvisionedAccessGate'
 import { SesiBelumTerperiksa } from '@/components/SesiBelumTerperiksa'
+import { GulirKeAtas } from '@/components/GulirKeAtas'
 import { useAuth } from './context/AuthContext'
 import Login from '@/pages/Login' // Eager: first page users see
 import PrintLayout from '@/layouts/PrintLayout'
@@ -20,6 +21,7 @@ import { PROVISIONED_ROLES, hasProvisionedAccess } from '@/lib/provisioning-acce
 import { useAppConfig } from '@/context/app-config-context'
 import { muatHalaman } from '@/lib/muat-halaman'
 import { ingatHalamanKembali } from '@/lib/sesi-masuk'
+import { ALAMAT_DAFTAR_ARSIP } from '@/lib/archive-list-query'
 import './index.css'
 
 // Lazy-loaded pages — each becomes a separate chunk for faster initial load.
@@ -177,12 +179,23 @@ function ProtectedRoute({ children }) {
   );
 }
 
-// Role-based route guard — redirects to dashboard if user lacks required role
+// Halaman yang tidak terbuka untuk peran pengguna menjelaskan hal itu di
+// tempat, alih-alih diam-diam berpindah ke Dashboard.
+function TanpaAkses() {
+  return (
+    <section className="space-y-4 p-6" aria-labelledby="judul-tanpa-akses">
+      <h1 id="judul-tanpa-akses" className="text-xl font-semibold">Tidak memiliki akses</h1>
+      <p className="text-muted-foreground">Peran akun Anda tidak dapat membuka halaman ini. Bila Anda memerlukannya untuk pekerjaan, hubungi Super Admin.</p>
+      <Link className="inline-flex min-h-11 items-center text-sm text-primary underline" to="/">Kembali ke Dashboard</Link>
+    </section>
+  )
+}
+
 function RoleGuard({ allowedRoles, children }) {
   const { user } = useAuth();
 
   if (!user || !allowedRoles.includes(user.role)) {
-    return <Navigate to="/" replace />;
+    return <TanpaAkses />;
   }
 
   return children;
@@ -214,7 +227,7 @@ function OptionalModuleGuard({ capability, children }) {
     <section className="space-y-4 p-6" aria-label="Ketersediaan modul">
       <h1 className="text-xl font-semibold">Modul belum diaktifkan</h1>
       <p className="text-muted-foreground">Modul ini belum diaktifkan pada layanan ini. Surat dan arsip manual tetap tersedia.</p>
-      <Link className="inline-flex min-h-11 items-center text-sm text-primary underline" to="/arsip/masuk">Buka daftar arsip</Link>
+      <Link className="inline-flex min-h-11 items-center text-sm text-primary underline" to={ALAMAT_DAFTAR_ARSIP}>Buka daftar arsip</Link>
     </section>
   )
   return children
@@ -226,7 +239,10 @@ const ADMIN_ROLES = ['super_admin', 'admin_unit', 'admin_dirjen', 'admin_sesditj
 const SUPER_ADMIN_ONLY = ['super_admin'];
 const ADMIN_AND_AUDITOR = ['super_admin', 'admin_unit', 'admin_dirjen', 'admin_sesditjen', 'auditor'];
 const ALL_ADMIN_ROLES = ['super_admin', 'admin_unit', 'admin_dirjen', 'admin_sesditjen'];
-const STAFF_AND_ABOVE = ALL_ADMIN_ROLES;
+// Pengajuan Layanan Arsip: tombol dan formulirnya untuk peran admin saja
+// (LayananArsip/Index.jsx, panduan Layanan Arsip). Server juga menerima akun
+// lama Staff (roleMiddleware(['staff']) di backend/src/routes/layanan-arsip.routes.ts).
+const PENGAJU_LAYANAN_ARSIP = ALL_ADMIN_ROLES;
 const ALL_PROVISIONED_ROLES = PROVISIONED_ROLES;
 
 function AppLayout() {
@@ -234,6 +250,7 @@ function AppLayout() {
     <SidebarProvider>
       <a className="skip-link" href="#main-content">Lewati ke konten utama</a>
       <RouteFocusManager />
+      <GulirKeAtas />
       <AppSidebar />
       {/* min-w-0: SidebarInset is w-full, which at the tablet breakpoint would sit
           beside the 16rem rail and push the page wider than the viewport. */}
@@ -272,6 +289,7 @@ function GuideLayout() {
     <div className="min-h-svh bg-background">
       <a className="skip-link" href="#main-content">Lewati ke konten utama</a>
       <RouteFocusManager />
+      <GulirKeAtas />
       <header className="border-b bg-card print:hidden">
         <div className="mx-auto flex min-h-16 w-full max-w-[1600px] items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
           <Link to="/login" className="flex min-h-11 min-w-0 items-center gap-3 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
@@ -338,7 +356,7 @@ const router = createBrowserRouter([
       { path: "/surat/keluar/edit/:id", element: <RoleGuard allowedRoles={ALL_ADMIN_ROLES}><TambahSuratKeluar /></RoleGuard> },
       { path: "/surat/lacak", element: <RoleGuard allowedRoles={ALL_PROVISIONED_ROLES}><LacakSurat /></RoleGuard> },
       { path: "/distribusi", element: <RoleGuard allowedRoles={ALL_ADMIN_ROLES}><DistributionInbox /></RoleGuard> },
-      { path: "/arsip", element: <Navigate to="/arsip/keluar" replace /> },
+      { path: "/arsip", element: <Navigate to={ALAMAT_DAFTAR_ARSIP} replace /> },
       { path: "/arsip/detail/:id", element: <RoleGuard allowedRoles={ALL_PROVISIONED_ROLES}><PerRekod><ArsipDetail /></PerRekod></RoleGuard> },
       { path: "/arsip/:tab", element: <RoleGuard allowedRoles={ALL_PROVISIONED_ROLES}><Arsip /></RoleGuard> },
       { path: "/bulk-upload", element: <OptionalModuleGuard capability="bulkOcr"><FileCapabilityGuard upload><RoleGuard allowedRoles={ALL_ADMIN_ROLES}><BulkUpload /></RoleGuard></FileCapabilityGuard></OptionalModuleGuard> },
@@ -377,7 +395,7 @@ const router = createBrowserRouter([
       { path: "/autentikasi/create", element: <FileCapabilityGuard><RoleGuard allowedRoles={SUPER_ADMIN_ONLY}><AutentikasiCreate /></RoleGuard></FileCapabilityGuard> },
       { path: "/formulir", element: <FormulirIndex /> },
       { path: "/layanan-arsip", element: <RoleGuard allowedRoles={ALL_PROVISIONED_ROLES}><LayananArsipIndex /></RoleGuard> },
-      { path: "/layanan-arsip/create", element: <RoleGuard allowedRoles={STAFF_AND_ABOVE}><LayananArsipCreate /></RoleGuard> },
+      { path: "/layanan-arsip/create", element: <RoleGuard allowedRoles={PENGAJU_LAYANAN_ARSIP}><LayananArsipCreate /></RoleGuard> },
       { path: "/layanan-arsip/:id", element: <RoleGuard allowedRoles={ALL_PROVISIONED_ROLES}><PerRekod><LayananArsipDetail /></PerRekod></RoleGuard> },
       { path: "/not-found", element: <NotFound /> },
       { path: "*", element: <NotFound /> },

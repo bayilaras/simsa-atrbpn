@@ -8,6 +8,7 @@ import { useKonfirmasi } from '@/hooks/use-konfirmasi';
 import { useToast } from '@/hooks/use-toast';
 import { FIRST_LOGIN_PASSWORD_NOTE, PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH, PASSWORD_RULES_HINT, passwordRuleError } from '@/lib/password-policy';
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { Search, Filter, Users, Edit2, UserX, MoreHorizontal, Loader2, AlertTriangle, Shield, Building2, UserPlus, Mail, CheckCircle2, Ban, Eye, EyeOff, Lock, KeyRound } from 'lucide-react';
 import { Label } from '@/components/ui/label';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -94,10 +95,17 @@ export default function UserManagement() {
     // Filters
     const [search, setSearch] = useState('');
     const [roleFilter, setRoleFilter] = useState('all');
-    // Lencana menu dan Dashboard menaut langsung ke akun yang menunggu persetujuan.
-    const [approvalFilter, setApprovalFilter] = useState(() => (
-        new URLSearchParams(window.location.search).get(PARAM_PERSETUJUAN_AKUN) === AKUN_MENUNGGU ? 'pending' : 'all'
-    ));
+    // Lencana menu dan Dashboard menaut langsung ke akun yang menunggu
+    // persetujuan. Filter ini dibaca dari alamat setiap kali alamat berubah,
+    // sehingga lencana yang diklik saat halaman ini sudah terbuka juga berlaku.
+    const [searchParams, setSearchParams] = useSearchParams();
+    const approvalFilter = searchParams.get(PARAM_PERSETUJUAN_AKUN) === AKUN_MENUNGGU ? 'pending' : 'all';
+    const setApprovalFilter = (value) => setSearchParams(previous => {
+        const next = new URLSearchParams(previous);
+        if (value === 'pending') next.set(PARAM_PERSETUJUAN_AKUN, AKUN_MENUNGGU);
+        else next.delete(PARAM_PERSETUJUAN_AKUN);
+        return next;
+    }, { replace: true });
     const [unitKerjaFilter, setUnitKerjaFilter] = useState('all');
 
     // Dropdown data
@@ -106,6 +114,12 @@ export default function UserManagement() {
 
     // Pagination
     const [pagination, setPagination] = useState({ page: 1, limit: 20, total: 0, totalPages: 0 });
+    // Filter persetujuan yang berganti lewat alamat juga mulai dari halaman pertama.
+    const [approvalFilterTerakhir, setApprovalFilterTerakhir] = useState(approvalFilter);
+    if (approvalFilterTerakhir !== approvalFilter) {
+        setApprovalFilterTerakhir(approvalFilter);
+        setPagination(prev => ({ ...prev, page: 1 }));
+    }
 
     // Edit modal
     const [editOpen, setEditOpen] = useState(false);

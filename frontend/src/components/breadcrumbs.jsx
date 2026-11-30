@@ -2,43 +2,16 @@ import { useEffect } from 'react';
 import { useLocation, Link } from 'react-router-dom';
 import { ChevronRight, Home } from 'lucide-react';
 import appConfig from '@/lib/app-config';
+import { NAMA_HALAMAN } from '@/lib/nama-halaman';
 
+// Nama halaman diambil dari peta yang sama dengan menu samping
+// (lib/nama-halaman.js). Peta ini hanya untuk ruas yang bukan halaman menu,
+// misalnya "tambah" pada /surat/masuk/tambah.
 const routeNameMap = {
-    'surat': 'Surat',
-    'masuk': 'Masuk',
-    'keluar': 'Keluar',
-    'lainnya': 'Lainnya',
-    'lacak': 'Lacak Surat',
     'tambah': 'Tambah',
-    'arsip': 'Arsip',
-    'laporan': 'Laporan',
-    'audit-log': 'Audit Log',
-    'record-access-grants': 'Persetujuan Akses Rekod',
-    'integrations': 'Integrasi',
-    'srikandi': 'SRIKANDI',
-    'users': 'Manajemen Pengguna',
-    'master': 'Master Data',
-    'klasifikasi': 'Klasifikasi Arsip',
-    'jra': 'Jadwal Retensi',
-    'regulatory-rules': 'Versi Aturan',
-    'retention-governance': 'Tata Kelola Retensi',
-    'storage-locations': 'Lokasi Penyimpanan',
-    'archive-lending': 'Peminjaman Arsip',
-    'dosir': 'Pemberkasan (Dosir)',
-    'retention': 'Manajemen Retensi',
-    'bulk-upload': 'Unggah Massal',
-    'panduan': 'Panduan Pengguna',
-    'settings': 'Pengaturan',
     // Without an entry the fallback below turns the path segment into the label,
-    // which gave "Not found", "Create" and "Monitoring operasional".
-    'not-found': 'Halaman tidak tersedia',
+    // which gave "Create".
     'create': 'Buat Baru',
-    'monitoring-operasional': 'Monitoring Operasional',
-    'layanan-arsip': 'Layanan Arsip',
-    'arsip-vital': 'Arsip Vital',
-    'arsip-terjaga': 'Arsip Terjaga',
-    'arsip-elektronik': 'Arsip Elektronik',
-    'tunjuk-silang': 'Tunjuk Silang',
 };
 
 // These prefixes organize routes; they do not have a page of their own.
@@ -55,8 +28,9 @@ const isId = (str) => {
 };
 
 // Nama satu ruas alamat, sama untuk remah roti dan judul tab.
-function namaRuas(value) {
-    if (routeNameMap[value]) return routeNameMap[value];
+function namaRuas(value, to) {
+    if (Object.hasOwn(NAMA_HALAMAN, to)) return NAMA_HALAMAN[to];
+    if (Object.hasOwn(routeNameMap, value)) return routeNameMap[value];
     if (isId(value)) return 'Detail';
     if (value === 'edit') return 'Edit';
     // Fallback: Capitalize first letter
@@ -75,7 +49,7 @@ export function Breadcrumbs() {
 
     // Judul tab mengikuti halaman, sehingga tab, riwayat peramban, dan pembaca
     // layar dapat membedakannya. Kembali ke nama aplikasi saat kerangka dilepas.
-    const judulHalaman = crumbs.length === 0 ? 'Dashboard' : crumbs.map(({ value }) => namaRuas(value)).join(' \u203a ');
+    const judulHalaman = crumbs.length === 0 ? NAMA_HALAMAN['/'] : crumbs.map(({ value, to }) => namaRuas(value, to)).join(' \u203a ');
     useEffect(() => {
         document.title = `${judulHalaman} \u00b7 ${appConfig.name}`;
     }, [judulHalaman]);
@@ -89,13 +63,13 @@ export function Breadcrumbs() {
         <nav aria-label="Breadcrumb" className="flex items-center space-x-2 text-sm text-muted-foreground mb-4 overflow-x-auto whitespace-nowrap pb-1">
             <Link to="/" className="hover:text-foreground transition-colors flex items-center gap-1">
                 <Home className="h-4 w-4" />
-                <span className="sr-only md:not-sr-only">Dashboard</span>
+                <span className="sr-only md:not-sr-only">{NAMA_HALAMAN['/']}</span>
             </Link>
 
             {crumbs.map(({ value, to }, index) => {
                 const isLast = index === crumbs.length - 1;
 
-                const name = namaRuas(value);
+                const name = namaRuas(value, to);
 
                 return (
                     <div key={to} className="flex items-center space-x-2">

@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { MemoryRouter } from 'react-router-dom'
 import UserManagement from './UserManagement'
 
 const state = vi.hoisted(() => ({ user: { id: 'sa', role: 'super_admin' }, listUsers: vi.fn(), getRoles: vi.fn(), getUnitKerja: vi.fn(), updateUser: vi.fn() }))
@@ -27,7 +28,7 @@ beforeEach(() => {
 afterEach(cleanup)
 const confirmOwner = dialog => fireEvent.click(dialog.getByRole('checkbox', { name: 'Saya sudah memastikan langsung kepada pemilik email ini.' }))
 async function openApproval() {
-    render(<UserManagement />)
+    render(<MemoryRouter><UserManagement /></MemoryRouter>)
     await screen.findByText('pending@example.test')
     fireEvent.click(screen.getByRole('button', { name: /Setujui akses.*Calon pengguna/ }))
     return within(await screen.findByRole('dialog', { name: 'Setujui akses pengguna' }))
@@ -35,7 +36,7 @@ async function openApproval() {
 
 describe('explicit approval of pending Google identities', () => {
     it('labels pending separately from active and requests the pending filter from the server', async () => {
-        render(<UserManagement />)
+        render(<MemoryRouter><UserManagement /></MemoryRouter>)
         const row = (await screen.findByText('pending@example.test')).closest('tr')
         expect(within(row).getByText('Menunggu persetujuan')).toBeInTheDocument()
         expect(within(row).queryByText('Aktif', { exact: true })).not.toBeInTheDocument()
@@ -46,7 +47,7 @@ describe('explicit approval of pending Google identities', () => {
 
     it('preserves search, unit and the previous role while switching the pending queue and resets pagination', async () => {
         state.listUsers.mockResolvedValue({ data: [pending], pagination: { total: 45, totalPages: 3 } })
-        render(<UserManagement />)
+        render(<MemoryRouter><UserManagement /></MemoryRouter>)
         await screen.findByText('pending@example.test')
         fireEvent.change(screen.getByRole('combobox', { name: 'Filter peran' }), { target: { value: 'admin_unit' } })
         fireEvent.change(screen.getByRole('combobox', { name: 'Filter unit kerja' }), { target: { value: 'ditjen' } })
@@ -116,7 +117,7 @@ describe('explicit approval of pending Google identities', () => {
 
     it.each(['admin_unit', 'user'])('does not offer approval or read the user directory to %s', role => {
         state.user = { id: 'restricted', role, unitKerjaId: role === 'admin_unit' ? 'ditjen' : null }
-        render(<UserManagement />)
+        render(<MemoryRouter><UserManagement /></MemoryRouter>)
         expect(screen.queryByRole('button', { name: /Setujui akses/ })).not.toBeInTheDocument()
         expect(state.listUsers).not.toHaveBeenCalled()
     })

@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import { afterEach, describe, expect, it } from 'vitest'
 import { MemoryRouter, useLocation } from 'react-router-dom'
 import { Breadcrumbs } from './breadcrumbs'
+import { NAMA_HALAMAN } from '@/lib/nama-halaman'
 
 afterEach(cleanup)
 function Location() { return <output data-testid="location">{useLocation().pathname}</output> }
@@ -9,9 +10,10 @@ function mount(path) { render(<MemoryRouter initialEntries={[path]}><Breadcrumbs
 
 describe('judul tab', () => {
     it.each([
-        ['/surat/masuk', 'Surat \u203a Masuk \u00b7 '],
-        ['/surat/masuk/tambah', 'Surat \u203a Masuk \u203a Tambah \u00b7 '],
-        ['/arsip/detail/11111111-1111-4111-8111-111111111111', 'Arsip \u203a Detail \u00b7 '],
+        ['/surat/masuk', 'Surat \u203a Surat Masuk \u00b7 '],
+        ['/surat/masuk/tambah', 'Surat \u203a Surat Masuk \u203a Tambah \u00b7 '],
+        ['/arsip/detail/11111111-1111-4111-8111-111111111111', 'Arsip Aktif \u203a Detail \u00b7 '],
+        ['/storage-locations', 'Lokasi Simpan \u00b7 '],
         ['/users', 'Manajemen Pengguna \u00b7 '],
         ['/', 'Dashboard \u00b7 '],
     ])('mengikuti halaman %s', (path, awalan) => {
@@ -34,7 +36,7 @@ describe('breadcrumb destinations', () => {
         mount(`/surat/${kind}/tambah`)
         expect(screen.getByText('Surat')).toBeVisible()
         expect(screen.queryByRole('link', { name: 'Surat', exact: true })).not.toBeInTheDocument()
-        const name = kind === 'masuk' ? 'Masuk' : 'Keluar'
+        const name = kind === 'masuk' ? 'Surat Masuk' : 'Surat Keluar'
         fireEvent.click(screen.getByRole('link', { name, exact: true }))
         expect(screen.getByTestId('location')).toHaveTextContent(`/surat/${kind}`)
         expect(screen.queryByRole('link', { name, exact: true })).not.toBeInTheDocument()
@@ -69,15 +71,34 @@ describe('breadcrumb destinations', () => {
     })
 
     it.each([
-        ['/arsip/detail/11111111-1111-4111-8111-111111111111', 'Detail', ['Arsip', 'Detail']],
-        ['/surat/masuk/edit/11111111-1111-4111-8111-111111111111', 'Edit', ['Surat', 'Masuk', 'Edit']],
-        ['/surat/keluar/11111111-1111-4111-8111-111111111111', 'Detail', ['Surat', 'Keluar', 'Detail']],
+        ['/arsip/detail/11111111-1111-4111-8111-111111111111', 'Detail', ['Arsip Aktif', 'Detail']],
+        ['/surat/masuk/edit/11111111-1111-4111-8111-111111111111', 'Edit', ['Surat', 'Surat Masuk', 'Edit']],
+        ['/surat/keluar/11111111-1111-4111-8111-111111111111', 'Detail', ['Surat', 'Surat Keluar', 'Detail']],
     ])('tidak mengulang nama halaman untuk id pada %s', (path, label, urutan) => {
         mount(path)
         const trail = within(screen.getByRole('navigation', { name: 'Breadcrumb' }))
         expect(trail.getAllByText(label)).toHaveLength(1)
         expect(trail.getByText(label)).toHaveAttribute('aria-current', 'page')
-        expect(trail.getAllByText(/^(Surat|Masuk|Keluar|Arsip|Detail|Edit)$/).map(el => el.textContent)).toEqual(urutan)
+        expect(trail.getAllByText(/^(Surat|Surat Masuk|Surat Keluar|Arsip Aktif|Detail|Edit)$/).map(el => el.textContent)).toEqual(urutan)
+    })
+
+    it.each([
+        ['/storage-locations', 'Lokasi Simpan'],
+        ['/archive-lending', 'Peminjaman'],
+        ['/record-access-grants', 'Persetujuan Akses Arsip'],
+        ['/arsip/masuk', 'Arsip Surat Masuk'],
+        ['/arsip/keluar', 'Arsip Surat Keluar'],
+        ['/integrations/srikandi', 'Integrasi SRIKANDI'],
+    ])('memakai nama menu samping untuk %s', (path, label) => {
+        mount(path)
+        const trail = within(screen.getByRole('navigation', { name: 'Breadcrumb' }))
+        expect(trail.getByText(label)).toHaveAttribute('aria-current', 'page')
+        expect(label).toBe(NAMA_HALAMAN[path])
+    })
+
+    it('Arsip Aktif menaut ke daftar arsip dari halaman tabnya', () => {
+        mount('/arsip/masuk')
+        expect(screen.getByRole('link', { name: 'Arsip Aktif' })).toHaveAttribute('href', '/arsip')
     })
 
     it('menamai halaman Lacak Surat tanpa tautan perantara yang rusak', () => {

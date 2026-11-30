@@ -1,5 +1,10 @@
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
+// Tab Arsip Aktif yang dibuka bila alamat tidak menyebut tab: tab pertama di
+// halaman Arsip. Semua tautan "daftar arsip" tanpa jenis tertentu memakainya.
+export const TAB_ARSIP_BAWAAN = 'keluar'
+export const ALAMAT_DAFTAR_ARSIP = `/arsip/${TAB_ARSIP_BAWAAN}`
+
 export function readArchiveListQuery(params) {
     const year = params.get('tahun') || 'all'
     const lokasi = params.get('lokasi') || ''

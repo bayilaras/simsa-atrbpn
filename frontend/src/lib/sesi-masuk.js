@@ -16,7 +16,11 @@ export const PESAN_SESI_BERAKHIR = 'Sesi berakhir karena tidak ada aktivitas. Si
 // dikembalikan ke sana setelah masuk lagi. Disimpan di sessionStorage (hanya
 // tab ini, hilang saat tab ditutup), tidak pernah di alamat halaman masuk.
 // Isinya { userId, alamat }: pengguna tab ini dicatat saat masuk, alamatnya
-// diisi saat sesi berakhir. Keluar dengan sengaja menghapus keduanya.
+// diisi saat sesi berakhir. Tab yang belum pernah dipakai masuk mencatat
+// { userId: null, alamat } (mis. tautan QR lokasi atau arsip yang dibuka
+// sebelum masuk), dan alamat itu dipakai oleh siapa pun yang masuk pertama.
+// Keluar dengan sengaja meninggalkan { keluar: true }: halaman pengguna
+// sebelumnya tidak boleh menjadi tujuan pengguna berikutnya.
 const KUNCI_HALAMAN_KEMBALI = 'simsa:halaman-kembali'
 const PANJANG_ALAMAT_MAKS = 2000
 // Hanya untuk mengurai alamat; tidak pernah dihubungi.
@@ -61,9 +65,11 @@ function penyimpananTab() {
 function bacaHalamanKembali() {
     try {
         const catatan = JSON.parse(penyimpananTab()?.getItem(KUNCI_HALAMAN_KEMBALI) ?? 'null')
-        return catatan && typeof catatan === 'object' && typeof catatan.userId === 'string' && catatan.userId
-            ? catatan
-            : null
+        if (!catatan || typeof catatan !== 'object') return null
+        if (typeof catatan.userId === 'string' && catatan.userId) return catatan
+        if (catatan.keluar === true) return { keluar: true }
+        if (catatan.userId === null) return { userId: null, alamat: catatan.alamat }
+        return null
     } catch {
         return null
     }
@@ -78,22 +84,24 @@ function tulisHalamanKembali(catatan) {
 }
 
 /**
- * Sesi berakhir (bukan keluar dengan sengaja): ingat halaman yang sedang dibuka
- * untuk pengguna tab ini. Tidak berbuat apa-apa bila pengguna tab ini tidak
- * diketahui (belum pernah masuk, atau sudah keluar) atau alamatnya tidak aman.
+ * Sesi berakhir (bukan keluar dengan sengaja), atau tab yang belum pernah
+ * dipakai masuk membuka halaman di dalam aplikasi: ingat halaman itu. Tidak
+ * berbuat apa-apa setelah pengguna tab ini keluar dengan sengaja, atau bila
+ * alamatnya tidak aman.
  */
 export function ingatHalamanKembali(alamat) {
     const catatan = bacaHalamanKembali()
     const aman = alamatKembaliAman(alamat)
-    if (!catatan || !aman) return
-    tulisHalamanKembali({ userId: catatan.userId, alamat: aman })
+    if (!aman || catatan?.keluar) return
+    tulisHalamanKembali({ userId: catatan?.userId ?? null, alamat: aman })
 }
 
 /**
  * Pengguna berhasil masuk: catat dia sebagai pengguna tab ini dan kembalikan
- * halaman yang diingat bila yang masuk adalah pengguna yang sama (null bila
- * tidak ada, atau bila pengguna lain yang masuk). Halaman itu langsung
- * dilupakan, jadi hanya dipakai sekali.
+ * halaman yang diingat bila yang masuk adalah pengguna yang sama, atau bila
+ * halaman itu dibuka sebelum ada yang masuk di tab ini (null bila tidak ada,
+ * atau bila pengguna lain yang masuk). Halaman itu langsung dilupakan, jadi
+ * hanya dipakai sekali.
  */
 export function ambilHalamanKembali(userId) {
     const catatan = bacaHalamanKembali()
@@ -102,15 +110,23 @@ export function ambilHalamanKembali(userId) {
         return null
     }
     tulisHalamanKembali({ userId: String(userId), alamat: null })
-    return catatan?.userId === String(userId) ? alamatKembaliAman(catatan.alamat) : null
+    const milikPengguna = catatan?.userId === String(userId) || catatan?.userId === null
+    return milikPengguna ? alamatKembaliAman(catatan.alamat) : null
 }
 
-/** Pengguna keluar dengan sengaja: halaman yang diingat dan pengguna tab ini dilupakan. */
+/**
+ * Pengguna keluar dengan sengaja: halaman yang diingat dan pengguna tab ini
+ * dilupakan, dan halaman yang terbuka saat keluar tidak diingat lagi.
+ */
 export function lupakanHalamanKembali() {
     try {
-        penyimpananTab()?.removeItem(KUNCI_HALAMAN_KEMBALI)
+        penyimpananTab()?.setItem(KUNCI_HALAMAN_KEMBALI, JSON.stringify({ keluar: true }))
     } catch {
-        // Penyimpanan dapat ditolak kebijakan peramban.
+        try {
+            penyimpananTab()?.removeItem(KUNCI_HALAMAN_KEMBALI)
+        } catch {
+            // Penyimpanan dapat ditolak kebijakan peramban.
+        }
     }
 }
 

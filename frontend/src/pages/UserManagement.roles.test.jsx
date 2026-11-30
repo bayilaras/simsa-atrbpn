@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { MemoryRouter } from 'react-router-dom'
 import UserManagement from './UserManagement'
 
 const mocks = vi.hoisted(() => ({
@@ -37,7 +38,7 @@ afterEach(cleanup)
 
 describe('canonical account assignments', () => {
     it('offers two roles and blocks creating an unassigned unit administrator', async () => {
-        render(<UserManagement />)
+        render(<MemoryRouter><UserManagement /></MemoryRouter>)
         await waitFor(() => expect(mocks.getRoles).toHaveBeenCalled())
         fireEvent.click(screen.getByRole('button', { name: 'Tambah Pengguna', exact: true }))
         const dialog = await screen.findByRole('dialog')
@@ -55,7 +56,7 @@ describe('canonical account assignments', () => {
     })
 
     it('explains the password rules in Tambah Pengguna and checks them before calling the server', async () => {
-        render(<UserManagement />)
+        render(<MemoryRouter><UserManagement /></MemoryRouter>)
         await waitFor(() => expect(mocks.getUnitKerja).toHaveBeenCalled())
         fireEvent.click(screen.getByRole('button', { name: 'Tambah Pengguna', exact: true }))
         const dialog = within(await screen.findByRole('dialog'))
@@ -86,7 +87,7 @@ describe('canonical account assignments', () => {
 
     it('keeps account management unavailable to a unit administrator', () => {
         mocks.user = { id: 'unit-1', role: 'admin_unit', unitKerjaId: 'unit-a' }
-        render(<UserManagement />)
+        render(<MemoryRouter><UserManagement /></MemoryRouter>)
         expect(screen.queryByRole('button', { name: 'Tambah Pengguna', exact: true })).not.toBeInTheDocument()
         expect(mocks.getRoles).not.toHaveBeenCalled()
         expect(mocks.listUsers).not.toHaveBeenCalled()

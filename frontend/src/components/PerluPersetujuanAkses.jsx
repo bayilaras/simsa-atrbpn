@@ -1,4 +1,5 @@
 import { useNavigate } from 'react-router-dom'
+import { useKembali } from '@/hooks/use-kembali'
 import { ArrowLeft, LockKeyhole } from 'lucide-react'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -12,6 +13,7 @@ const SEBUTAN = { surat_masuk: 'Surat', surat_keluar: 'Surat', arsip: 'Arsip' }
  */
 export function PerluPersetujuanAkses({ rekaman, daftarPath, daftarLabel }) {
     const navigate = useNavigate()
+    const kembali = useKembali(daftarPath)
     const sebutan = SEBUTAN[rekaman.entityType] || 'Rekaman'
     const mintaAkses = () => navigate('/record-access-grants', {
         state: {
@@ -26,7 +28,7 @@ export function PerluPersetujuanAkses({ rekaman, daftarPath, daftarLabel }) {
 
     return (
         <div className="space-y-6">
-            <Button variant="ghost" onClick={() => navigate(-1)}>
+            <Button variant="ghost" onClick={kembali}>
                 <ArrowLeft className="mr-2 h-4 w-4" />
                 Kembali
             </Button>

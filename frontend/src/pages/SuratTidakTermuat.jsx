@@ -1,4 +1,5 @@
 import { useNavigate } from 'react-router-dom'
+import { useKembali } from '@/hooks/use-kembali'
 import { ArrowLeft, AlertCircle, RefreshCw } from 'lucide-react'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -11,6 +12,7 @@ import { Button } from '@/components/ui/button'
  */
 export function SuratTidakTermuat({ galat, daftarPath, onCobaLagi }) {
     const navigate = useNavigate()
+    const kembali = useKembali(daftarPath)
     const tidakDitemukan = !galat || galat.status === 404
     // Pesan dari services/api.js sudah berbahasa Indonesia; galat lain memakai kalimat umum.
     const pesanGagal = (galat?.status || galat?.code === 'NETWORK_ERROR') && galat.message
@@ -19,7 +21,7 @@ export function SuratTidakTermuat({ galat, daftarPath, onCobaLagi }) {
 
     return (
         <div className="space-y-6">
-            <Button variant="ghost" onClick={() => navigate(-1)}>
+            <Button variant="ghost" onClick={kembali}>
                 <ArrowLeft className="mr-2 h-4 w-4" />
                 Kembali
             </Button>

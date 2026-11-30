@@ -1,6 +1,6 @@
-import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { MemoryRouter } from 'react-router-dom'
+import { Link, MemoryRouter } from 'react-router-dom'
 import RecordAccessGrants from './RecordAccessGrants'
 import UserManagement from './UserManagement'
 import { TAUTAN_AKUN_MENUNGGU, TAUTAN_PERMOHONAN_AKSES } from '@/lib/menunggu-keputusan'
@@ -64,15 +64,35 @@ describe('Persetujuan Akses dari tautan lencana', () => {
 
 describe('Manajemen Pengguna dari tautan lencana', () => {
     it('langsung menyaring akun yang menunggu persetujuan', async () => {
-        window.history.replaceState({}, '', TAUTAN_AKUN_MENUNGGU)
-        render(<UserManagement />)
+        render(<MemoryRouter initialEntries={[TAUTAN_AKUN_MENUNGGU]}><UserManagement /></MemoryRouter>)
         await screen.findByText('calon@example.test')
         expect(mocks.pengguna.listUsers.mock.calls[0][0]).toMatchObject({ role: 'user', isActive: true, page: 1 })
         expect(screen.getByRole('button', { name: 'Menunggu persetujuan', exact: true })).toHaveAttribute('aria-pressed', 'true')
     })
 
+    it('lencana yang diklik saat halaman ini sudah terbuka ikut menyaring', async () => {
+        render(
+            <MemoryRouter initialEntries={['/users']}>
+                <Link to={TAUTAN_AKUN_MENUNGGU}>Lencana akun menunggu</Link>
+                <UserManagement />
+            </MemoryRouter>,
+        )
+        await screen.findByText('calon@example.test')
+        expect(screen.getByRole('button', { name: 'Semua pengguna', exact: true })).toHaveAttribute('aria-pressed', 'true')
+        mocks.pengguna.listUsers.mockClear()
+
+        fireEvent.click(screen.getByRole('link', { name: 'Lencana akun menunggu' }))
+        expect(screen.getByRole('button', { name: 'Menunggu persetujuan', exact: true })).toHaveAttribute('aria-pressed', 'true')
+        await waitFor(() => expect(mocks.pengguna.listUsers).toHaveBeenCalled())
+        expect(mocks.pengguna.listUsers.mock.calls.at(-1)[0]).toMatchObject({ role: 'user', isActive: true, page: 1 })
+
+        // Tombol "Semua pengguna" melepas filter itu dari alamat.
+        fireEvent.click(screen.getByRole('button', { name: 'Semua pengguna', exact: true }))
+        expect(screen.getByRole('button', { name: 'Semua pengguna', exact: true })).toHaveAttribute('aria-pressed', 'true')
+    })
+
     it('tanpa tautan itu menampilkan semua pengguna', async () => {
-        render(<UserManagement />)
+        render(<MemoryRouter initialEntries={['/users']}><UserManagement /></MemoryRouter>)
         await screen.findByText('calon@example.test')
         await waitFor(() => expect(mocks.pengguna.listUsers).toHaveBeenCalled())
         expect(mocks.pengguna.listUsers.mock.calls[0][0]).not.toHaveProperty('role')

@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react'
 import { useParams, useNavigate, Link } from 'react-router-dom'
+import { useKembali } from '@/hooks/use-kembali'
 import {
     Archive, ArrowLeft, ExternalLink, Calendar, MapPin,
     Clock, Shield, User, FileText, Hash, Layers, Info, Tag,
@@ -297,6 +298,7 @@ function ArsipDetailSkeleton() {
 export default function ArsipDetail() {
     const { id } = useParams()
     const navigate = useNavigate()
+    const kembali = useKembali('/arsip')
     const { canWrite } = useAuth()
     const { toast } = useToast()
     const [arsip, setArsip] = useState(null)
@@ -484,7 +486,7 @@ export default function ArsipDetail() {
     if (error || !arsip) {
         return (
             <div className="space-y-6">
-                <Button variant="ghost" onClick={() => navigate(-1)}>
+                <Button variant="ghost" onClick={kembali}>
                     <ArrowLeft className="mr-2 h-4 w-4" /> Kembali
                 </Button>
                 <Card className="border-dashed">
@@ -571,7 +573,7 @@ export default function ArsipDetail() {
                             variant="ghost"
                             size="sm"
                             className="text-white/80 hover:text-white hover:bg-card/10"
-                            onClick={() => navigate(-1)}
+                            onClick={kembali}
                         >
                             <ArrowLeft className="mr-2 h-4 w-4" /> Kembali
                         </Button>

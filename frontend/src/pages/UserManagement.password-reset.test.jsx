@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { MemoryRouter } from 'react-router-dom'
 import UserManagement from './UserManagement'
 
 const state = vi.hoisted(() => ({
@@ -42,14 +43,14 @@ async function row(email) {
 }
 
 async function openReset(email = 'unit@example.test') {
-    render(<UserManagement />)
+    render(<MemoryRouter><UserManagement /></MemoryRouter>)
     fireEvent.click(within(await row(email)).getByRole('menuitem', { name: ACTION }))
     return within(await screen.findByRole('dialog', { name: ACTION }))
 }
 
 describe('pending accounts', () => {
     it('are approved only through Setujui akses, never through Ubah Peran/Unit', async () => {
-        render(<UserManagement />)
+        render(<MemoryRouter><UserManagement /></MemoryRouter>)
         expect(within(await row('pending@example.test')).queryByRole('menuitem', { name: 'Ubah Peran/Unit' })).not.toBeInTheDocument()
         expect(within(await row('pending@example.test')).getByRole('button', { name: /Setujui akses/ })).toBeInTheDocument()
         expect(within(await row('unit@example.test')).getByRole('menuitem', { name: 'Ubah Peran/Unit' })).toBeInTheDocument()
@@ -63,7 +64,7 @@ describe('unit names in user management', () => {
             data: [{ id: 'lama-1', email: 'lama@example.test', name: 'Admin Lama', role: 'admin_dirjen', unitKerjaId: 'ditjen', isActive: true }],
             pagination: { total: 1, totalPages: 1 },
         })
-        render(<UserManagement />)
+        render(<MemoryRouter><UserManagement /></MemoryRouter>)
         await waitFor(() => expect(state.getUnitKerja).toHaveBeenCalled())
         fireEvent.click(within(await row('lama@example.test')).getByRole('menuitem', { name: 'Ubah Peran/Unit' }))
         expect(await screen.findByText('Unit Direktorat Jenderal PTPP ditetapkan otomatis oleh mandat peran.')).toBeInTheDocument()
@@ -73,7 +74,7 @@ describe('unit names in user management', () => {
 
 describe('Super Admin password reset', () => {
     it('offers the action for other approved accounts only', async () => {
-        render(<UserManagement />)
+        render(<MemoryRouter><UserManagement /></MemoryRouter>)
         expect(within(await row('unit@example.test')).getByRole('menuitem', { name: ACTION })).toBeInTheDocument()
         expect(within(await row('off@example.test')).getByRole('menuitem', { name: ACTION })).toBeInTheDocument()
         expect(within(await row('sa@example.test')).queryByRole('menuitem', { name: ACTION })).not.toBeInTheDocument()
