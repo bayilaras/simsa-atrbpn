@@ -5,6 +5,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import api from '@/services/api'
 import { IMPORT_FILE_MAX_BYTES, IMPORT_FILE_TOO_LARGE, IMPORT_PART_TIMEOUT_MS } from '@/lib/google-sheets-import'
 import { outcomeUnknown, runResumableImport } from '@/lib/resumable-import'
+import { usePeringatanSaatSibuk } from '@/hooks/use-peringatan-saat-sibuk'
 
 const labels = { 'surat-masuk': 'Surat Masuk', 'surat-keluar': 'Surat Keluar', arsip: 'Arsip' }
 // Arsip tidak dapat dihapus dari aplikasi (DELETE /api/arsip/:id dinonaktifkan)
@@ -47,6 +48,8 @@ function CsvImportForm({ type, unitKerjaId, onImportComplete, onBusyChange }) {
     const [file, setFile] = useState(null)
     const [result, setResult] = useState(null)
     const [busy, setBusy] = useState(false)
+    // Muat ulang atau menutup tab di tengah impor menghentikannya.
+    usePeringatanSaatSibuk(busy)
     const [error, setError] = useState('')
     // Records processed so far by a resumable import, of the previewed total.
     const [progress, setProgress] = useState(null)

@@ -71,3 +71,34 @@ it('membatasi isian sesuai skema server', () => {
     expect(screen.getByPlaceholderText('Catatan tambahan...')).toHaveAttribute('maxlength', '2000')
     expect(screen.getByRole('spinbutton')).toHaveAttribute('max', '100')
 })
+
+// F9: jumlah rangkap disimpan sebagai teks mentah selama diketik (bukan NaN)
+// dan diubah menjadi bilangan saat dikirim, dengan validasi.
+async function isiSampaiKirim(jumlah) {
+    const view = render(<MemoryRouter><LayananArsipCreate /></MemoryRouter>)
+    fireEvent.click(screen.getByRole('button', { name: 'Cari Arsip' }))
+    fireEvent.click(await screen.findByRole('button', { name: /B-001\/2026/ }))
+    fireEvent.change(screen.getByLabelText('Jumlah Rangkap'), { target: { value: jumlah } })
+    fireEvent.change(screen.getByPlaceholderText('Jelaskan keperluan pengajuan layanan ini...'), { target: { value: 'Keperluan uji' } })
+    fireEvent.submit(view.container.querySelector('form'))
+    return view
+}
+
+it('jumlah rangkap dikirim sebagai bilangan', async () => {
+    mocks.create.mockResolvedValue({})
+    await isiSampaiKirim('3')
+    await waitFor(() => expect(mocks.create).toHaveBeenCalledWith(expect.objectContaining({ jumlahRangkap: 3 })))
+})
+
+it('jumlah rangkap yang dikosongkan tetap kosong dan ditolak sebelum dikirim', async () => {
+    await isiSampaiKirim('')
+    expect(screen.getByLabelText('Jumlah Rangkap')).toHaveValue(null)
+    await waitFor(() => expect(pesanGagal()?.description).toBe('Jumlah rangkap wajib diisi (1 sampai 100).'))
+    expect(mocks.create).not.toHaveBeenCalled()
+})
+
+it('jumlah rangkap di luar batas ditolak sebelum dikirim', async () => {
+    await isiSampaiKirim('101')
+    await waitFor(() => expect(pesanGagal()?.description).toBe('Jumlah rangkap harus 1 sampai 100.'))
+    expect(mocks.create).not.toHaveBeenCalled()
+})

@@ -65,3 +65,22 @@ it('penolakan server menampilkan pesannya, bukan nama kelas galat', async () => 
     fireEvent.click(screen.getByRole('button', { name: 'Hapus' }))
     await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith(expect.objectContaining({ description: 'Alasan minimal 10 karakter', variant: 'destructive' })))
 })
+
+// F10: dialog hapus baru tertutup setelah server berhasil; saat gagal dialog tetap
+// terbuka dan alasan yang sudah diketik tidak hilang.
+it('hapus yang gagal membiarkan dialog terbuka dengan alasan tetap terisi', async () => {
+    mocks.keluar.delete.mockRejectedValue(Object.assign(new Error('Server sedang bermasalah'), { status: 500 }))
+    await bukaDialogHapus()
+    fireEvent.change(screen.getByLabelText(/^Alasan penghapusan/), { target: { value: 'Draf ganda, dibuat ulang' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Hapus' }))
+    await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith(expect.objectContaining({ variant: 'destructive' })))
+    expect(screen.getByRole('alertdialog')).toBeInTheDocument()
+    expect(screen.getByLabelText(/^Alasan penghapusan/)).toHaveValue('Draf ganda, dibuat ulang')
+})
+
+it('hapus yang berhasil menutup dialog', async () => {
+    await bukaDialogHapus()
+    fireEvent.change(screen.getByLabelText(/^Alasan penghapusan/), { target: { value: 'Draf ganda, dibuat ulang' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Hapus' }))
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())
+})

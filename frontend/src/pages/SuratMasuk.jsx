@@ -73,7 +73,8 @@ import {
 } from "@/components/ui/pagination";
 import { TableSkeleton } from '@/components/skeletons';
 import suratMasukService from '@/services/surat-masuk.service';
-import settingsService from '@/services/settings.service';
+import { useDaftarUnitKerja } from '@/hooks/use-daftar-unit-kerja';
+import { GagalMuatUnitKerja } from '@/components/GagalMuatUnitKerja';
 import { format } from 'date-fns';
 import { id as localeId } from 'date-fns/locale';
 import { PageHeader } from '@/components/PageHeader'
@@ -118,7 +119,6 @@ export default function SuratMasuk() {
     const statsSeqRef = useRef(0);
 
     // Unit kerja filter for super admin
-    const [unitKerjaList, setUnitKerjaList] = useState([]);
     const [selectedUnitKerja, setSelectedUnitKerja] = useState(isSuperAdmin ? teksTersimpan(awal.unit, 'all') : (resolveEffectiveUnitKerjaId(user) || undefined));
 
     // Filter states
@@ -151,6 +151,7 @@ export default function SuratMasuk() {
     const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
     const [selectedSurat, setSelectedSurat] = useState(null);
     const [alasanHapus, setAlasanHapus] = useState('');
+    const [sedangMenghapus, setSedangMenghapus] = useState(false);
     // Super Admin: 'daftar' atau 'terhapus' (surat yang dihapus dan dapat dipulihkan).
     const [tampilan, setTampilan] = useState('daftar');
 
@@ -158,13 +159,7 @@ export default function SuratMasuk() {
     // bagi peran lain baru dimuat saat panel filter pertama kali dibuka.
     const [daftarUnitDiminta, setDaftarUnitDiminta] = useState(false);
     const perluDaftarUnit = isSuperAdmin || daftarUnitDiminta;
-    useEffect(() => {
-        if (perluDaftarUnit) {
-            settingsService.getAllUnitKerja().then(result => {
-                setUnitKerjaList(result.data || result || []);
-            }).catch(err => console.error('Failed to load unit kerja list:', err));
-        }
-    }, [perluDaftarUnit]);
+    const { daftar: unitKerjaList, gagal: unitKerjaGagal, cobaLagi: muatUlangUnitKerja } = useDaftarUnitKerja(perluDaftarUnit);
 
     // Resolve effective unitKerjaId
     const resolvedUnitKerjaId = isSuperAdmin
@@ -348,7 +343,12 @@ export default function SuratMasuk() {
         }
     };
 
-    const handleDelete = async () => {
+    // Dialog hapus hanya ditutup setelah server berhasil menghapus; saat gagal
+    // dialog tetap terbuka dan alasan yang sudah diketik tidak hilang.
+    const handleDelete = async (event) => {
+        event?.preventDefault?.();
+        if (sedangMenghapus) return;
+        setSedangMenghapus(true);
         try {
             await suratMasukService.delete(selectedSurat.id, { alasan: alasanHapus.trim() });
             toast({
@@ -356,6 +356,7 @@ export default function SuratMasuk() {
                 description: `Surat ${selectedSurat.nomorSurat} telah dihapus`,
             });
             setDeleteDialogOpen(false);
+            setAlasanHapus('');
             refreshAll();
         } catch (error) {
             toast({
@@ -363,6 +364,8 @@ export default function SuratMasuk() {
                 description: pesanGalat(error, 'Gagal menghapus surat'),
                 variant: 'destructive',
             });
+        } finally {
+            setSedangMenghapus(false);
         }
     };
 
@@ -383,6 +386,7 @@ export default function SuratMasuk() {
                 description="Kelola dan pantau surat masuk unit kerja Anda"
                 actions={<>
                 {/* Unit Kerja Selector for Super Admin */}
+                {isSuperAdmin && unitKerjaGagal && unitKerjaList.length === 0 && <GagalMuatUnitKerja onCobaLagi={muatUlangUnitKerja} />}
                 {isSuperAdmin && unitKerjaList.length > 0 && (
                     <div className="w-full space-y-1.5 sm:w-auto">
                         <label htmlFor="surat-masuk-unit-kerja" className="flex items-center gap-2 text-xs font-semibold text-muted-foreground">
@@ -903,7 +907,7 @@ export default function SuratMasuk() {
             />
 
             {/* Delete Confirmation Dialog */}
-            <AlertDialog open={deleteDialogOpen} onOpenChange={(open) => { setDeleteDialogOpen(open); if (!open) setAlasanHapus(''); }}>
+            <AlertDialog open={deleteDialogOpen} onOpenChange={(open) => { if (sedangMenghapus) return; setDeleteDialogOpen(open); if (!open) setAlasanHapus(''); }}>
                 <AlertDialogContent>
                     <AlertDialogHeader>
                         <AlertDialogTitle>Hapus Surat Masuk?</AlertDialogTitle>
@@ -923,13 +927,13 @@ export default function SuratMasuk() {
                         />
                     </div>
                     <AlertDialogFooter>
-                        <AlertDialogCancel>Batal</AlertDialogCancel>
+                        <AlertDialogCancel disabled={sedangMenghapus}>Batal</AlertDialogCancel>
                         <AlertDialogAction
                             onClick={handleDelete}
-                            disabled={alasanHapus.trim().length < 10}
+                            disabled={sedangMenghapus || alasanHapus.trim().length < 10}
                             className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
                         >
-                            Hapus
+                            {sedangMenghapus ? 'Menghapus...' : 'Hapus'}
                         </AlertDialogAction>
                     </AlertDialogFooter>
                 </AlertDialogContent>

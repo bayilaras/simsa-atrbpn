@@ -161,3 +161,21 @@ describe('DistributeDialog', () => {
         expect(await screen.findByText(/Permohonan akses disposisi akan diajukan/)).toBeInTheDocument()
     })
 })
+
+// A5: daftar unit tujuan yang gagal dimuat tidak boleh tampil sebagai dialog
+// tanpa pilihan; pengguna diberi tahu dan dapat mencoba lagi.
+describe('DistributeDialog — daftar unit gagal dimuat', () => {
+    it('menampilkan pemberitahuan, lalu Coba lagi memunculkan unit tujuan', async () => {
+        vi.spyOn(console, 'error').mockImplementation(() => {})
+        mocks.getDistributableUnits
+            .mockRejectedValueOnce(new Error('Tidak dapat terhubung ke server.'))
+            .mockResolvedValue([{ id: 'dir_bppt', name: 'Dit. BPPT', unitType: 'direktorat' }])
+        tampil()
+        expect(await screen.findByText('Daftar unit tujuan gagal dimuat.')).toBeInTheDocument()
+        fireEvent.click(screen.getByRole('button', { name: 'Coba lagi' }))
+        expect(await screen.findByRole('checkbox', { name: 'Dit. BPPT' })).toBeInTheDocument()
+        expect(screen.queryByText('Daftar unit tujuan gagal dimuat.')).toBeNull()
+        expect(mocks.getDistributableUnits).toHaveBeenCalledTimes(2)
+        console.error.mockRestore()
+    })
+})

@@ -18,6 +18,7 @@ import { pesanGalat } from '@/lib/pesan-galat'
 import { useKonfirmasi } from '@/hooks/use-konfirmasi'
 import { Link } from 'react-router-dom'
 import { rincianArsipLokasi, tautanArsipLokasi } from '@/components/arsip/lokasi-simpan'
+import { bacaBilanganBulat } from '@/lib/isian-angka'
 
 // Level configuration
 const LEVEL_CONFIG = {
@@ -277,13 +278,31 @@ export default function StorageLocations() {
     // Handle save
     const handleSave = async () => {
         if (!unitKerjaId || saving) return
+        // Kapasitas hanya berlaku untuk box; isian teks diubah menjadi bilangan di sini.
+        const kapasitas = formData.level === 'box'
+            ? bacaBilanganBulat(formData.capacity, { label: 'Kapasitas', min: 1 })
+            : { kosong: true }
+        if (kapasitas.galat) {
+            toast({ variant: 'destructive', title: 'Kapasitas tidak valid', description: kapasitas.galat })
+            return
+        }
+        // Server belum dapat mengosongkan kapasitas yang sudah terisi. Daripada
+        // diam-diam tidak tersimpan, pengguna diberi tahu.
+        if (kapasitas.kosong && editMode && currentItem?.capacity != null && formData.level === 'box') {
+            toast({
+                variant: 'destructive',
+                title: 'Kapasitas belum dapat dikosongkan',
+                description: `Kapasitas box ini ${currentItem.capacity}. Isi jumlah maksimum arsip (minimal 1), atau biarkan nilai lama.`,
+            })
+            return
+        }
         setSaving(true)
         try {
             const data = {
                 ...formData,
                 unitKerjaId,
-                // Omit capacity when empty (backend rejects null via .positive()).
-                capacity: formData.capacity ? parseInt(formData.capacity) : undefined,
+                // Kapasitas kosong tidak dikirim (server menolak null).
+                capacity: kapasitas.kosong ? undefined : kapasitas.nilai,
             }
 
             if (editMode && currentItem) {
@@ -611,6 +630,8 @@ export default function StorageLocations() {
                                 <Input
                                     id="capacity"
                                     type="number"
+                                    inputMode="numeric"
+                                    min="1"
                                     value={formData.capacity}
                                     onChange={(e) => setFormData({ ...formData, capacity: e.target.value })}
                                     className="sm:col-span-3"
