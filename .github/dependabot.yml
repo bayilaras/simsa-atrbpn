@@ -43,9 +43,15 @@ updates:
         # Kenaikan berikutnya bisa membawa perubahan skema serupa, jadi datang
         # sebagai PR tersendiri dan tidak menahan grup ini. Bukan `ignore`: PR
         # keamanan tetap tiba.
+        #
+        # PGlite (hanya untuk test) menaikkan versi PostgreSQL di rilis minor
+        # 0.x: 0.6 membawa PostgreSQL 19, di luar rentang 16-18 yang diterima
+        # scripts/neon-database-policy.mjs dan diuji matriks CI. Kenaikan
+        # semacam itu ditinjau tersendiri bersama kebijakan versi Neon.
         exclude-patterns:
           - "better-auth"
           - "@better-auth/*"
+          - "@electric-sql/pglite"
 
   - package-ecosystem: "npm"
     directory: "/frontend"
