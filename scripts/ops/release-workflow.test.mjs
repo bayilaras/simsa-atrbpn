@@ -4,7 +4,8 @@ import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 
-const yaml = createRequire(resolve(import.meta.dirname, '../../frontend/package.json'))('js-yaml');
+// js-yaml is a root devDependency (package.json at the repository root).
+const yaml = createRequire(import.meta.url)('js-yaml');
 const source = await readFile(resolve(import.meta.dirname, '../../.github/workflows/release-vercel.yml'), 'utf8');
 const workflow = yaml.load(source);
 const jobs = workflow.jobs;

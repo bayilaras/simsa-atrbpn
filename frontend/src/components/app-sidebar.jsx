@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import {
     LayoutDashboard,
@@ -283,8 +283,25 @@ const menuGroups = [
 
 import { useAuth } from '@/context/AuthContext'
 
-function SidebarSection({ label, primary, active, compact, children }) {
-    const [open, setOpen] = useState(active)
+// Bagian dan submenu mengikuti halaman: setiap kali alamat berganti, yang
+// memuat halaman aktif terbuka dan yang lain tertutup. Keadaan ini disetel
+// ulang di sini, bukan dengan key berisi pathname, agar seluruh menu tidak
+// dipasang ulang pada setiap navigasi.
+function useTerbukaPerHalaman(aktif, pathname) {
+    const [keadaan, setKeadaan] = useState({ pathname, open: aktif })
+    if (keadaan.pathname !== pathname) setKeadaan({ pathname, open: aktif })
+    const open = keadaan.pathname === pathname ? keadaan.open : aktif
+    const setOpen = useCallback((next) => setKeadaan({ pathname, open: next }), [pathname])
+    return [open, setOpen]
+}
+
+function CollapsiblePerHalaman({ aktif, pathname, ...props }) {
+    const [open, setOpen] = useTerbukaPerHalaman(aktif, pathname)
+    return <Collapsible open={open} onOpenChange={setOpen} {...props} />
+}
+
+function SidebarSection({ label, primary, active, pathname, compact, children }) {
+    const [open, setOpen] = useTerbukaPerHalaman(active, pathname)
     if (primary) return <SidebarGroup>
         <SidebarGroupLabel className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">{label}</SidebarGroupLabel>
         {children}
@@ -355,7 +372,7 @@ export function AppSidebar() {
             <SidebarHeader className="border-b border-sidebar-border">
                 <div className="flex items-center gap-2.5 px-2 py-2.5">
                     <img
-                        src="/logo-simsa.png"
+                        src="/logo-simsa-96.png"
                         alt=""
                         className="h-8 w-8 shrink-0 rounded-md bg-card p-1 ring-1 ring-sidebar-border"
                     />
@@ -379,12 +396,12 @@ export function AppSidebar() {
                             .filter((item) => !item.subItems || item.subItems.length > 0)
                         if (visibleItems.length === 0) return null
                         return (
-                            <SidebarSection key={`${group.label}:${location.pathname}`} label={group.label} primary={groupIndex < 2} active={visibleItems.some(isParentActive)} compact={state === 'collapsed' && !isMobile}>
+                            <SidebarSection key={group.label} label={group.label} primary={groupIndex < 2} active={visibleItems.some(isParentActive)} pathname={location.pathname} compact={state === 'collapsed' && !isMobile}>
                                 <SidebarGroupContent>
                                     <SidebarMenu>
                                         {visibleItems.map((item) => (
                                             item.subItems ? (
-                                                <Collapsible key={item.title} asChild defaultOpen={isParentActive(item)} className="group/collapsible">
+                                                <CollapsiblePerHalaman key={item.title} asChild aktif={isParentActive(item)} pathname={location.pathname} className="group/collapsible">
                                                     <SidebarMenuItem>
                                                         <CollapsibleTrigger asChild>
                                                             <SidebarMenuButton tooltip={item.title} isActive={isParentActive(item)}>
@@ -421,7 +438,7 @@ export function AppSidebar() {
                                                             </SidebarMenuSub>
                                                         </CollapsibleContent>
                                                     </SidebarMenuItem>
-                                                </Collapsible>
+                                                </CollapsiblePerHalaman>
                                             ) : (
                                                 <SidebarMenuItem key={item.title}>
                                                     <SidebarMenuButton asChild tooltip={item.title} isActive={isActive(item.url)}>

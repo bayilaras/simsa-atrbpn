@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback } from 'react'
+import { lazy, Suspense, useState, useEffect, useRef, useCallback } from 'react'
 import { useReducedMotion } from '@/hooks/use-reduced-motion'
 import { usePersetujuanMenungguCount } from '@/hooks/use-persetujuan-menunggu-count'
 import { useMenungguKeputusanCount } from '@/hooks/use-menunggu-keputusan-count'
@@ -22,20 +22,6 @@ import {
     DropdownMenuItem,
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import {
-    Chart as ChartJS,
-    CategoryScale,
-    LinearScale,
-    PointElement,
-    LineElement,
-    BarElement,
-    ArcElement,
-    Title,
-    Tooltip,
-    Legend,
-    Filler,
-} from 'chart.js'
-import { Line, Bar, Doughnut } from 'react-chartjs-2'
 import { Link, useNavigate, useLocation } from 'react-router-dom'
 import dashboardService from '@/services/dashboard.service'
 import { useDaftarUnitKerja } from '@/hooks/use-daftar-unit-kerja'
@@ -50,19 +36,19 @@ import appConfig from '@/lib/app-config';
 import { resolveEffectiveUnitKerjaId } from '@/lib/unit-kerja-scope';
 import { useNamaUnitKerja } from '@/hooks/use-nama-unit-kerja';
 import { kelompokSiklusArsip } from '@/lib/kelompok-siklus-arsip';
+import { muatHalaman } from '@/lib/muat-halaman';
 
-ChartJS.register(
-    CategoryScale,
-    LinearScale,
-    PointElement,
-    LineElement,
-    BarElement,
-    ArcElement,
-    Title,
-    Tooltip,
-    Legend,
-    Filler
-)
+// Chart.js dimuat terpisah: kartu statistik dan daftar tampil tanpa menunggu
+// berkas grafik (components/dashboard/GrafikDashboard.jsx).
+const GrafikDashboard = lazy(muatHalaman(() => import('@/components/dashboard/GrafikDashboard')))
+
+function Grafik(props) {
+    return (
+        <Suspense fallback={<div aria-hidden="true" className="h-full min-h-[150px] w-full animate-pulse rounded-md bg-muted/40" />}>
+            <GrafikDashboard {...props} />
+        </Suspense>
+    )
+}
 
 const baseChartOptions = {
     responsive: true,
@@ -557,7 +543,8 @@ export default function Dashboard() {
                                 <CardContent>
                                     <div className="min-w-0 h-[250px] sm:h-[300px] w-full mt-4">
                                         {chartData && (
-                                            <Line
+                                            <Grafik
+                                                jenis="garis"
                                                 role="img"
                                                 aria-label="Grafik perbandingan jumlah surat masuk dan surat keluar selama 12 bulan terakhir"
                                                 data={chartData}
@@ -576,7 +563,8 @@ export default function Dashboard() {
                                 </CardHeader>
                                 <CardContent>
                                     <div style={{ height: Math.max(200, (unitKerjaStats?.length || 3) * 60) + 'px' }}>
-                                        <Bar
+                                        <Grafik
+                                            jenis="batang"
                                             role="img"
                                             aria-label={`Grafik volume surat per unit kerja pada tahun ${unitKerjaYear}`}
                                             data={unitKerjaChartData}
@@ -731,7 +719,8 @@ export default function Dashboard() {
                                     </CardHeader>
                                     <CardContent>
                                         <div className="h-[200px] flex items-center justify-center">
-                                            <Doughnut
+                                            <Grafik
+                                                jenis="donat"
                                                 role="img"
                                                 aria-label="Grafik status siklus arsip"
                                                 data={{

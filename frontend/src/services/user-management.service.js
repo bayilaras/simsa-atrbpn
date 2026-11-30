@@ -30,7 +30,7 @@ const userManagementService = {
      * Get user by ID
      */
     async getUserById(userId) {
-        const response = await api.get(`/api/users/${userId}`);
+        const response = await api.get(`/api/users/${encodeURIComponent(userId)}`);
         return response;
     },
 
@@ -38,7 +38,7 @@ const userManagementService = {
      * Update user (role, unitKerjaId, isActive)
      */
     async updateUser(userId, data) {
-        const response = await api.put(`/api/users/${userId}`, data);
+        const response = await api.put(`/api/users/${encodeURIComponent(userId)}`, data);
         return response;
     },
 
@@ -47,7 +47,7 @@ const userManagementService = {
      * The server revokes all of that user's sessions.
      */
     async resetPassword(userId, newPassword) {
-        const response = await api.post(`/api/users/${userId}/password`, { newPassword });
+        const response = await api.post(`/api/users/${encodeURIComponent(userId)}/password`, { newPassword });
         return response;
     },
 
@@ -55,7 +55,7 @@ const userManagementService = {
      * Deactivate user (soft delete)
      */
     async deactivateUser(userId) {
-        const response = await api.delete(`/api/users/${userId}`);
+        const response = await api.delete(`/api/users/${encodeURIComponent(userId)}`);
         return response;
     },
 

@@ -33,7 +33,7 @@ export const storageLocationService = {
      * Get single storage location by ID
      */
     getById: async (id, unitKerjaId) => {
-        const response = await api.get(`${BASE_URL}/${id}`, { unitKerjaId: requireUnitKerjaId(unitKerjaId) });
+        const response = await api.get(`${BASE_URL}/${encodeURIComponent(id)}`, { unitKerjaId: requireUnitKerjaId(unitKerjaId) });
         return response.data;
     },
 
@@ -52,7 +52,7 @@ export const storageLocationService = {
      * Update storage location
      */
     update: async (id, data, unitKerjaId) => {
-        const response = await api.put(scopedPath(`${BASE_URL}/${id}`, unitKerjaId), data);
+        const response = await api.put(scopedPath(`${BASE_URL}/${encodeURIComponent(id)}`, unitKerjaId), data);
         return response.data;
     },
 
@@ -60,7 +60,7 @@ export const storageLocationService = {
      * Delete storage location
      */
     delete: async (id, unitKerjaId) => {
-        const response = await api.delete(scopedPath(`${BASE_URL}/${id}`, unitKerjaId));
+        const response = await api.delete(scopedPath(`${BASE_URL}/${encodeURIComponent(id)}`, unitKerjaId));
         return response.data;
     },
 
@@ -68,7 +68,7 @@ export const storageLocationService = {
      * Generate QR code for storage location
      */
     generateQR: async (id, unitKerjaId) => {
-        return await api.get(`${BASE_URL}/${id}/qr`, { unitKerjaId: requireUnitKerjaId(unitKerjaId) });
+        return await api.get(`${BASE_URL}/${encodeURIComponent(id)}/qr`, { unitKerjaId: requireUnitKerjaId(unitKerjaId) });
     },
 };
 

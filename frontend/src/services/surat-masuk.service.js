@@ -40,7 +40,7 @@ export const suratMasukService = {
 
     // Get single surat masuk by ID
     async getById(id) {
-        const response = await api.get(`/api/surat-masuk/${id}`);
+        const response = await api.get(`/api/surat-masuk/${encodeURIComponent(id)}`);
         return response.data;
     },
 
@@ -121,18 +121,18 @@ export const suratMasukService = {
             ...(fileOriginalName && { fileOriginalName }),
         };
 
-        const response = await api.put(`/api/surat-masuk/${id}`, payload, ...(payload.filePath ? [{ timeoutMs: 60_000 }] : []));
+        const response = await api.put(`/api/surat-masuk/${encodeURIComponent(id)}`, payload, ...(payload.filePath ? [{ timeoutMs: 60_000 }] : []));
         return response.data;
     },
 
     // Delete surat masuk (alasan wajib dicatat -- T13/T24-3)
     async delete(id, { alasan } = {}) {
-        await api.delete(`/api/surat-masuk/${id}`, alasan ? { alasan } : undefined);
+        await api.delete(`/api/surat-masuk/${encodeURIComponent(id)}`, alasan ? { alasan } : undefined);
     },
 
     // Archive surat masuk (creates arsip record with full metadata)
     async archive(id, metadata = {}) {
-        const response = await api.post(`/api/surat-masuk/${id}/archive-full`, metadata);
+        const response = await api.post(`/api/surat-masuk/${encodeURIComponent(id)}/archive-full`, metadata);
         return response.data;
     },
 

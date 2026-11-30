@@ -11,7 +11,7 @@ export const arsipTerjagaService = {
 
     // Get single arsip terjaga
     async findById(id) {
-        return api.get(`${BASE_URL}/${id}`);
+        return api.get(`${BASE_URL}/${encodeURIComponent(id)}`);
     },
 
     // Get statistics
@@ -40,26 +40,26 @@ export const arsipTerjagaService = {
 
     // Update
     async update(id, data) {
-        return api.put(`${BASE_URL}/${id}`, data);
+        return api.put(`${BASE_URL}/${encodeURIComponent(id)}`, data);
     },
 
     // Report to ANRI
     async markAsReported(id, nomorLaporan, tanggalPelaporan) {
-        return api.put(`${BASE_URL}/${id}/report`, { nomorLaporan, tanggalPelaporan });
+        return api.put(`${BASE_URL}/${encodeURIComponent(id)}/report`, { nomorLaporan, tanggalPelaporan });
     },
 
-    getReports(id) { return api.get(`${BASE_URL}/${id}/reports`); },
-    createReport(id, data) { return api.post(`${BASE_URL}/${id}/reports`, data); },
-    transitionReport(id, reportId, data) { return api.post(`${BASE_URL}/${id}/reports/${reportId}/transitions`, data); },
+    getReports(id) { return api.get(`${BASE_URL}/${encodeURIComponent(id)}/reports`); },
+    createReport(id, data) { return api.post(`${BASE_URL}/${encodeURIComponent(id)}/reports`, data); },
+    transitionReport(id, reportId, data) { return api.post(`${BASE_URL}/${encodeURIComponent(id)}/reports/${encodeURIComponent(reportId)}/transitions`, data); },
     uploadEvidence(arsipId, file) {
         return uploadArsipAttachment(arsipId, file);
     },
     downloadEvidence(attachmentId) {
-        return api.get(`/api/files/attachment/${attachmentId}`, { download: 1 }, { responseType: 'blob' });
+        return api.get(`/api/files/attachment/${encodeURIComponent(attachmentId)}`, { download: 1 }, { responseType: 'blob' });
     },
 
     // Delete
     async delete(id) {
-        return api.delete(`${BASE_URL}/${id}`);
+        return api.delete(`${BASE_URL}/${encodeURIComponent(id)}`);
     },
 };

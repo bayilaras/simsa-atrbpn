@@ -31,7 +31,7 @@ export const reportService = {
 
     // Export Reports
     exportReport: async (type, format, params) => {
-        const blob = await api.get(`${API_BASE}/export/${type}/${format}`, scopedParams(params), {
+        const blob = await api.get(`${API_BASE}/export/${encodeURIComponent(type)}/${encodeURIComponent(format)}`, scopedParams(params), {
             responseType: 'blob',
         });
         const downloadUrl = window.URL.createObjectURL(blob);

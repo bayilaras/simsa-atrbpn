@@ -14,6 +14,7 @@ import App from './App.jsx'
 import appConfig from './lib/app-config'
 import { authService } from './services/auth.service'
 import { pembaruanAplikasi } from './lib/pembaruan-aplikasi'
+import { mulaiMuatHalamanAwal } from './lib/muat-halaman-awal'
 
 document.title = appConfig.name
 
@@ -22,6 +23,9 @@ document.title = appConfig.name
 // AuthProvider, the only consumer) may mount. Every build is a full Better
 // Auth build; vite.config.js rejects anything else.
 authService.prefetchSession()
+// The Dashboard chunk downloads alongside the session check instead of after
+// it (lib/muat-halaman-awal.js).
+mulaiMuatHalamanAwal(window.location.pathname)
 
 // Register the PWA service worker. registerType 'prompt': a new version waits
 // until the user presses Muat ulang on the notice, so a form with unsaved

@@ -4,7 +4,8 @@ import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 
-const yaml = createRequire(resolve(import.meta.dirname, '../../frontend/package.json'))('js-yaml');
+// js-yaml is a root devDependency (package.json at the repository root).
+const yaml = createRequire(import.meta.url)('js-yaml');
 const load = async name => {
   const source = await readFile(resolve(import.meta.dirname, '../../.github/workflows', name), 'utf8');
   return { source, workflow: yaml.load(source) };

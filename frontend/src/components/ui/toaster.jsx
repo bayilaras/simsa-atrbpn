@@ -5,7 +5,7 @@ export function Toaster() {
     const { toasts, dismiss } = useToast()
 
     // data-wilayah-pemberitahuan: menekan toast tidak menutup dialog yang sedang
-    // terbuka (components/ui/dialog.tsx). Atribut itu juga ada pada tiap toast
+    // terbuka (components/ui/dialog.jsx). Atribut itu juga ada pada tiap toast
     // karena dialog memeriksanya setelah klik selesai, saat toast yang ditutup
     // sudah dilepas dari wadahnya. Tiap toast memakai pointer-events-auto
     // sehingga tetap dapat ditekan selagi dialog mematikan klik di luar dirinya.

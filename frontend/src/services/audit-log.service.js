@@ -39,7 +39,7 @@ const auditLogService = {
      * Get entity history
      */
     async getEntityHistory(entityType, entityId) {
-        return api.get(`/api/audit-log/${entityType}/${entityId}`);
+        return api.get(`/api/audit-log/${encodeURIComponent(entityType)}/${encodeURIComponent(entityId)}`);
     },
 };
 

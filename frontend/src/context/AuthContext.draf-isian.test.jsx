@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AuthProvider, useAuth } from './AuthContext'
 import { aturUlangKontakServer } from '../lib/sesi-masuk'
 import { bacaDrafIsian, kunciDrafIsian, tulisDrafIsian } from '../lib/draf-isian'
+import { kunciFilterArsip } from '../lib/filter-arsip-tersimpan'
 
 // Draf isian formulir bertahan saat sesi berakhir (tidak aktif atau ditolak
 // server) agar dapat dipulihkan setelah masuk kembali, tetapi dihapus saat
@@ -85,5 +86,25 @@ describe('draf isian dan akhir sesi', () => {
         await masuk()
         expect(bacaDrafIsian(milikLain)).toBeNull()
         expect(bacaDrafIsian(KUNCI)).not.toBeNull()
+    })
+})
+
+describe('filter pencarian arsip tersimpan', () => {
+    it('dihapus saat pengguna menekan Keluar', async () => {
+        await masuk()
+        window.localStorage.setItem(kunciFilterArsip('u-1'), JSON.stringify([{ name: 'Sengketa', filters: { search: 'nama pihak' } }]))
+        await act(async () => { await auth.signOut({ type: 'click' }) })
+        expect(window.localStorage.getItem(kunciFilterArsip('u-1'))).toBeNull()
+    })
+
+    it('tetap ada saat sesi berakhir, dan filter pengguna lain dihapus saat seseorang masuk', async () => {
+        window.localStorage.setItem(kunciFilterArsip('u-lain'), '[]')
+        window.localStorage.setItem(kunciFilterArsip('u-1'), '[]')
+        await masuk()
+        expect(window.localStorage.getItem(kunciFilterArsip('u-lain'))).toBeNull()
+        await lewati(30 * MENIT)
+        expect(service.signOut).toHaveBeenCalledOnce()
+        expect(window.localStorage.getItem(kunciFilterArsip('u-1'))).toBe('[]')
+        window.localStorage.clear()
     })
 })

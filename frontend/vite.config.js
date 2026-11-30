@@ -144,7 +144,10 @@ export default defineConfig(({ command, mode }) => {
         // still fetches any other subset on demand through unicode-range.
         // PDF.js is fetched only when a letter form reads a chosen PDF (an
         // optional module), so it is left out of every installation's precache.
-        globIgnores: ['**/inter-{cyrillic,cyrillic-ext,greek,greek-ext,vietnamese}-*.woff2', '**/vendor-pdfjs-*.js', '**/pdf.worker.*.js'],
+        // Home-screen icons (manifest, apple-touch-icon) are read once when
+        // the app is installed, and the 220 px logo-simsa.png is kept only as
+        // their source; the pages show logo-simsa-96.png.
+        globIgnores: ['**/inter-{cyrillic,cyrillic-ext,greek,greek-ext,vietnamese}-*.woff2', '**/vendor-pdfjs-*.js', '**/pdf.worker.*.js', 'logo-simsa.png', 'icons/icon-{192,512}.png', 'icons/apple-touch-icon.png'],
       },
       devOptions: {
         enabled: true,

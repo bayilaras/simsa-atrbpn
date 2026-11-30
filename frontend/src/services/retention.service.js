@@ -31,12 +31,12 @@ const retentionService = {
 
     // Suspend retention/disposal processing for an archive
     placeLegalHold: async (archiveId, unitKerjaId, reason) => {
-        return await api.put(`${BASE_URL}/${archiveId}/hold`, { unitKerjaId: requireUnitKerjaId(unitKerjaId), reason });
+        return await api.put(`${BASE_URL}/${encodeURIComponent(archiveId)}/hold`, { unitKerjaId: requireUnitKerjaId(unitKerjaId), reason });
     },
 
     // Release a legal hold with a separately audited reason
     releaseLegalHold: async (archiveId, unitKerjaId, reason) => {
-        return await api.put(`${BASE_URL}/${archiveId}/release`, { unitKerjaId: requireUnitKerjaId(unitKerjaId), reason });
+        return await api.put(`${BASE_URL}/${encodeURIComponent(archiveId)}/release`, { unitKerjaId: requireUnitKerjaId(unitKerjaId), reason });
     },
 
     // Generate disposal report

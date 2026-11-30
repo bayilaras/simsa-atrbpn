@@ -98,6 +98,19 @@ describe('sidebar task groups', () => {
         expect(screen.getByRole('button', { name: 'Administrasi', exact: true })).toHaveAttribute('aria-expanded', 'true')
         expect(screen.getByRole('link', { name: 'Manajemen Pengguna' })).toHaveAttribute('aria-current', 'page')
     })
+    it('navigasi tidak memasang ulang menu; bagian yang dibuka pengguna tertutup lagi seperti sebelumnya', () => {
+        show({ route: '/' })
+        const tautanDashboard = screen.getByRole('link', { name: 'Dashboard', exact: true })
+        const pemicuLayanan = screen.getByRole('button', { name: 'Layanan & Fisik', exact: true })
+        fireEvent.click(pemicuLayanan, { detail: 0 })
+        expect(pemicuLayanan).toHaveAttribute('aria-expanded', 'true')
+        fireEvent.click(screen.getByRole('button', { name: 'Pergi ke pengguna' }))
+        // Elemen DOM yang sama: menu tidak dibongkar-pasang.
+        expect(screen.getByRole('link', { name: 'Dashboard', exact: true })).toBe(tautanDashboard)
+        expect(screen.getByRole('button', { name: 'Layanan & Fisik', exact: true })).toBe(pemicuLayanan)
+        expect(pemicuLayanan).toHaveAttribute('aria-expanded', 'false')
+        expect(screen.getByRole('button', { name: 'Administrasi', exact: true })).toHaveAttribute('aria-expanded', 'true')
+    })
     it('keeps navigation icons available when the desktop sidebar is collapsed', () => {
         show({ expanded: false })
         expect(screen.getByRole('link', { name: 'Manajemen Pengguna' })).toBeInTheDocument()

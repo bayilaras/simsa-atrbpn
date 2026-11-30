@@ -15,11 +15,11 @@ const srikandiService = {
     },
 
     dispatch(id, unitKerjaId) {
-        return api.post(withUnit(`/api/integrations/srikandi/outbox/${id}/dispatch`, unitKerjaId), {});
+        return api.post(withUnit(`/api/integrations/srikandi/outbox/${encodeURIComponent(id)}/dispatch`, unitKerjaId), {});
     },
 
     retry(id, unitKerjaId, reason) {
-        return api.post(withUnit(`/api/integrations/srikandi/outbox/${id}/retry`, unitKerjaId), { reason });
+        return api.post(withUnit(`/api/integrations/srikandi/outbox/${encodeURIComponent(id)}/retry`, unitKerjaId), { reason });
     },
 
     dispatchDue(unitKerjaId, limit = 10) {

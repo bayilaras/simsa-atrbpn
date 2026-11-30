@@ -195,7 +195,7 @@ describe('dashboard daily workflow', () => {
     })
     it('disables every Chart.js animation and follows changes to reduced motion', async () => {
         await show()
-        for (const chart of screen.getAllByTestId('chart')) expect(chart).toHaveAttribute('data-animation', 'false')
+        for (const chart of await screen.findAllByTestId('chart')) expect(chart).toHaveAttribute('data-animation', 'false')
         act(() => mocks.motionChanged({ matches: false }))
         for (const chart of screen.getAllByTestId('chart')) expect(chart).not.toHaveAttribute('data-animation', 'false')
     })
