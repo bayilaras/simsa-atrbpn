@@ -500,7 +500,7 @@ export default function DosirDetail() {
                                                         </p>
                                                     )}
                                                     <p className="text-xs text-muted-foreground mt-2">
-                                                        {format(parseISO(sm.createdAt), 'dd MMM yyyy')}
+                                                        {format(parseISO(sm.createdAt), 'dd MMM yyyy', { locale: idLocale })}
                                                     </p>
                                                 </div>
                                                 <div className="flex flex-wrap gap-2">
@@ -545,7 +545,7 @@ export default function DosirDetail() {
                                                         </p>
                                                     )}
                                                     <p className="text-xs text-muted-foreground mt-2">
-                                                        {format(parseISO(sk.createdAt), 'dd MMM yyyy')}
+                                                        {format(parseISO(sk.createdAt), 'dd MMM yyyy', { locale: idLocale })}
                                                     </p>
                                                 </div>
                                                 <div className="flex flex-wrap gap-2">

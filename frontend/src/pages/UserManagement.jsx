@@ -698,7 +698,8 @@ export default function UserManagement() {
                         </SheetDescription>
                     </SheetHeader>
 
-                    <div className="py-6 space-y-6">
+                    {/* Isi sheet digulir sendiri agar Simpan tetap terjangkau di layar pendek. */}
+                    <div className="min-h-0 flex-1 space-y-6 overflow-y-auto px-4 py-2">
                         <div className="space-y-2">
                             <label htmlFor="edit-user-role" className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70">Peran Pengguna</label>
                             <Select

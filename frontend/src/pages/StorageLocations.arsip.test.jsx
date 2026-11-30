@@ -40,13 +40,13 @@ describe('tombol buka-tutup pada pohon lokasi', () => {
 describe('jumlah arsip dan tautan daftar arsip per lokasi', () => {
     it('pohon lokasi menampilkan jumlah arsip dan tautan ke daftar arsip tersaring', async () => {
         render(<MemoryRouter><StorageLocations /></MemoryRouter>)
-        const barisGedung = (await screen.findByText('Gedung sintetis')).parentElement
+        const barisGedung = (await screen.findByText('Gedung sintetis')).parentElement.parentElement
         expect(within(barisGedung).getByTitle('Termasuk arsip di sub-lokasi')).toHaveTextContent('Arsip:4')
         expect(barisGedung).toHaveTextContent('3 arsip surat masuk, 1 arsip surat keluar')
         expect(within(barisGedung).getByRole('link', { name: 'Lihat arsip di lokasi G1' }))
             .toHaveAttribute('href', `/arsip/keluar?lokasi=${GEDUNG}&unit=ditjen`)
 
-        const barisBoks = screen.getByText('Boks sintetis').parentElement
+        const barisBoks = screen.getByText('Boks sintetis').parentElement.parentElement
         expect(barisBoks).toHaveTextContent('Isi:3/10')
         expect(within(barisBoks).getByRole('link', { name: 'Lihat arsip di lokasi G1-B1' }))
             .toHaveAttribute('href', `/arsip/masuk?lokasi=${BOKS}&unit=ditjen`)

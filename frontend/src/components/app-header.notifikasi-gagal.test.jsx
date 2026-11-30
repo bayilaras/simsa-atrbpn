@@ -48,6 +48,7 @@ describe('panel notifikasi di header', () => {
     it('menyebut pemuatan gagal dan menyediakan Coba lagi', () => {
         state.notif = notifikasi({ error: 'Tidak dapat terhubung ke server.' })
         render(<AppHeader />)
+        fireEvent.click(screen.getByRole('button', { name: /^Notifikasi/ }))
 
         const galat = screen.getByRole('alert')
         expect(galat).toHaveTextContent('Notifikasi gagal dimuat')
@@ -61,6 +62,7 @@ describe('panel notifikasi di header', () => {
     it('tanpa galat tetap menampilkan keadaan kosong', () => {
         state.notif = notifikasi()
         render(<AppHeader />)
+        fireEvent.click(screen.getByRole('button', { name: /^Notifikasi/ }))
 
         expect(screen.getByText('Tidak ada notifikasi baru saat ini.')).toBeInTheDocument()
         expect(screen.queryByRole('alert')).toBeNull()

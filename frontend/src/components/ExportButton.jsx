@@ -99,7 +99,7 @@ const ExportButton = ({ type, filters = {} }) => {
                 ) : (
                     <Download className="w-4 h-4" />
                 )}
-                Export
+                Ekspor
                 <ChevronDown className="w-3 h-3" />
             </button>
 
@@ -173,14 +173,14 @@ const ExportButton = ({ type, filters = {} }) => {
                                 className="flex items-center gap-3 w-full px-4 py-3 text-sm text-foreground hover:bg-emerald-50 dark:hover:bg-emerald-500/15 hover:text-emerald-700 dark:hover:text-emerald-300 transition-colors"
                             >
                                 <FileSpreadsheet className="w-4 h-4 text-green-600 dark:text-green-400" />
-                                Export Excel (.xlsx)
+                                Ekspor Excel (.xlsx)
                             </button>
                             <button
                                 onClick={() => handleExport('pdf')}
                                 className="flex items-center gap-3 w-full px-4 py-3 text-sm text-foreground hover:bg-red-50 dark:hover:bg-red-500/15 hover:text-red-700 dark:hover:text-red-300 transition-colors border-t"
                             >
                                 <FileText className="w-4 h-4 text-red-600" />
-                                Export PDF
+                                Ekspor PDF
                             </button>
                         </>
                     )}

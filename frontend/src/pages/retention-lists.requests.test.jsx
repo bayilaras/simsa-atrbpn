@@ -74,7 +74,7 @@ describe('pages with several lists refresh only the list that changed', () => {
         mocks.governance.listRetentionEvents.mockResolvedValue(page([], 1, 3))
         mocks.governance.listPermanentTransfers.mockResolvedValue(page([], 1, 2))
         show(<RetentionGovernance />)
-        expect(await screen.findByRole('tab', { name: 'Appraisal (21)' })).toBeInTheDocument()
+        expect(await screen.findByRole('tab', { name: 'Penilaian (21)' })).toBeInTheDocument()
         expect(await screen.findByRole('tab', { name: 'Pemicu Retensi (3)' })).toBeInTheDocument()
         expect(await screen.findByRole('tab', { name: 'Penyerahan Permanen (2)' })).toBeInTheDocument()
         expect(screen.getByText('21 data · Halaman 1 dari 2')).toBeInTheDocument()
