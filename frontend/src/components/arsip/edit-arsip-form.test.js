@@ -157,7 +157,7 @@ describe('statusAksiArsip', () => {
         }
         const { boleh, alasan } = statusAksiArsip(arsip)
         expect(boleh).toBe(false)
-        expect(alasan).toContain('Persetujuan Akses Rekod')
+        expect(alasan).toContain('Persetujuan Akses Arsip')
         expect(alasan).toContain('"Tayang dan unduh"')
         expect(alasan).toContain('"Tayang dan kelola"')
         expect(alasan).toMatch(/Super Admin mencabutnya atau tunggu sampai masa berlakunya berakhir/)

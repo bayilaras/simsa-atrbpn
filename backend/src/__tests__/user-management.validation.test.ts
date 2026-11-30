@@ -62,6 +62,13 @@ describe('listUsersSchema', () => {
 // ==================== updateUserSchema ====================
 
 describe('updateUserSchema', () => {
+    it('reads the loaded version as a Date and rejects a non-date', () => {
+        const parsed = updateUserSchema.parse({ jabatan: 'Arsiparis', expectedUpdatedAt: '2026-03-02T10:00:00.123Z' });
+        expect(parsed.expectedUpdatedAt).toEqual(new Date('2026-03-02T10:00:00.123Z'));
+        expect(updateUserSchema.parse({ expectedUpdatedAt: null }).expectedUpdatedAt).toBeUndefined();
+        expect(updateUserSchema.safeParse({ expectedUpdatedAt: 'kemarin' }).success).toBe(false);
+    });
+
     it('accepts empty body (all optional)', () => {
         const result = updateUserSchema.safeParse({});
         expect(result.success).toBe(true);

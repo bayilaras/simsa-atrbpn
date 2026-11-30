@@ -140,6 +140,31 @@ describe('DosirService', () => {
             expect(await dosirService.update('dosir-1', { tanggalSelesai: null }, 'u1')).toBeDefined();
         });
 
+        it('refuses with DATA_SUDAH_BERUBAH when someone else saved the dosir since the form loaded', async () => {
+            enqueue([{ id: 'dosir-1', judul: 'Before', updatedAt: new Date('2026-03-02T10:00:01.000Z') }], [{ id: 'dosir-1' }]);
+            await expect(dosirService.update(
+                'dosir-1',
+                { judul: 'Updated', expectedUpdatedAt: new Date('2026-03-02T10:00:00.123Z') },
+                'u1',
+                { userId: 'user-1' },
+            )).rejects.toMatchObject({ statusCode: 409, code: 'DATA_SUDAH_BERUBAH' });
+            expect(transactionRollbacks).toBe(1);
+            expect(auditMocks.logActionOrThrow).not.toHaveBeenCalled();
+            // The UPDATE was never awaited.
+            expect(resultQueue).toHaveLength(1);
+        });
+
+        it('saves an unchanged version and keeps the version out of the audited fields', async () => {
+            const dimuat = new Date('2026-03-02T10:00:00.123Z');
+            enqueue([{ id: 'dosir-1', judul: 'Before', updatedAt: new Date(dimuat) }], [{ id: 'dosir-1', judul: 'Updated' }]);
+            const result = await dosirService.update('dosir-1', { judul: 'Updated', expectedUpdatedAt: dimuat }, 'u1', { userId: 'user-1' });
+            expect(result.judul).toBe('Updated');
+            expect(auditMocks.logActionOrThrow).toHaveBeenCalledWith(
+                expect.objectContaining({ changes: expect.objectContaining({ fields: ['judul'] }) }),
+                expect.anything(),
+            );
+        });
+
         it('should update dosir details', async () => {
             enqueue(
                 [{ id: 'dosir-1', judul: 'Before' }],

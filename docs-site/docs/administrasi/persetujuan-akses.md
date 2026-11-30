@@ -1,4 +1,4 @@
-# 🔑 Persetujuan Akses Rekod Terkendali
+# 🔑 Persetujuan Akses Arsip
 
 Fitur ini digunakan untuk meminta akses ke surat atau arsip dengan klasifikasi **Terbatas**, **Rahasia**, atau **Sangat Rahasia**. Peran administrator tidak otomatis membuka isi rekod terkendali.
 
@@ -6,14 +6,14 @@ Fitur ini digunakan untuk meminta akses ke surat atau arsip dengan klasifikasi *
 
 ## Mengajukan permohonan
 
-[![Halaman Persetujuan Akses Rekod](/img/panduan/persetujuan-akses.png)](/img/panduan/persetujuan-akses.png)
+[![Halaman Persetujuan Akses Arsip](/img/panduan/persetujuan-akses.png)](/img/panduan/persetujuan-akses.png)
 
-*Contoh tampilan: halaman Persetujuan Akses Rekod dengan tombol Minta akses.*
+*Contoh tampilan: halaman Persetujuan Akses Arsip dengan tombol Minta akses.*
 
 Cara termudah adalah mengajukan dari rekodnya langsung:
 
 1. Buka surat atau arsip dari daftarnya. Bila isinya belum boleh Anda buka, halaman menampilkan judul **Perlu persetujuan akses** dengan nomor dan perihal rekod. Keterangannya menyebut kelas rekod, misalnya *Surat ini berkelas keamanan Terbatas. Datanya tetap tersimpan dan tidak dihapus, tetapi isinya baru dapat dibuka setelah permohonan akses Anda disetujui Super Admin.*
-2. Klik **Minta Akses**. Halaman **Persetujuan Akses Rekod** terbuka dengan dialog **Minta akses rekod terkendali** yang sudah terisi untuk rekod itu; kotak **Rekod yang diminta** menampilkan nomor dan perihalnya.
+2. Klik **Minta Akses**. Halaman **Persetujuan Akses Arsip** terbuka dengan dialog **Minta akses rekod terkendali** yang sudah terisi untuk rekod itu; kotak **Rekod yang diminta** menampilkan nomor dan perihalnya.
 3. Pilih **Mode akses**: **Tayang saja**, **Tayang dan unduh**, atau **Tayang dan kelola (tanpa unduh)** sesuai kebutuhan minimum.
 4. Isi **Tujuan kedinasan** secara spesifik (minimal 20 karakter), lalu klik **Kirim permohonan**.
 

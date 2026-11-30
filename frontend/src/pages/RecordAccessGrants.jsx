@@ -229,7 +229,7 @@ export default function RecordAccessGrants() {
         <div className="space-y-6">
             <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
                 <div>
-                    <h1 className="flex items-center gap-2 text-2xl font-bold"><FileKey2 className="h-6 w-6 text-primary" /> Persetujuan Akses Rekod</h1>
+                    <h1 className="flex items-center gap-2 text-2xl font-bold"><FileKey2 className="h-6 w-6 text-primary" /> Persetujuan Akses Arsip</h1>
                     <p className="mt-1 text-muted-foreground">Akses diberikan sesuai kebutuhan tugas, tujuan penggunaan, masa berlaku, dan kewenangan pengguna.</p>
                 </div>
                 <div className="flex flex-col gap-2 sm:flex-row">

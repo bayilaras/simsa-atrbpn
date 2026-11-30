@@ -31,6 +31,7 @@ import { TimelineItem } from '@/components/surat/TimelineItem'
 import { TambahSuratDosirDialog } from '@/components/dosir/TambahSuratDosirDialog'
 import { format, parseISO, formatDistanceToNow } from 'date-fns'
 import { id as idLocale } from 'date-fns/locale'
+import { dataSudahBerubah, PESAN_DATA_SUDAH_BERUBAH, versiDimuat } from '@/lib/data-sudah-berubah'
 
 const STATUS_OPTIONS = [
     { value: 'open', label: 'Aktif', color: 'bg-emerald-100 dark:bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 border-emerald-200' },
@@ -135,12 +136,15 @@ export default function DosirDetail() {
         try {
             setSaveError('')
             setSaveLoading(true)
-            await dosirService.update(id, editForm)
+            // Versi yang dimuat ikut dikirim: perubahan orang lain sejak halaman dibuka tidak ditimpa.
+            await dosirService.update(id, { ...editForm, ...versiDimuat(dosir?.updatedAt) })
             setEditing(false)
             fetchData()
         } catch (error) {
             console.error('Error updating dosir:', error)
-            setSaveError(error.message || 'Perubahan belum tersimpan. Silakan coba lagi.')
+            setSaveError(dataSudahBerubah(error)
+                ? PESAN_DATA_SUDAH_BERUBAH
+                : (error.message || 'Perubahan belum tersimpan. Silakan coba lagi.'))
         } finally {
             setSaveLoading(false)
         }

@@ -61,7 +61,7 @@ export const PESAN_ITEM_BELUM_TERMUAT =
 export const PESAN_REKONSILIASI_DIKUNCI =
     'Rekonsiliasi dikunci karena arsip berada dalam legal hold atau workflow penyusutan.'
 
-// Label mode sama dengan halaman Persetujuan Akses Rekod (RecordAccessGrants.jsx).
+// Label mode sama dengan halaman Persetujuan Akses Arsip (RecordAccessGrants.jsx).
 const LABEL_MODE_IZIN = Object.freeze({
     view: 'Tayang saja',
     download: 'Tayang dan unduh',
@@ -84,7 +84,7 @@ function pesanPerluIzinKelola(izinAkses) {
         'Arsip berkelas Terbatas atau lebih tinggi hanya dapat diubah dengan persetujuan akses mode "Tayang dan kelola".',
         `Persetujuan Anda saat ini: "${mode}"${sampai ? `, berlaku sampai ${sampai}` : ''}.`,
         'Selama persetujuan itu masih berlaku, permohonan baru akan ditolak. Minta Super Admin mencabutnya atau tunggu sampai masa berlakunya berakhir,',
-        'lalu ajukan mode "Tayang dan kelola" di halaman Persetujuan Akses Rekod (menu Persetujuan Akses Arsip).',
+        'lalu ajukan mode "Tayang dan kelola" di menu Persetujuan Akses Arsip.',
     ].join(' ')
 }
 

@@ -175,7 +175,7 @@ Perubahan pada item dicatat dalam entri log audit yang sama dengan perubahan ars
 Untuk arsip berkelas Terbatas atau lebih tinggi, **Ubah Metadata** dan **Rekonsiliasi Klasifikasi/JRA** juga dikunci kecuali Anda memegang persetujuan akses bermode **Tayang dan kelola** atas arsip itu. Cara memperolehnya:
 
 1. Bila Anda sudah memegang persetujuan **Tayang saja** atau **Tayang dan unduh** yang masih berlaku, permohonan baru akan ditolak. Minta Super Admin mencabut persetujuan itu, atau tunggu sampai masa berlakunya berakhir.
-2. Buka halaman **Persetujuan Akses Rekod** (menu **Persetujuan Akses Arsip**), lalu ajukan akses untuk arsip itu dengan mode **Tayang dan kelola (tanpa unduh)** dan tujuan kedinasan yang jelas. Lihat [Persetujuan Akses](../administrasi/persetujuan-akses.md).
+2. Buka menu **Persetujuan Akses Arsip**, lalu ajukan akses untuk arsip itu dengan mode **Tayang dan kelola (tanpa unduh)** dan tujuan kedinasan yang jelas. Lihat [Persetujuan Akses](../administrasi/persetujuan-akses.md).
 3. Setelah disetujui, buka kembali halaman detail arsip. Tombol aktif selama persetujuan masih berlaku.
 
 Admin Unit Kerja hanya dapat memilih klasifikasi keamanan Biasa/Terbuka atau Terbatas; Rahasia dan Sangat Rahasia hanya dapat dipilih Super Admin. Kelas yang sudah tersimpan boleh dipertahankan. Bila kelas dinaikkan ke Terbatas atau lebih tinggi, arsip memerlukan persetujuan akses; pengubahnya pun mungkin perlu mengajukan persetujuan akses untuk membuka arsip itu lagi. Dalam keadaan itu tombol **Ubah Metadata** dan rekonsiliasi dikunci dengan alasan *Arsip kini berkelas Terbatas atau lebih tinggi dan memerlukan persetujuan akses sebelum dapat dibuka atau diubah kembali.*

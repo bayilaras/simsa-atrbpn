@@ -1,7 +1,7 @@
 import express from 'express';
 import request from 'supertest';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { ConflictError, ValidationError } from '../utils/errors.js';
+import { ConflictError, DataSudahBerubahError, ValidationError } from '../utils/errors.js';
 import { publicErrorResponse, publicErrorStatus } from '../utils/public-error.js';
 
 const mocks = vi.hoisted(() => ({
@@ -63,6 +63,19 @@ describe('dosir update request and error boundaries', () => {
         expect(response.body).toMatchObject({
             success: false, message: invalidRangeMessage, code: 'VALIDATION_ERROR', requestId: 'synthetic-dosir-request',
         });
+    });
+
+    it('passes the loaded version to the service as a Date and answers a conflict with 409', async () => {
+        mocks.update.mockResolvedValueOnce({ id: dosirId, judul: 'Baru' });
+        await request(app).put(`/api/dosir/${dosirId}`).send({ judul: 'Baru', expectedUpdatedAt: '2026-03-02T10:00:00.123Z' }).expect(200);
+        expect(mocks.update).toHaveBeenCalledWith(
+            dosirId, { judul: 'Baru', expectedUpdatedAt: new Date('2026-03-02T10:00:00.123Z') }, 'unit-a', expect.anything(),
+        );
+
+        mocks.update.mockRejectedValueOnce(new DataSudahBerubahError());
+        const response = await request(app).put(`/api/dosir/${dosirId}`).send({ judul: 'Baru', expectedUpdatedAt: '2026-03-02T10:00:00.123Z' });
+        expect(response.status).toBe(409);
+        expect(response.body).toMatchObject({ code: 'DATA_SUDAH_BERUBAH' });
     });
 
     it('keeps unexpected failures at 500 without exposing internal details', async () => {

@@ -335,7 +335,7 @@ const GUIDE_SECTIONS = [
         roles: ALL_ROLES,
         keywords: ['akses', 'persetujuan akses', 'minta akses', 'layanan', 'peminjaman', 'izin', 'rekod'],
         points: [
-            'Ajukan Persetujuan Akses Rekod bila arsip yang dibutuhkan tidak tersedia bagi akun Anda, dan jelaskan tujuan penggunaannya.',
+            'Ajukan permohonan di menu Persetujuan Akses Arsip bila arsip yang dibutuhkan tidak tersedia bagi akun Anda, dan jelaskan tujuan penggunaannya.',
             'Pengelola yang memiliki menu layanan atau peminjaman mencatat penyerahan dan pengembalian arsip pada proses terkait.',
         ],
         docs: [
