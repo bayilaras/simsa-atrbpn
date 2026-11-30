@@ -260,7 +260,7 @@ export default function Dosir() {
                         <div className="flex min-w-0 items-center gap-2">
                             <Building2 className="h-4 w-4 text-muted-foreground" />
                             <Select value={selectedUnitKerja} onValueChange={setSelectedUnitKerja}>
-                                <SelectTrigger className="w-full sm:w-[220px] h-9">
+                                <SelectTrigger aria-label="Unit kerja" className="w-full sm:w-[220px] h-9">
                                     <SelectValue placeholder="Pilih Unit Kerja" />
                                 </SelectTrigger>
                                 <SelectContent>
@@ -307,7 +307,7 @@ export default function Dosir() {
                                             value={formData.kategori}
                                             onValueChange={(val) => setFormData(prev => ({ ...prev, kategori: val }))}
                                         >
-                                            <SelectTrigger>
+                                            <SelectTrigger id="kategori">
                                                 <SelectValue placeholder="Pilih kategori" />
                                             </SelectTrigger>
                                             <SelectContent>
@@ -413,6 +413,7 @@ export default function Dosir() {
                         <div className="flex-1 relative">
                             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                             <Input
+                                aria-label="Cari dosir"
                                 placeholder="Cari judul, kode, atau deskripsi dosir..."
                                 value={search}
                                 onChange={(e) => setSearch(e.target.value)}
@@ -421,7 +422,7 @@ export default function Dosir() {
                         </div>
                         <div className="flex flex-wrap gap-3 sm:gap-4">
                             <Select value={statusFilter} onValueChange={setStatusFilter}>
-                                <SelectTrigger className="w-full sm:w-[180px] bg-muted/50 focus:bg-background">
+                                <SelectTrigger aria-label="Saring status" className="w-full sm:w-[180px] bg-muted/50 focus:bg-background">
                                     <Filter className="h-4 w-4 mr-2 text-muted-foreground" />
                                     <SelectValue placeholder="Semua Status" />
                                 </SelectTrigger>
@@ -433,7 +434,7 @@ export default function Dosir() {
                                 </SelectContent>
                             </Select>
                             <Select value={kategoriFilter} onValueChange={setKategoriFilter}>
-                                <SelectTrigger className="w-full sm:w-[200px] bg-muted/50 focus:bg-background">
+                                <SelectTrigger aria-label="Saring kategori" className="w-full sm:w-[200px] bg-muted/50 focus:bg-background">
                                     <Folder className="h-4 w-4 mr-2 text-muted-foreground" />
                                     <SelectValue placeholder="Semua Kategori" />
                                 </SelectTrigger>

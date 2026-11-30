@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { useToast } from '@/hooks/use-toast'
+import { useKonfirmasi } from '@/hooks/use-konfirmasi'
 import {
     FileText, Download, Plus, Trash2, CheckCircle, ChevronRight,
     ArrowRightLeft, Flame, Send, RefreshCw, Printer, Eye, X, Repeat,
@@ -49,6 +50,7 @@ const NEXT_ACTION_LABEL = {
 export default function PenyusutanArsip() {
     const { user } = useAuth()
     const { toast } = useToast()
+    const [konfirmasi, dialogKonfirmasi] = useKonfirmasi()
     const unitScope = useRequiredUnitKerjaScope(user)
     const unitKerjaId = unitScope.unitKerjaId
 
@@ -182,7 +184,14 @@ export default function PenyusutanArsip() {
     // Delete batch
     const handleDelete = async (id) => {
         if (!unitKerjaId) return
-        if (!confirm('Yakin hapus usulan ini?')) return
+        const setuju = await konfirmasi({
+            judul: 'Hapus usulan penyusutan?',
+            pesan: 'Usulan draf ini akan dihapus. Arsip di dalamnya dilepas dan dapat diusulkan lagi.',
+            aksi: 'Hapus',
+            batal: 'Batal',
+            berbahaya: true,
+        })
+        if (!setuju) return
         try {
             await penyusutanService.deleteBatch(id, unitKerjaId)
             toast({ title: 'Berhasil', description: 'Usulan berhasil dihapus' })
@@ -649,6 +658,7 @@ export default function PenyusutanArsip() {
                     )}
                 </div>
             </div>
+            {dialogKonfirmasi}
         </div>
     )
 }

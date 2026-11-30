@@ -614,7 +614,7 @@ export default function RetentionManagement() {
 
                     <div className="flex flex-wrap items-center gap-3 mt-4">
                         <Select value={statusFilter} onValueChange={(v) => { setStatusFilter(v); setPage(1); }}>
-                            <SelectTrigger className="w-full sm:w-[160px] h-8 text-xs bg-background">
+                            <SelectTrigger aria-label="Saring status retensi" className="w-full sm:w-[160px] h-8 text-xs bg-background">
                                 <SelectValue placeholder="Filter Status" />
                             </SelectTrigger>
                             <SelectContent>
@@ -625,7 +625,7 @@ export default function RetentionManagement() {
                             </SelectContent>
                         </Select>
                         <Select value={hasilAkhirFilter} onValueChange={(v) => { setHasilAkhirFilter(v); setPage(1); }}>
-                            <SelectTrigger className="w-full sm:w-[160px] h-8 text-xs bg-background">
+                            <SelectTrigger aria-label="Saring hasil akhir" className="w-full sm:w-[160px] h-8 text-xs bg-background">
                                 <SelectValue placeholder="Filter Hasil Akhir" />
                             </SelectTrigger>
                             <SelectContent>
@@ -671,6 +671,7 @@ export default function RetentionManagement() {
                                 <TableRow>
                                     <TableHead className="w-10">
                                         <Checkbox
+                                            aria-label="Pilih semua arsip"
                                             checked={selectedArchives.length === candidates.data.length && candidates.data.length > 0}
                                             onCheckedChange={handleSelectAll}
                                         />
@@ -689,6 +690,7 @@ export default function RetentionManagement() {
                                     <TableRow key={arch.id} className="hover:bg-muted/30">
                                         <TableCell>
                                             <Checkbox
+                                                aria-label={`Pilih arsip ${arch.nomorBerkas || arch.id}`}
                                                 checked={selectedArchives.includes(arch.id)}
                                                 onCheckedChange={(checked) => handleSelectArchive(arch.id, checked)}
                                             />

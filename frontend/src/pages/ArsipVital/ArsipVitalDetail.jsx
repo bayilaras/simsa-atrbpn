@@ -1,6 +1,6 @@
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
+import { FormField } from '@/components/ui/form-field'
 import { Textarea } from '@/components/ui/textarea'
 import { Badge } from '@/components/ui/badge'
 import {
@@ -48,73 +48,74 @@ export default function ArsipVitalDetail({
                         {isEditing ? (
                             <div className="space-y-4">
                                 <div className="grid gap-4 sm:grid-cols-2">
-                                    <div className="space-y-2">
-                                        <Label>Kategori</Label>
+                                    <FormField label="Kategori" className="space-y-2">
+                                        {({ id }) => (
                                         <Select value={form.kategoriVital} onValueChange={v => setForm(f => ({ ...f, kategoriVital: v }))}>
-                                            <SelectTrigger><SelectValue /></SelectTrigger>
+                                            <SelectTrigger id={id}><SelectValue /></SelectTrigger>
                                             <SelectContent>
                                                 {Object.entries(KATEGORI_CONFIG).map(([k, v]) => (
                                                     <SelectItem key={k} value={k}>{v.label}</SelectItem>
                                                 ))}
                                             </SelectContent>
                                         </Select>
-                                    </div>
-                                    <div className="space-y-2">
-                                        <Label>Kekritisan</Label>
+                                        )}
+                                    </FormField>
+                                    <FormField label="Kekritisan" className="space-y-2">
+                                        {({ id }) => (
                                         <Select value={form.tingkatKekritisan} onValueChange={v => setForm(f => ({ ...f, tingkatKekritisan: v }))}>
-                                            <SelectTrigger><SelectValue /></SelectTrigger>
+                                            <SelectTrigger id={id}><SelectValue /></SelectTrigger>
                                             <SelectContent>
                                                 {Object.entries(KEKRITISAN_CONFIG).map(([k, v]) => (
                                                     <SelectItem key={k} value={k}>{v.label}</SelectItem>
                                                 ))}
                                             </SelectContent>
                                         </Select>
-                                    </div>
+                                        )}
+                                    </FormField>
                                 </div>
                                 <div className="grid gap-4 sm:grid-cols-2">
-                                    <div className="space-y-2">
-                                        <Label>Status Proteksi</Label>
+                                    <FormField label="Status Proteksi" className="space-y-2">
+                                        {({ id }) => (
                                         <Select value={form.statusProteksi} onValueChange={v => setForm(f => ({ ...f, statusProteksi: v }))}>
-                                            <SelectTrigger><SelectValue /></SelectTrigger>
+                                            <SelectTrigger id={id}><SelectValue /></SelectTrigger>
                                             <SelectContent>
                                                 {Object.entries(STATUS_PROTEKSI_CONFIG).map(([k, v]) => (
                                                     <SelectItem key={k} value={k}>{v.label}</SelectItem>
                                                 ))}
                                             </SelectContent>
                                         </Select>
-                                    </div>
-                                    <div className="space-y-2">
-                                        <Label>Metode</Label>
+                                        )}
+                                    </FormField>
+                                    <FormField label="Metode" className="space-y-2">
+                                        {({ id }) => (
                                         <Select value={form.metodeProteksi} onValueChange={v => setForm(f => ({ ...f, metodeProteksi: v }))}>
-                                            <SelectTrigger><SelectValue /></SelectTrigger>
+                                            <SelectTrigger id={id}><SelectValue /></SelectTrigger>
                                             <SelectContent>
                                                 {METODE_PROTEKSI.map(m => (
                                                     <SelectItem key={m.value} value={m.value}>{m.label}</SelectItem>
                                                 ))}
                                             </SelectContent>
                                         </Select>
-                                    </div>
+                                        )}
+                                    </FormField>
                                 </div>
-                                <div className="space-y-2">
-                                    <Label>Alasan Penetapan</Label>
-                                    <Textarea value={form.alasanPenetapan} onChange={e => setForm(f => ({ ...f, alasanPenetapan: e.target.value }))} rows={2} />
-                                </div>
+                                <FormField label="Alasan Penetapan" className="space-y-2">
+                                    {({ id }) => <Textarea id={id} value={form.alasanPenetapan} onChange={e => setForm(f => ({ ...f, alasanPenetapan: e.target.value }))} rows={2} />}
+                                </FormField>
                                 <div className="grid gap-4 sm:grid-cols-2">
-                                    <div className="space-y-2">
-                                        <Label>Lokasi Backup</Label>
-                                        <Input value={form.lokasiBackup} onChange={e => setForm(f => ({ ...f, lokasiBackup: e.target.value }))} />
-                                    </div>
-                                    <div className="space-y-2">
-                                        <Label>Tgl. Review</Label>
-                                        <Input type="date" value={form.tanggalReviewSelanjutnya} onChange={e => setForm(f => ({ ...f, tanggalReviewSelanjutnya: e.target.value }))} />
-                                    </div>
+                                    <FormField label="Lokasi Backup" className="space-y-2">
+                                        {({ id }) => <Input id={id} value={form.lokasiBackup} onChange={e => setForm(f => ({ ...f, lokasiBackup: e.target.value }))} />}
+                                    </FormField>
+                                    <FormField label="Tgl. Review" className="space-y-2">
+                                        {({ id }) => <Input id={id} type="date" value={form.tanggalReviewSelanjutnya} onChange={e => setForm(f => ({ ...f, tanggalReviewSelanjutnya: e.target.value }))} />}
+                                    </FormField>
                                 </div>
                             </div>
                         ) : (
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-6 text-sm">
                                 <div className="space-y-4">
                                     <div>
-                                        <Label className="text-muted-foreground text-xs">Status Proteksi</Label>
+                                        <p className="text-muted-foreground text-xs font-medium leading-none">Status Proteksi</p>
                                         <div className="mt-1">
                                             <Badge variant="outline" className={STATUS_PROTEKSI_CONFIG[selectedItem.statusProteksi]?.color}>
                                                 {STATUS_PROTEKSI_CONFIG[selectedItem.statusProteksi]?.label}
@@ -122,31 +123,31 @@ export default function ArsipVitalDetail({
                                         </div>
                                     </div>
                                     <div>
-                                        <Label className="text-muted-foreground text-xs">Metode Proteksi</Label>
+                                        <p className="text-muted-foreground text-xs font-medium leading-none">Metode Proteksi</p>
                                         <div className="font-medium mt-1">{selectedItem.metodeProteksi ? METODE_PROTEKSI.find(m => m.value === selectedItem.metodeProteksi)?.label : '-'}</div>
                                     </div>
                                     <div>
-                                        <Label className="text-muted-foreground text-xs">Lokasi & Media</Label>
+                                        <p className="text-muted-foreground text-xs font-medium leading-none">Lokasi & Media</p>
                                         <div className="font-medium mt-1">{selectedItem.lokasiBackup || '-'} ({selectedItem.mediaBackup || '-'})</div>
                                     </div>
                                 </div>
                                 <div className="space-y-4">
                                     <div>
-                                        <Label className="text-muted-foreground text-xs">Alasan Penetapan</Label>
+                                        <p className="text-muted-foreground text-xs font-medium leading-none">Alasan Penetapan</p>
                                         <div className="mt-1">{selectedItem.alasanPenetapan || '-'}</div>
                                     </div>
                                     <div className="grid grid-cols-2 gap-4">
                                         <div>
-                                            <Label className="text-muted-foreground text-xs">Tgl. Penetapan</Label>
+                                            <p className="text-muted-foreground text-xs font-medium leading-none">Tgl. Penetapan</p>
                                             <div>{selectedItem.tanggalPenetapan ? new Date(selectedItem.tanggalPenetapan).toLocaleDateString('id-ID') : '-'}</div>
                                         </div>
                                         <div>
-                                            <Label className="text-muted-foreground text-xs">Jadwal Review</Label>
+                                            <p className="text-muted-foreground text-xs font-medium leading-none">Jadwal Review</p>
                                             <div className="text-red-600 dark:text-red-400 font-medium">{selectedItem.tanggalReviewSelanjutnya ? new Date(selectedItem.tanggalReviewSelanjutnya).toLocaleDateString('id-ID') : '-'}</div>
                                         </div>
                                     </div>
                                     <div>
-                                        <Label className="text-muted-foreground text-xs">Penanggung Jawab</Label>
+                                        <p className="text-muted-foreground text-xs font-medium leading-none">Penanggung Jawab</p>
                                         <div>{selectedItem.penanggungJawab || '-'}</div>
                                     </div>
                                 </div>

@@ -9,6 +9,7 @@ import {
 } from '@/components/ui/table'
 import { Badge } from '@/components/ui/badge'
 import { useToast } from '@/hooks/use-toast'
+import { useKonfirmasi } from '@/hooks/use-konfirmasi'
 import {
     Lock, Plus, FileCheck, FileClock, FileWarning, FileText, Send, Printer, Globe
 } from 'lucide-react'
@@ -21,10 +22,12 @@ import { buildCreatePayload, buildUpdatePayload, formFromItem, galatPeriode, mak
 import { useKunciSimpan } from '@/hooks/use-kunci-simpan'
 import { useRequiredUnitKerjaScope } from '@/hooks/use-required-unit-kerja-scope'
 import { RequiredUnitKerjaScope } from '@/components/RequiredUnitKerjaScope'
+import { GagalMuatDaftar } from '@/components/GagalMuatDaftar'
 
 export default function ArsipTerjaga() {
     const { user } = useAuth()
     const { toast } = useToast()
+    const [konfirmasi, dialogKonfirmasi] = useKonfirmasi()
     const unitScope = useRequiredUnitKerjaScope(user)
     const unitKerjaId = unitScope.unitKerjaId
 
@@ -36,6 +39,9 @@ export default function ArsipTerjaga() {
     const [totalPages, setTotalPages] = useState(1)
     const [stats, setStats] = useState(null)
     const [dueReporting, setDueReporting] = useState([])
+    // Galat muat dibedakan dari daftar yang memang kosong.
+    const [galatMuat, setGalatMuat] = useState(false)
+    const [galatStatistik, setGalatStatistik] = useState(false)
 
     // Filters
     const [search, setSearch] = useState('')
@@ -57,6 +63,7 @@ export default function ArsipTerjaga() {
     const loadData = useCallback(async () => {
         if (!unitKerjaId) return
         setLoading(true)
+        setGalatMuat(false)
         try {
             const res = await arsipTerjagaService.findAll({
                 unitKerjaId, page, limit: 10, search,
@@ -65,18 +72,23 @@ export default function ArsipTerjaga() {
             if (res.success) { setData(res.data); setTotalPages(res.totalPages || 1) }
         } catch (err) {
             console.error(err)
+            setGalatMuat(true)
             toast({ title: 'Gagal memuat data', description: err.message, variant: 'destructive' })
         } finally { setLoading(false) }
     }, [unitKerjaId, page, search, filterKategori, filterPelaporan, toast])
 
     const loadStats = useCallback(async () => {
         if (!unitKerjaId) return
+        setGalatStatistik(false)
         try {
             const resStats = await arsipTerjagaService.getStats(unitKerjaId)
             setStats(resStats.data)
             const resDue = await arsipTerjagaService.getDueForReporting(unitKerjaId)
             setDueReporting(resDue.data)
-        } catch (err) { console.error(err) }
+        } catch (err) {
+            console.error(err)
+            setGalatStatistik(true)
+        }
     }, [unitKerjaId])
 
     useEffect(() => { loadData(); loadStats() }, [loadData, loadStats])
@@ -119,7 +131,14 @@ export default function ArsipTerjaga() {
     }
 
     const handleDelete = async (id) => {
-        if (!confirm('Apakah Anda yakin ingin menghapus penetapan arsip terjaga ini?')) return
+        const setuju = await konfirmasi({
+            judul: 'Hapus penetapan arsip terjaga?',
+            pesan: 'Penetapan arsip terjaga ini akan dihapus. Arsipnya sendiri tetap tersimpan.',
+            aksi: 'Hapus',
+            batal: 'Batal',
+            berbahaya: true,
+        })
+        if (!setuju) return
         try {
             await arsipTerjagaService.delete(id)
             toast({ title: 'Berhasil', description: 'Penetapan dihapus' })
@@ -248,7 +267,7 @@ export default function ArsipTerjaga() {
                 {/* Daftar Tab → extracted component */}
                 <TabsContent value="daftar">
                     <ArsipTerjagaTable
-                        data={data} loading={loading} page={page} totalPages={totalPages}
+                        data={data} loading={loading} galatMuat={galatMuat} page={page} totalPages={totalPages}
                         search={search} filterKategori={filterKategori} filterPelaporan={filterPelaporan}
                         onSearchChange={v => { setSearch(v); setPage(1) }}
                         onFilterKategoriChange={v => { setFilterKategori(v); setPage(1) }}
@@ -271,7 +290,9 @@ export default function ArsipTerjaga() {
                             </CardTitle>
                         </CardHeader>
                         <CardContent>
-                            {dueReporting.length === 0 ? (
+                            {galatStatistik ? (
+                                <GagalMuatDaftar judul="Jadwal pelaporan gagal dimuat" onCobaLagi={loadStats} />
+                            ) : dueReporting.length === 0 ? (
                                 <div className="text-center py-8">
                                     <div className="p-3 bg-emerald-100 dark:bg-emerald-500/15 rounded-full w-fit mx-auto mb-3">
                                         <FileCheck className="h-6 w-6 text-emerald-600" />
@@ -378,6 +399,7 @@ export default function ArsipTerjaga() {
                 key={selectedItem.id} open={showReportDialog} onOpenChange={setShowReportDialog}
                 item={selectedItem} onSaved={() => { loadData(); loadStats() }}
             />}
+            {dialogKonfirmasi}
         </div>
     )
 }

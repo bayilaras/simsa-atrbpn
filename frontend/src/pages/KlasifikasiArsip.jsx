@@ -459,6 +459,7 @@ export default function KlasifikasiArsip() {
                         <div className="relative w-full sm:w-72 sm:max-w-full">
                             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                             <Input
+                                aria-label="Cari kode atau jenis klasifikasi"
                                 placeholder="Cari kode atau jenis..."
                                 value={searchQuery}
                                 onChange={(e) => setSearchQuery(e.target.value)}
@@ -568,7 +569,7 @@ export default function KlasifikasiArsip() {
                         <div className="grid gap-2 sm:grid-cols-4 sm:items-center sm:gap-4">
                             <Label htmlFor="parentKode" className="sm:text-right font-medium">Induk</Label>
                             {editMode ? (
-                                <Input value={formData.parentKode || 'Root'} className="sm:col-span-3 font-mono" disabled />
+                                <Input id="parentKode" value={formData.parentKode || 'Root'} className="sm:col-span-3 font-mono" disabled />
                             ) : (
                                 <Select
                                     value={formData.parentItemId}

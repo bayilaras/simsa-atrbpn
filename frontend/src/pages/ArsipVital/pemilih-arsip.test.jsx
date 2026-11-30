@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import ArsipVitalForm from './ArsipVitalForm'
@@ -25,14 +26,22 @@ beforeEach(() => {
     vi.clearAllMocks()
     mocks.search.mockResolvedValue({ success: true, data: ARSIP })
 })
-afterEach(cleanup)
+// useBlocker (dipakai peringatan isian belum disimpan) membutuhkan data router.
+let routers = []
+function tampilkan(ui) {
+    const router = createMemoryRouter([{ path: '/', element: ui }])
+    routers.push(router)
+    return render(<RouterProvider router={router} />)
+}
+
+afterEach(() => { cleanup(); routers.forEach(router => router.dispose()); routers = [] })
 
 describe.each([
     ['Arsip Vital', ArsipVitalForm],
     ['Arsip Terjaga', ArsipTerjagaForm],
 ])('pemilih arsip pada formulir Tetapkan %s', (_nama, Formulir) => {
     it('menampilkan hasil pencarian sebagai tombol yang dapat dipilih tanpa tetikus', async () => {
-        render(<Pembungkus Formulir={Formulir} />)
+        tampilkan(<Pembungkus Formulir={Formulir} />)
         const tetapkan = screen.getByRole('button', { name: 'Tetapkan' })
         expect(tetapkan).toBeDisabled()
 
@@ -55,7 +64,7 @@ describe.each([
         mocks.search
             .mockImplementationOnce(() => new Promise((resolve) => { jawabLama = resolve }))
             .mockResolvedValueOnce({ success: true, data: [ARSIP[1]] })
-        render(<Pembungkus Formulir={Formulir} />)
+        tampilkan(<Pembungkus Formulir={Formulir} />)
         const cari = screen.getByLabelText('Cari Arsip dari Database *')
         fireEvent.change(cari, { target: { value: 'ser' } })
         fireEvent.change(cari, { target: { value: 'perjanjian' } })
@@ -69,7 +78,7 @@ describe.each([
     })
 
     it('menonaktifkan Tetapkan dan Batal selama penyimpanan berjalan', () => {
-        render(<Pembungkus Formulir={Formulir} menyimpan />)
+        tampilkan(<Pembungkus Formulir={Formulir} menyimpan />)
         expect(screen.getByRole('button', { name: 'Menyimpan…' })).toBeDisabled()
         expect(screen.getByRole('button', { name: 'Batal' })).toBeDisabled()
     })

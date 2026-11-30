@@ -10,6 +10,7 @@ import {
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { FormField } from '@/components/ui/form-field'
 import { Textarea } from '@/components/ui/textarea'
 import {
     Select,
@@ -152,25 +153,9 @@ function SectionHeader({ number, title, icon, colorClass = "text-teal-700 dark:t
     )
 }
 
-// Isian dengan teks bantuan. htmlFor menghubungkan label ke kontrolnya; teks
-// bantuan memakai id `${htmlFor}-petunjuk` agar dapat dirujuk aria-describedby.
+// Teks bantuan FormField memakai id `${htmlFor}-petunjuk`; kontrol merujuknya
+// lewat aria-describedby.
 const idPetunjuk = (id) => `${id}-petunjuk`
-
-function FormField({ label, required, hint, children, icon: Icon, htmlFor }) {
-    return (
-        <div className="space-y-1.5">
-            <Label htmlFor={htmlFor} className="text-foreground font-medium flex items-center gap-2">
-                {Icon && <Icon className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />}
-                {label}
-                {required && <span className="text-red-500">*</span>}
-            </Label>
-            {children}
-            {hint && (
-                <p id={htmlFor ? idPetunjuk(htmlFor) : undefined} className="text-[11px] text-muted-foreground italic mt-0.5">{hint}</p>
-            )}
-        </div>
-    )
-}
 
 export function ArchiveDialog({
     open,
@@ -824,10 +809,10 @@ export function ArchiveDialog({
 
                                             {/* Lokasi Penyimpanan */}
                                             <div className="pt-4 border-t border-dashed border-border">
-                                                <Label className="text-amber-700 dark:text-amber-300 font-semibold text-xs uppercase tracking-wider flex items-center gap-2 mb-3">
-                                                    <MapPin className="h-3.5 w-3.5" />
+                                                <p className="text-amber-700 dark:text-amber-300 font-semibold text-xs uppercase tracking-wider flex items-center gap-2 mb-3 leading-none">
+                                                    <MapPin className="h-3.5 w-3.5" aria-hidden="true" />
                                                     Lokasi Penyimpanan Fisik
-                                                </Label>
+                                                </p>
                                                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4 bg-amber-50/30 p-4 rounded-lg border border-amber-100/50">
                                                     <FormField label="No. Filing Cabinet" required htmlFor={`arsip-item-${index}-lokasiFc`}>
                                                         <Input

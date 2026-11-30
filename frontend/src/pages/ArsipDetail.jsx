@@ -1243,8 +1243,9 @@ export default function ArsipDetail() {
                         </div>
 
                         <div className="space-y-2">
-                            <Label>Klasifikasi dan JRA aktif</Label>
+                            <Label htmlFor="arsip-detail-klasifikasi">Klasifikasi dan JRA aktif</Label>
                             <KlasifikasiPicker
+                                id="arsip-detail-klasifikasi"
                                 value={ruleSelection.kode}
                                 selectedClassification={ruleSelection.classification}
                                 selectedRetention={ruleSelection.retention}

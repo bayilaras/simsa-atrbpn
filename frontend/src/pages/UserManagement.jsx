@@ -471,6 +471,7 @@ export default function UserManagement() {
                         <div className="relative flex-1 w-full sm:w-auto">
                             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                             <Input
+                                aria-label="Cari nama atau email"
                                 placeholder="Cari nama atau email..."
                                 value={search}
                                 onChange={(e) => applyFilter(setSearch)(e.target.value)}

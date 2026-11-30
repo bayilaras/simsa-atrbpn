@@ -295,8 +295,9 @@ export default function LayananArsipDetail() {
                         </DialogTitle>
                     </DialogHeader>
                     <div className="space-y-4 py-4">
-                        <Label>Catatan / Keterangan</Label>
+                        <Label htmlFor="layanan-arsip-catatan">Catatan / Keterangan</Label>
                         <Textarea
+                            id="layanan-arsip-catatan"
                             value={notes}
                             onChange={(e) => setNotes(e.target.value)}
                             placeholder={actionType === 'reject' ? "Alasan penolakan..." : "Catatan proses..."}

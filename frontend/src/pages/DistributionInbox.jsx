@@ -373,6 +373,7 @@ export default function DistributionInbox() {
                         <div className="relative">
                             <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                             <Input
+                                aria-label={`Cari surat di ${activeTab === 'inbox' ? 'kotak masuk' : 'kotak keluar'}`}
                                 placeholder={`Cari surat di ${activeTab === 'inbox' ? 'kotak masuk' : 'kotak keluar'}...`}
                                 className="pl-9 bg-background/50 focus:bg-background transition-colors"
                                 value={searchTerm}
@@ -622,6 +623,7 @@ export default function DistributionInbox() {
                             <span className="font-semibold text-foreground">Surat:</span> {selectedDistribution?.masked ? 'Dikecualikan' : selectedDistribution?.surat?.perihal}
                         </div>
                         <Textarea
+                            aria-label="Alasan penolakan"
                             placeholder="Tuliskan alasan penolakan di sini..."
                             value={rejectReason}
                             onChange={(e) => setRejectReason(e.target.value)}

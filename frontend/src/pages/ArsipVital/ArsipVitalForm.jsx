@@ -3,6 +3,7 @@ import { arsipService } from '@/services/arsip.service'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { FormField } from '@/components/ui/form-field'
 import { Textarea } from '@/components/ui/textarea'
 import {
     Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription,
@@ -11,6 +12,7 @@ import {
     Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '@/components/ui/select'
 import { ShieldAlert, Search, FileText, Loader2 } from 'lucide-react'
+import { useIsianDialog } from '@/hooks/use-isian-dialog'
 import { KATEGORI_CONFIG, KEKRITISAN_CONFIG, METODE_PROTEKSI } from './constants'
 
 export default function ArsipVitalForm({ open, onOpenChange, form, setForm, onSubmit, unitKerjaId, menyimpan = false }) {
@@ -19,6 +21,12 @@ export default function ArsipVitalForm({ open, onOpenChange, form, setForm, onSu
     const [loadingArsip, setLoadingArsip] = useState(false)
     // Hanya jawaban pencarian terbaru yang boleh mengisi daftar pilihan.
     const urutanCari = useRef(0)
+    const { tandaiDiubah, bolehTutup, dialogPeringatan } = useIsianDialog({ open })
+
+    const ubah = (patch) => {
+        setForm(f => ({ ...f, ...patch }))
+        tandaiDiubah()
+    }
 
     const searchArsip = useCallback(async (query) => {
         if (!query || query.length < 3) return
@@ -34,8 +42,9 @@ export default function ArsipVitalForm({ open, onOpenChange, form, setForm, onSu
         }
     }, [unitKerjaId])
 
-    const handleOpenChange = (val) => {
+    const handleOpenChange = async (val) => {
         if (!val) {
+            if (!(await bolehTutup())) return
             setArsipSearch('')
             setArsipList([])
         }
@@ -43,6 +52,7 @@ export default function ArsipVitalForm({ open, onOpenChange, form, setForm, onSu
     }
 
     return (
+        <>
         <Dialog open={open} onOpenChange={handleOpenChange}>
             <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-3xl">
                 <DialogHeader>
@@ -57,7 +67,7 @@ export default function ArsipVitalForm({ open, onOpenChange, form, setForm, onSu
                 <div className="grid gap-6 py-4">
                     {/* Arsip Picker */}
                     <div className="space-y-3">
-                        <Label className="text-base font-semibold">1. Identifikasi Arsip</Label>
+                        <h3 className="text-base font-semibold leading-none">1. Identifikasi Arsip</h3>
                         <div className="p-4 bg-muted/40 rounded-lg space-y-3 border">
                             <Label htmlFor="arsip-vital-cari">Cari Arsip dari Database *</Label>
                             <div className="relative">
@@ -76,7 +86,7 @@ export default function ArsipVitalForm({ open, onOpenChange, form, setForm, onSu
                                     {arsipList.map(a => (
                                         <li key={a.id} className="border-b last:border-0">
                                             <button type="button" className="block w-full p-3 text-left text-sm hover:bg-muted/50 focus-visible:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring group"
-                                                onClick={() => { setForm(f => ({ ...f, arsipId: a.id })); setArsipSearch(a.nomorBerkas || a.uraianBerkas || a.id) }}>
+                                                onClick={() => { ubah({ arsipId: a.id }); setArsipSearch(a.nomorBerkas || a.uraianBerkas || a.id) }}>
                                                 <span className="block font-medium group-hover:text-red-700 dark:group-hover:text-red-300">{a.nomorBerkas || 'Tanpa Nomor'}</span>
                                                 <span className="block text-muted-foreground text-xs">{a.uraianBerkas || a.perihalOriginal || '-'}</span>
                                             </button>
@@ -89,7 +99,7 @@ export default function ArsipVitalForm({ open, onOpenChange, form, setForm, onSu
                                     <FileText className="h-4 w-4" />
                                     <span>Arsip berhasil dipilih</span>
                                     <Button variant="ghost" size="sm" className="h-auto p-0 text-muted-foreground ml-auto hover:text-red-600"
-                                        onClick={() => { setForm(f => ({ ...f, arsipId: '' })); setArsipSearch('') }}>Ubah</Button>
+                                        onClick={() => { ubah({ arsipId: '' }); setArsipSearch('') }}>Ubah</Button>
                                 </div>
                             )}
                         </div>
@@ -97,95 +107,96 @@ export default function ArsipVitalForm({ open, onOpenChange, form, setForm, onSu
 
                     {/* Klasifikasi */}
                     <div className="space-y-3">
-                        <Label className="text-base font-semibold">2. Klasifikasi Kepentingan</Label>
+                        <h3 className="text-base font-semibold leading-none">2. Klasifikasi Kepentingan</h3>
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                            <div className="space-y-2">
-                                <Label>Kategori Vital *</Label>
-                                <Select value={form.kategoriVital} onValueChange={v => setForm(f => ({ ...f, kategoriVital: v }))}>
-                                    <SelectTrigger><SelectValue placeholder="Pilih kategori" /></SelectTrigger>
-                                    <SelectContent>
-                                        {Object.entries(KATEGORI_CONFIG).map(([k, v]) => (
-                                            <SelectItem key={k} value={k}>{v.label}</SelectItem>
-                                        ))}
-                                    </SelectContent>
-                                </Select>
-                            </div>
-                            <div className="space-y-2">
-                                <Label>Tingkat Kekritisan *</Label>
-                                <Select value={form.tingkatKekritisan} onValueChange={v => setForm(f => ({ ...f, tingkatKekritisan: v }))}>
-                                    <SelectTrigger><SelectValue placeholder="Pilih tingkat" /></SelectTrigger>
-                                    <SelectContent>
-                                        {Object.entries(KEKRITISAN_CONFIG).map(([k, v]) => (
-                                            <SelectItem key={k} value={k}>{v.label}</SelectItem>
-                                        ))}
-                                    </SelectContent>
-                                </Select>
-                            </div>
+                            <FormField label="Kategori Vital *" className="space-y-2">
+                                {({ id }) => (
+                                    <Select value={form.kategoriVital} onValueChange={v => ubah({ kategoriVital: v })}>
+                                        <SelectTrigger id={id}><SelectValue placeholder="Pilih kategori" /></SelectTrigger>
+                                        <SelectContent>
+                                            {Object.entries(KATEGORI_CONFIG).map(([k, v]) => (
+                                                <SelectItem key={k} value={k}>{v.label}</SelectItem>
+                                            ))}
+                                        </SelectContent>
+                                    </Select>
+                                )}
+                            </FormField>
+                            <FormField label="Tingkat Kekritisan *" className="space-y-2">
+                                {({ id }) => (
+                                    <Select value={form.tingkatKekritisan} onValueChange={v => ubah({ tingkatKekritisan: v })}>
+                                        <SelectTrigger id={id}><SelectValue placeholder="Pilih tingkat" /></SelectTrigger>
+                                        <SelectContent>
+                                            {Object.entries(KEKRITISAN_CONFIG).map(([k, v]) => (
+                                                <SelectItem key={k} value={k}>{v.label}</SelectItem>
+                                            ))}
+                                        </SelectContent>
+                                    </Select>
+                                )}
+                            </FormField>
                         </div>
-                        <div className="space-y-2">
-                            <Label>Alasan Penetapan</Label>
-                            <Textarea
-                                value={form.alasanPenetapan}
-                                onChange={e => setForm(f => ({ ...f, alasanPenetapan: e.target.value }))}
-                                placeholder="Jelaskan alasan mengapa arsip ini sangat vital..."
-                                rows={2}
-                            />
-                        </div>
+                        <FormField label="Alasan Penetapan" className="space-y-2">
+                            {({ id }) => (
+                                <Textarea
+                                    id={id}
+                                    value={form.alasanPenetapan}
+                                    onChange={e => ubah({ alasanPenetapan: e.target.value })}
+                                    placeholder="Jelaskan alasan mengapa arsip ini sangat vital..."
+                                    rows={2}
+                                />
+                            )}
+                        </FormField>
                     </div>
 
                     {/* Proteksi */}
                     <div className="space-y-3">
-                        <Label className="text-base font-semibold">3. Metode Proteksi & Backup</Label>
+                        <h3 className="text-base font-semibold leading-none">3. Metode Proteksi & Backup</h3>
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 bg-muted/40 p-4 rounded-lg border">
-                            <div className="space-y-2">
-                                <Label>Metode Proteksi</Label>
-                                <Select value={form.metodeProteksi} onValueChange={v => setForm(f => ({ ...f, metodeProteksi: v }))}>
-                                    <SelectTrigger><SelectValue placeholder="Pilih metode" /></SelectTrigger>
-                                    <SelectContent>
-                                        {METODE_PROTEKSI.map(m => (
-                                            <SelectItem key={m.value} value={m.value}>{m.label}</SelectItem>
-                                        ))}
-                                    </SelectContent>
-                                </Select>
-                            </div>
-                            <div className="space-y-2">
-                                <Label>Jadwal Backup</Label>
-                                <Select value={form.jadwalBackup} onValueChange={v => setForm(f => ({ ...f, jadwalBackup: v }))}>
-                                    <SelectTrigger><SelectValue placeholder="Pilih jadwal" /></SelectTrigger>
-                                    <SelectContent>
-                                        <SelectItem value="harian">Harian</SelectItem>
-                                        <SelectItem value="mingguan">Mingguan</SelectItem>
-                                        <SelectItem value="bulanan">Bulanan</SelectItem>
-                                        <SelectItem value="tahunan">Tahunan</SelectItem>
-                                    </SelectContent>
-                                </Select>
-                            </div>
-                            <div className="space-y-2">
-                                <Label>Lokasi Backup/Simpan</Label>
-                                <Input value={form.lokasiBackup} onChange={e => setForm(f => ({ ...f, lokasiBackup: e.target.value }))} placeholder="contoh: Data Center, Lemari Besi" />
-                            </div>
-                            <div className="space-y-2">
-                                <Label>Media Backup</Label>
-                                <Input value={form.mediaBackup} onChange={e => setForm(f => ({ ...f, mediaBackup: e.target.value }))} placeholder="contoh: HDD, Cloud, Microfilm" />
-                            </div>
+                            <FormField label="Metode Proteksi" className="space-y-2">
+                                {({ id }) => (
+                                    <Select value={form.metodeProteksi} onValueChange={v => ubah({ metodeProteksi: v })}>
+                                        <SelectTrigger id={id}><SelectValue placeholder="Pilih metode" /></SelectTrigger>
+                                        <SelectContent>
+                                            {METODE_PROTEKSI.map(m => (
+                                                <SelectItem key={m.value} value={m.value}>{m.label}</SelectItem>
+                                            ))}
+                                        </SelectContent>
+                                    </Select>
+                                )}
+                            </FormField>
+                            <FormField label="Jadwal Backup" className="space-y-2">
+                                {({ id }) => (
+                                    <Select value={form.jadwalBackup} onValueChange={v => ubah({ jadwalBackup: v })}>
+                                        <SelectTrigger id={id}><SelectValue placeholder="Pilih jadwal" /></SelectTrigger>
+                                        <SelectContent>
+                                            <SelectItem value="harian">Harian</SelectItem>
+                                            <SelectItem value="mingguan">Mingguan</SelectItem>
+                                            <SelectItem value="bulanan">Bulanan</SelectItem>
+                                            <SelectItem value="tahunan">Tahunan</SelectItem>
+                                        </SelectContent>
+                                    </Select>
+                                )}
+                            </FormField>
+                            <FormField label="Lokasi Backup/Simpan" className="space-y-2">
+                                {({ id }) => <Input id={id} value={form.lokasiBackup} onChange={e => ubah({ lokasiBackup: e.target.value })} placeholder="contoh: Data Center, Lemari Besi" />}
+                            </FormField>
+                            <FormField label="Media Backup" className="space-y-2">
+                                {({ id }) => <Input id={id} value={form.mediaBackup} onChange={e => ubah({ mediaBackup: e.target.value })} placeholder="contoh: HDD, Cloud, Microfilm" />}
+                            </FormField>
                         </div>
                     </div>
 
                     {/* Tanggal */}
                     <div className="grid gap-4 sm:grid-cols-2">
-                        <div className="space-y-2">
-                            <Label>Tgl. Penetapan</Label>
-                            <Input type="date" value={form.tanggalPenetapan} onChange={e => setForm(f => ({ ...f, tanggalPenetapan: e.target.value }))} />
-                        </div>
-                        <div className="space-y-2">
-                            <Label>Tgl. Review Berikutnya</Label>
-                            <Input type="date" value={form.tanggalReviewSelanjutnya} onChange={e => setForm(f => ({ ...f, tanggalReviewSelanjutnya: e.target.value }))} />
-                        </div>
+                        <FormField label="Tgl. Penetapan" className="space-y-2">
+                            {({ id }) => <Input id={id} type="date" value={form.tanggalPenetapan} onChange={e => ubah({ tanggalPenetapan: e.target.value })} />}
+                        </FormField>
+                        <FormField label="Tgl. Review Berikutnya" className="space-y-2">
+                            {({ id }) => <Input id={id} type="date" value={form.tanggalReviewSelanjutnya} onChange={e => ubah({ tanggalReviewSelanjutnya: e.target.value })} />}
+                        </FormField>
                     </div>
-                    <div className="space-y-2">
-                        <Label>Penanggung Jawab</Label>
-                        <Input value={form.penanggungJawab} onChange={e => setForm(f => ({ ...f, penanggungJawab: e.target.value }))} placeholder="Nama penanggung jawab..." />
-                    </div>
+                    <FormField label="Penanggung Jawab" className="space-y-2">
+                        {({ id }) => <Input id={id} value={form.penanggungJawab} onChange={e => ubah({ penanggungJawab: e.target.value })} placeholder="Nama penanggung jawab..." />}
+                    </FormField>
                 </div>
                 <DialogFooter sticky>
                     <Button variant="outline" disabled={menyimpan} onClick={() => handleOpenChange(false)}>Batal</Button>
@@ -196,5 +207,7 @@ export default function ArsipVitalForm({ open, onOpenChange, form, setForm, onSu
                 </DialogFooter>
             </DialogContent>
         </Dialog>
+        {dialogPeringatan}
+        </>
     )
 }
