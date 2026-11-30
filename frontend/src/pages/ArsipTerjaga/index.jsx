@@ -23,6 +23,7 @@ import { useKunciSimpan } from '@/hooks/use-kunci-simpan'
 import { useRequiredUnitKerjaScope } from '@/hooks/use-required-unit-kerja-scope'
 import { RequiredUnitKerjaScope } from '@/components/RequiredUnitKerjaScope'
 import { GagalMuatDaftar } from '@/components/GagalMuatDaftar'
+import { unduhBlob } from '@/lib/unduh-blob'
 
 export default function ArsipTerjaga() {
     const { user } = useAuth()
@@ -164,12 +165,7 @@ export default function ArsipTerjaga() {
                 return
             }
             const blob = await arsipTerjagaService.printDaftar(unitKerjaId)
-            const url = window.URL.createObjectURL(blob)
-            const link = document.createElement('a')
-            link.href = url
-            link.setAttribute('download', `daftar-arsip-terjaga-${unitKerjaId}.pdf`)
-            document.body.appendChild(link); link.click(); link.parentNode.removeChild(link)
-            window.URL.revokeObjectURL(url)
+            unduhBlob(blob, `daftar-arsip-terjaga-${unitKerjaId}.pdf`)
         } catch { toast({ title: 'Gagal', description: 'Gagal mencetak daftar arsip terjaga', variant: 'destructive' }) }
     }
 

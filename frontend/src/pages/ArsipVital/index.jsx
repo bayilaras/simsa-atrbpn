@@ -24,6 +24,7 @@ import { buildCreatePayload, buildUpdatePayload, formFromItem } from './payload'
 import { useRequiredUnitKerjaScope } from '@/hooks/use-required-unit-kerja-scope'
 import { RequiredUnitKerjaScope } from '@/components/RequiredUnitKerjaScope'
 import { GagalMuatDaftar } from '@/components/GagalMuatDaftar'
+import { unduhBlob } from '@/lib/unduh-blob'
 
 const SEARCH_DEBOUNCE_MS = 300
 
@@ -201,14 +202,7 @@ export default function ArsipVital() {
             const blob = await arsipVitalService.printDaftar(unitKerjaId, {
                 search: debouncedSearch, kategoriVital: filterKategori, statusProteksi: filterStatus,
             })
-            const url = window.URL.createObjectURL(blob)
-            const link = document.createElement('a')
-            link.href = url
-            link.setAttribute('download', `daftar-arsip-vital-${unitKerjaId}.pdf`)
-            document.body.appendChild(link)
-            link.click()
-            link.parentNode.removeChild(link)
-            window.URL.revokeObjectURL(url)
+            unduhBlob(blob, `daftar-arsip-vital-${unitKerjaId}.pdf`)
         } catch {
             toast({ title: 'Gagal', description: 'Gagal mencetak daftar arsip vital', variant: 'destructive' })
         }

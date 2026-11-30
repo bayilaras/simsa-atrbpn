@@ -83,7 +83,7 @@ it('membatasi isian sesuai skema server', () => {
 // F9: jumlah rangkap disimpan sebagai teks mentah selama diketik (bukan NaN)
 // dan diubah menjadi bilangan saat dikirim, dengan validasi.
 async function isiSampaiKirim(jumlah) {
-    const view = render(<MemoryRouter><LayananArsipCreate /></MemoryRouter>)
+    const view = tampilkan()
     fireEvent.click(screen.getByRole('button', { name: 'Cari Arsip' }))
     fireEvent.click(await screen.findByRole('button', { name: /B-001\/2026/ }))
     fireEvent.change(screen.getByLabelText('Jumlah Rangkap'), { target: { value: jumlah } })

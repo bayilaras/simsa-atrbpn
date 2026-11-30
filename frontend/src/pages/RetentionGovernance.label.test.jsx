@@ -26,13 +26,13 @@ afterEach(cleanup)
 describe('label tata kelola retensi', () => {
     it('saringan status punya nama', async () => {
         render(<MemoryRouter><RetentionGovernance /></MemoryRouter>)
-        expect(await screen.findByRole('combobox', { name: 'Saring status appraisal' })).toBeInTheDocument()
+        expect(await screen.findByRole('combobox', { name: 'Saring status penilaian' })).toBeInTheDocument()
     })
 
-    it('formulir Buat kasus appraisal terhubung ke labelnya', async () => {
+    it('formulir Buat kasus penilaian terhubung ke labelnya', async () => {
         render(<MemoryRouter><RetentionGovernance /></MemoryRouter>)
-        fireEvent.click(await screen.findByRole('button', { name: /Buat appraisal/ }))
-        await screen.findByRole('dialog', { name: 'Buat kasus appraisal' })
+        fireEvent.click(await screen.findByRole('button', { name: /Buat penilaian/ }))
+        await screen.findByRole('dialog', { name: 'Buat kasus penilaian' })
 
         expect(screen.getByLabelText('Berkas arsip yang dinilai').tagName).toBe('INPUT')
         expect(screen.getByLabelText('Jenis kasus')).toHaveAttribute('role', 'combobox')
