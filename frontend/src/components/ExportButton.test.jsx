@@ -17,16 +17,16 @@ describe('ExportButton authenticated download', () => {
         vi.spyOn(window, 'alert').mockImplementation(() => {})
         const download = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
         render(<ExportButton type="surat-masuk" />)
-        fireEvent.click(screen.getByRole('button', { name: 'Export' }))
-        fireEvent.click(screen.getByRole('button', { name: 'Export Excel (.xlsx)' }))
+        fireEvent.click(screen.getByRole('button', { name: 'Ekspor' }))
+        fireEvent.click(screen.getByRole('button', { name: 'Ekspor Excel (.xlsx)' }))
         expect(await screen.findByRole('alert')).toHaveTextContent(message)
         expect(download).not.toHaveBeenCalled()
-        expect(screen.getByRole('button', { name: 'Export' })).toBeEnabled()
+        expect(screen.getByRole('button', { name: 'Ekspor' })).toBeEnabled()
     })
 
     it('describes both archive forms in the menu', () => {
         render(<ExportButton type="arsip" />)
-        fireEvent.click(screen.getByRole('button', { name: 'Export' }))
+        fireEvent.click(screen.getByRole('button', { name: 'Ekspor' }))
         const formulir4 = screen.getByRole('group', { name: 'Formulir 4 — Arsip Aktif' })
         const formulir6 = screen.getByRole('group', { name: 'Formulir 6 — Arsip Inaktif' })
         expect(formulir4).toHaveTextContent('Arsip yang belum tercatat inaktif, termasuk yang JRA atau pemicu retensinya belum terverifikasi.')
@@ -46,7 +46,7 @@ describe('ExportButton authenticated download', () => {
         const view = render(<ExportButton type="arsip" filters={{ tahun: '2026' }} />)
         // Live region sudah terpasang sebelum pesan masuk agar pembaca layar mengumumkannya.
         expect(screen.getByRole('status')).toBeEmptyDOMElement()
-        fireEvent.click(screen.getByRole('button', { name: 'Export' }))
+        fireEvent.click(screen.getByRole('button', { name: 'Ekspor' }))
         const formulir6 = screen.getByRole('group', { name: 'Formulir 6 — Arsip Inaktif' })
         fireEvent.click(within(formulir6).getByRole('button', { name: 'Excel (.xlsx)' }))
 
@@ -54,7 +54,7 @@ describe('ExportButton authenticated download', () => {
         expect(screen.queryByRole('alert')).not.toBeInTheDocument()
         expect(download).not.toHaveBeenCalled()
         expect(fetchMock.mock.calls[0][0]).toBe('/api/export/arsip/excel?tahun=2026&formulirType=formulir6')
-        expect(screen.getByRole('button', { name: 'Export' })).toBeEnabled()
+        expect(screen.getByRole('button', { name: 'Ekspor' })).toBeEnabled()
 
         // Keterangan menyangkut filter lama; hilang begitu filter diganti.
         view.rerender(<ExportButton type="arsip" filters={{ tahun: '2019' }} />)
@@ -70,7 +70,7 @@ describe('ExportButton authenticated download', () => {
             }),
         }))
         render(<ExportButton type="arsip" />)
-        fireEvent.click(screen.getByRole('button', { name: 'Export' }))
+        fireEvent.click(screen.getByRole('button', { name: 'Ekspor' }))
         fireEvent.click(screen.getAllByRole('button', { name: 'PDF' })[0])
         expect(await screen.findByRole('alert')).toHaveTextContent('Terlalu banyak permintaan. Coba lagi setelah 60 detik.')
         expect(screen.getByRole('status')).toBeEmptyDOMElement()
@@ -85,7 +85,7 @@ describe('ExportButton authenticated download', () => {
         })
         try {
             render(<ExportButton type="arsip" />)
-            fireEvent.click(screen.getByRole('button', { name: 'Export' }))
+            fireEvent.click(screen.getByRole('button', { name: 'Ekspor' }))
             const menu = screen.getByRole('group', { name: 'Formulir 4 — Arsip Aktif' }).parentElement
             // Rata kanan akan mulai di x=-38; menu digeser ke x=16 (gutter halaman).
             expect(menu.style.left).toBe(`${16 - 128}px`)
@@ -103,7 +103,7 @@ describe('ExportButton authenticated download', () => {
         })
         try {
             render(<ExportButton type="arsip" />)
-            fireEvent.click(screen.getByRole('button', { name: 'Export' }))
+            fireEvent.click(screen.getByRole('button', { name: 'Ekspor' }))
             const menu = screen.getByRole('group', { name: 'Formulir 4 — Arsip Aktif' }).parentElement
             expect(menu.style.left).toBe(`${1000 - 288 - 878}px`)
         } finally {
@@ -132,7 +132,7 @@ describe('ExportButton authenticated download', () => {
         })
 
         render(<ExportButton type="arsip" filters={{ unitKerjaId: 'unit/a', search: 'berkas tanah', status: 'all', blank: '' }} />)
-        fireEvent.click(screen.getByRole('button', { name: 'Export' }))
+        fireEvent.click(screen.getByRole('button', { name: 'Ekspor' }))
         fireEvent.click(screen.getAllByRole('button', { name: 'PDF' })[0])
 
         await waitFor(() => expect(download).toEqual({
@@ -145,6 +145,7 @@ describe('ExportButton authenticated download', () => {
             credentials: 'include',
         })
         expect(createObjectURL).toHaveBeenCalledWith(blob)
-        expect(revokeObjectURL).toHaveBeenCalledWith('blob:local-export')
+        // Dilepas setelah jeda (lib/unduh-blob), bukan langsung setelah klik.
+        expect(revokeObjectURL).not.toHaveBeenCalled()
     })
 })

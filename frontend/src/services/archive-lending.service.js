@@ -43,7 +43,7 @@ export const archiveLendingService = {
      * caller's class ceiling or unit does not cover this arsip's lending data.
      */
     getHistoryByArsip: async (arsipId, unitKerjaId) => {
-        const response = await api.get(`${BASE_URL}/arsip/${arsipId}`, { unitKerjaId: requireUnitKerjaId(unitKerjaId) });
+        const response = await api.get(`${BASE_URL}/arsip/${encodeURIComponent(arsipId)}`, { unitKerjaId: requireUnitKerjaId(unitKerjaId) });
         return response.data;
     },
 
@@ -51,7 +51,7 @@ export const archiveLendingService = {
      * Get lending history for a storage location
      */
     getHistoryByLocation: async (locationId, unitKerjaId) => {
-        const response = await api.get(`${BASE_URL}/location/${locationId}`, { unitKerjaId: requireUnitKerjaId(unitKerjaId) });
+        const response = await api.get(`${BASE_URL}/location/${encodeURIComponent(locationId)}`, { unitKerjaId: requireUnitKerjaId(unitKerjaId) });
         return response.data;
     },
 
@@ -59,7 +59,7 @@ export const archiveLendingService = {
      * Get single lending record by ID
      */
     getById: async (id, unitKerjaId) => {
-        const response = await api.get(`${BASE_URL}/${id}`, { unitKerjaId: requireUnitKerjaId(unitKerjaId) });
+        const response = await api.get(`${BASE_URL}/${encodeURIComponent(id)}`, { unitKerjaId: requireUnitKerjaId(unitKerjaId) });
         return response.data;
     },
 
@@ -78,7 +78,7 @@ export const archiveLendingService = {
      * Return a borrowed archive
      */
     return: async (id, unitKerjaId, notes = '') => {
-        const response = await api.put(scopedPath(`${BASE_URL}/${id}/return`, unitKerjaId), { notes });
+        const response = await api.put(scopedPath(`${BASE_URL}/${encodeURIComponent(id)}/return`, unitKerjaId), { notes });
         return response.data;
     },
 
@@ -86,7 +86,7 @@ export const archiveLendingService = {
      * Extend due date for a lending
      */
     extend: async (id, unitKerjaId, newDueDate) => {
-        const response = await api.put(scopedPath(`${BASE_URL}/${id}/extend`, unitKerjaId), { newDueDate });
+        const response = await api.put(scopedPath(`${BASE_URL}/${encodeURIComponent(id)}/extend`, unitKerjaId), { newDueDate });
         return response.data;
     },
 
@@ -94,7 +94,7 @@ export const archiveLendingService = {
      * Generate QR code for an arsip
      */
     generateArsipQR: async (arsipId, unitKerjaId) => {
-        const response = await api.get(`${BASE_URL}/qr/arsip/${arsipId}`, { unitKerjaId: requireUnitKerjaId(unitKerjaId) });
+        const response = await api.get(`${BASE_URL}/qr/arsip/${encodeURIComponent(arsipId)}`, { unitKerjaId: requireUnitKerjaId(unitKerjaId) });
         return response.data;
     },
 };

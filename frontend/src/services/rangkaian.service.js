@@ -10,7 +10,7 @@ export const rangkaianService = {
 
     async getBySurat(jenis, suratId) {
         if (!JENIS_SURAT.has(jenis)) throw new Error(`Jenis surat tidak dikenal: ${jenis}`)
-        const response = await api.get(`/api/rangkaian/by-surat/${jenis}/${encodeURIComponent(suratId)}`)
+        const response = await api.get(`/api/rangkaian/by-surat/${encodeURIComponent(jenis)}/${encodeURIComponent(suratId)}`)
         return response.data ?? null
     },
 

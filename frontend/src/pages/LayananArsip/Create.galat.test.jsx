@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { MemoryRouter } from 'react-router-dom'
+import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 import LayananArsipCreate from './Create'
 
 // Penolakan server ditampilkan dengan pesannya sendiri, bukan teks umum.
@@ -23,10 +23,18 @@ beforeEach(() => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
     mocks.getAll.mockResolvedValue({ data: [{ id: 'arsip-1', nomorBerkas: 'B-001/2026', uraianBerkas: 'Berkas uji', tahun: 2026, unitKerjaId: 'unit-a' }] })
 })
-afterEach(() => { cleanup(); vi.restoreAllMocks() })
+// useBlocker (dipakai useUnsavedChanges) membutuhkan data router.
+let routers = []
+function tampilkan() {
+    const router = createMemoryRouter([{ path: '/', element: <LayananArsipCreate /> }])
+    routers.push(router)
+    return render(<RouterProvider router={router} />)
+}
+
+afterEach(() => { cleanup(); routers.forEach(router => router.dispose()); routers = []; vi.restoreAllMocks() })
 
 async function kirim() {
-    const view = render(<MemoryRouter><LayananArsipCreate /></MemoryRouter>)
+    const view = tampilkan()
     fireEvent.click(screen.getByRole('button', { name: 'Cari Arsip' }))
     fireEvent.click(await screen.findByRole('button', { name: /B-001\/2026/ }))
     fireEvent.change(screen.getByPlaceholderText('Jelaskan keperluan pengajuan layanan ini...'), { target: { value: 'Keperluan uji' } })
@@ -65,9 +73,40 @@ it('tanpa pesan dari server memakai teks cadangan', async () => {
 })
 
 it('membatasi isian sesuai skema server', () => {
-    render(<MemoryRouter><LayananArsipCreate /></MemoryRouter>)
+    tampilkan()
 
     expect(screen.getByPlaceholderText('Jelaskan keperluan pengajuan layanan ini...')).toHaveAttribute('maxlength', '2000')
     expect(screen.getByPlaceholderText('Catatan tambahan...')).toHaveAttribute('maxlength', '2000')
     expect(screen.getByRole('spinbutton')).toHaveAttribute('max', '100')
+})
+
+// F9: jumlah rangkap disimpan sebagai teks mentah selama diketik (bukan NaN)
+// dan diubah menjadi bilangan saat dikirim, dengan validasi.
+async function isiSampaiKirim(jumlah) {
+    const view = tampilkan()
+    fireEvent.click(screen.getByRole('button', { name: 'Cari Arsip' }))
+    fireEvent.click(await screen.findByRole('button', { name: /B-001\/2026/ }))
+    fireEvent.change(screen.getByLabelText('Jumlah Rangkap'), { target: { value: jumlah } })
+    fireEvent.change(screen.getByPlaceholderText('Jelaskan keperluan pengajuan layanan ini...'), { target: { value: 'Keperluan uji' } })
+    fireEvent.submit(view.container.querySelector('form'))
+    return view
+}
+
+it('jumlah rangkap dikirim sebagai bilangan', async () => {
+    mocks.create.mockResolvedValue({})
+    await isiSampaiKirim('3')
+    await waitFor(() => expect(mocks.create).toHaveBeenCalledWith(expect.objectContaining({ jumlahRangkap: 3 })))
+})
+
+it('jumlah rangkap yang dikosongkan tetap kosong dan ditolak sebelum dikirim', async () => {
+    await isiSampaiKirim('')
+    expect(screen.getByLabelText('Jumlah Rangkap')).toHaveValue(null)
+    await waitFor(() => expect(pesanGagal()?.description).toBe('Jumlah rangkap wajib diisi (1 sampai 100).'))
+    expect(mocks.create).not.toHaveBeenCalled()
+})
+
+it('jumlah rangkap di luar batas ditolak sebelum dikirim', async () => {
+    await isiSampaiKirim('101')
+    await waitFor(() => expect(pesanGagal()?.description).toBe('Jumlah rangkap harus 1 sampai 100.'))
+    expect(mocks.create).not.toHaveBeenCalled()
 })

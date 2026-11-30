@@ -1,6 +1,7 @@
 import { tautanDokumenAman } from '@/lib/surat-form-payload';
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { useParams, useNavigate, Link } from 'react-router-dom'
+import { useKembali } from '@/hooks/use-kembali'
 import {
     ArrowLeft, Send, Calendar, Building, FileText,
     ExternalLink, Edit, Archive, MailOpen, Clock,
@@ -50,6 +51,7 @@ import { useNamaUnitKerja } from '@/hooks/use-nama-unit-kerja'
 export default function SuratKeluarDetail() {
     const { id } = useParams()
     const navigate = useNavigate()
+    const kembali = useKembali('/surat/keluar')
     const { toast } = useToast()
     const { canWrite, user } = useAuth()
     const { capabilities } = useAppConfig()
@@ -319,7 +321,7 @@ export default function SuratKeluarDetail() {
                             className="text-white/80 hover:text-white hover:bg-card/10 shrink-0"
                             aria-label="Kembali ke halaman sebelumnya"
                             title="Kembali ke halaman sebelumnya"
-                            onClick={() => navigate(-1)}
+                            onClick={kembali}
                         >
                             <ArrowLeft aria-hidden="true" className="h-5 w-5" />
                         </Button>

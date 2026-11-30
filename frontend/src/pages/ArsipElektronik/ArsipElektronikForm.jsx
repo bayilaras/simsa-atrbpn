@@ -4,6 +4,7 @@ import { Loader2, Search, Upload } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { FormField } from '@/components/ui/form-field'
 import { Textarea } from '@/components/ui/textarea'
 import {
     Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter,
@@ -33,6 +34,8 @@ export default function ArsipElektronikForm({ open, onOpenChange, form, setForm,
     const [uploading, setUploading] = useState(false)
     const [error, setError] = useState('')
     const attachmentRequest = useRef(null)
+    // Hanya jawaban pencarian terbaru yang boleh mengisi daftar pilihan.
+    const urutanCari = useRef(0)
 
     const cancelAttachmentRequest = useCallback(() => {
         attachmentRequest.current?.controller.abort()
@@ -48,18 +51,25 @@ export default function ArsipElektronikForm({ open, onOpenChange, form, setForm,
 
     useEffect(() => {
         if (!pickerOpen) return
+        const urutan = ++urutanCari.current
+        const terbaru = () => urutan === urutanCari.current
         const timer = window.setTimeout(async () => {
             setLoadingArchives(true)
             try {
                 const result = await arsipService.search({ q: search, limit: 10 })
-                setArchives(result.data || [])
+                if (terbaru()) setArchives(result.data || [])
             } catch (requestError) {
-                setError(requestError.message || 'Gagal mencari arsip')
+                if (terbaru()) setError(requestError.message || 'Gagal mencari arsip')
             } finally {
-                setLoadingArchives(false)
+                if (terbaru()) setLoadingArchives(false)
             }
         }, 250)
-        return () => window.clearTimeout(timer)
+        return () => {
+            window.clearTimeout(timer)
+            // Pencarian yang masih berjalan menjadi usang begitu kata kunci
+            // berubah atau pemilih ditutup.
+            urutanCari.current += 1
+        }
     }, [pickerOpen, search])
 
     const loadAttachments = useCallback(async (arsipId) => {
@@ -136,7 +146,7 @@ export default function ArsipElektronikForm({ open, onOpenChange, form, setForm,
                     </DialogHeader>
                     <div className="space-y-4">
                         <div className="space-y-2">
-                            <Label>Arsip induk *</Label>
+                            <p className="text-sm font-medium leading-none">Arsip induk *</p>
                             <div className="flex items-stretch gap-2">
                                 <div className="min-w-0 flex-1 rounded-md border bg-muted/20 p-3 text-sm">
                                     {selectedArchive ? (
@@ -156,13 +166,13 @@ export default function ArsipElektronikForm({ open, onOpenChange, form, setForm,
 
                         {form.arsipId && (
                             <div className="space-y-2 rounded-lg border p-3">
-                                <Label>Bitstream/lampiran terkendali *</Label>
+                                <Label htmlFor="arsip-elektronik-lampiran">Bitstream/lampiran terkendali *</Label>
                                 <FileAvailabilityNotice />
                                 <Select
                                     value={form.fileAttachmentId || ''}
                                     onValueChange={(value) => setForm(current => ({ ...current, fileAttachmentId: value }))}
                                 >
-                                    <SelectTrigger>
+                                    <SelectTrigger id="arsip-elektronik-lampiran">
                                         <SelectValue placeholder={loadingAttachments ? 'Memuat lampiran...' : 'Pilih lampiran'} />
                                     </SelectTrigger>
                                     <SelectContent>
@@ -197,22 +207,24 @@ export default function ArsipElektronikForm({ open, onOpenChange, form, setForm,
                         )}
 
                         <div className="grid gap-3 sm:grid-cols-2">
-                            <div className="min-w-0 space-y-1.5">
-                                <Label>Sumber rekod *</Label>
-                                <Select value={form.sourceType} onValueChange={(value) => setForm(current => ({ ...current, sourceType: value }))}>
-                                    <SelectTrigger><SelectValue /></SelectTrigger>
-                                    <SelectContent>
-                                        <SelectItem value="digitized">Hasil alih media/pemindaian</SelectItem>
-                                        <SelectItem value="born_digital">Tercipta secara digital</SelectItem>
-                                        <SelectItem value="received">Diterima secara digital</SelectItem>
-                                    </SelectContent>
-                                </Select>
-                            </div>
-                            <div className="min-w-0 space-y-1.5">
-                                <Label>Jumlah halaman</Label>
-                                <Input type="number" min="1" value={form.jumlahHalaman}
-                                    onChange={(event) => setForm(current => ({ ...current, jumlahHalaman: event.target.value }))} />
-                            </div>
+                            <FormField label="Sumber rekod *" className="min-w-0">
+                                {({ id }) => (
+                                    <Select value={form.sourceType} onValueChange={(value) => setForm(current => ({ ...current, sourceType: value }))}>
+                                        <SelectTrigger id={id}><SelectValue /></SelectTrigger>
+                                        <SelectContent>
+                                            <SelectItem value="digitized">Hasil alih media/pemindaian</SelectItem>
+                                            <SelectItem value="born_digital">Tercipta secara digital</SelectItem>
+                                            <SelectItem value="received">Diterima secara digital</SelectItem>
+                                        </SelectContent>
+                                    </Select>
+                                )}
+                            </FormField>
+                            <FormField label="Jumlah halaman" className="min-w-0">
+                                {({ id }) => (
+                                    <Input id={id} type="number" min="1" value={form.jumlahHalaman}
+                                        onChange={(event) => setForm(current => ({ ...current, jumlahHalaman: event.target.value }))} />
+                                )}
+                            </FormField>
                         </div>
 
                         {form.sourceType === 'digitized' && (
@@ -250,40 +262,45 @@ export default function ArsipElektronikForm({ open, onOpenChange, form, setForm,
                         )}
 
                         <div className="grid gap-3 sm:grid-cols-2">
-                            <div className="min-w-0 space-y-1.5">
-                                <Label>Media asal</Label>
-                                <Select value={form.mediaAsal} onValueChange={(value) => setForm(current => ({ ...current, mediaAsal: value }))}>
-                                    <SelectTrigger><SelectValue /></SelectTrigger>
-                                    <SelectContent>
-                                        {MEDIA_OPTIONS.map(media => <SelectItem key={media} value={media}>{media}</SelectItem>)}
-                                    </SelectContent>
-                                </Select>
-                            </div>
-                            <div className="min-w-0 space-y-1.5">
-                                <Label>Tanggal digitalisasi</Label>
-                                <Input type="date" value={form.tanggalDigitalisasi}
-                                    onChange={(event) => setForm(current => ({ ...current, tanggalDigitalisasi: event.target.value }))} />
-                            </div>
+                            <FormField label="Media asal" className="min-w-0">
+                                {({ id }) => (
+                                    <Select value={form.mediaAsal} onValueChange={(value) => setForm(current => ({ ...current, mediaAsal: value }))}>
+                                        <SelectTrigger id={id}><SelectValue /></SelectTrigger>
+                                        <SelectContent>
+                                            {MEDIA_OPTIONS.map(media => <SelectItem key={media} value={media}>{media}</SelectItem>)}
+                                        </SelectContent>
+                                    </Select>
+                                )}
+                            </FormField>
+                            <FormField label="Tanggal digitalisasi" className="min-w-0">
+                                {({ id }) => (
+                                    <Input id={id} type="date" value={form.tanggalDigitalisasi}
+                                        onChange={(event) => setForm(current => ({ ...current, tanggalDigitalisasi: event.target.value }))} />
+                                )}
+                            </FormField>
                         </div>
 
                         <div className="grid gap-3 sm:grid-cols-2">
-                            <div className="min-w-0 space-y-1.5">
-                                <Label>Alat digitalisasi</Label>
-                                <Input value={form.alatDigitalisasi} placeholder="Merek/tipe scanner"
-                                    onChange={(event) => setForm(current => ({ ...current, alatDigitalisasi: event.target.value }))} />
-                            </div>
-                            <div className="min-w-0 space-y-1.5">
-                                <Label>Perangkat lunak</Label>
-                                <Input value={form.softwareDigitalisasi} placeholder="Nama dan versi"
-                                    onChange={(event) => setForm(current => ({ ...current, softwareDigitalisasi: event.target.value }))} />
-                            </div>
+                            <FormField label="Alat digitalisasi" className="min-w-0">
+                                {({ id }) => (
+                                    <Input id={id} value={form.alatDigitalisasi} placeholder="Merek/tipe scanner"
+                                        onChange={(event) => setForm(current => ({ ...current, alatDigitalisasi: event.target.value }))} />
+                                )}
+                            </FormField>
+                            <FormField label="Perangkat lunak" className="min-w-0">
+                                {({ id }) => (
+                                    <Input id={id} value={form.softwareDigitalisasi} placeholder="Nama dan versi"
+                                        onChange={(event) => setForm(current => ({ ...current, softwareDigitalisasi: event.target.value }))} />
+                                )}
+                            </FormField>
                         </div>
 
-                        <div className="space-y-1.5">
-                            <Label>Catatan proses/konversi</Label>
-                            <Textarea value={form.catatanKonversi} placeholder="Provenans, QC, atau perubahan format"
-                                onChange={(event) => setForm(current => ({ ...current, catatanKonversi: event.target.value }))} />
-                        </div>
+                        <FormField label="Catatan proses/konversi">
+                            {({ id }) => (
+                                <Textarea id={id} value={form.catatanKonversi} placeholder="Provenans, QC, atau perubahan format"
+                                    onChange={(event) => setForm(current => ({ ...current, catatanKonversi: event.target.value }))} />
+                            )}
+                        </FormField>
 
                         {error && <p className="rounded-md bg-destructive/10 p-3 text-sm text-destructive">{error}</p>}
                     </div>
@@ -299,7 +316,7 @@ export default function ArsipElektronikForm({ open, onOpenChange, form, setForm,
             <Dialog open={pickerOpen} onOpenChange={setPickerOpen}>
                 <DialogContent className="sm:max-w-2xl">
                     <DialogHeader><DialogTitle>Pilih Arsip Induk</DialogTitle></DialogHeader>
-                    <Input value={search} onChange={(event) => setSearch(event.target.value)}
+                    <Input aria-label="Cari arsip induk" value={search} onChange={(event) => setSearch(event.target.value)}
                         placeholder="Cari nomor berkas atau uraian..." />
                     <div className="max-h-[min(360px,50dvh)] overflow-y-auto rounded-md border">
                         {loadingArchives ? (

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import {
     LayoutDashboard,
@@ -58,6 +58,7 @@ import { useAppConfig } from '@/context/app-config-context'
 import { usePerluDilengkapiCount } from '@/hooks/use-perlu-dilengkapi-count'
 import { formatJumlahBadge } from '@/lib/perlu-dilengkapi'
 import { usePersetujuanMenungguCount } from '@/hooks/use-persetujuan-menunggu-count'
+import { NAMA_HALAMAN } from '@/lib/nama-halaman'
 import { useMenungguKeputusanCount } from '@/hooks/use-menunggu-keputusan-count'
 import { TAUTAN_AKUN_MENUNGGU, TAUTAN_PERMOHONAN_AKSES } from '@/lib/menunggu-keputusan'
 
@@ -74,7 +75,7 @@ const menuGroups = [
         label: 'Utama',
         items: [
             {
-                title: 'Dashboard',
+                title: NAMA_HALAMAN['/'],
                 url: '/',
                 icon: LayoutDashboard,
             },
@@ -84,17 +85,17 @@ const menuGroups = [
         label: 'Manajemen Surat',
         items: [
             {
-                title: 'Surat',
+                title: NAMA_HALAMAN['/surat'],
                 icon: Mail,
                 allowedRoles: ALL_PROVISIONED_ROLES,
                 subItems: [
-                    { title: 'Surat Masuk', url: '/surat/masuk', icon: MailOpen },
-                    { title: 'Surat Keluar', url: '/surat/keluar', icon: Send, badge: 'persetujuanMenunggu' },
-                    { title: 'Lacak Surat', url: '/surat/lacak', icon: Search, badge: 'perluDilengkapi' },
+                    { title: NAMA_HALAMAN['/surat/masuk'], url: '/surat/masuk', icon: MailOpen },
+                    { title: NAMA_HALAMAN['/surat/keluar'], url: '/surat/keluar', icon: Send, badge: 'persetujuanMenunggu' },
+                    { title: NAMA_HALAMAN['/surat/lacak'], url: '/surat/lacak', icon: Search, badge: 'perluDilengkapi' },
                 ],
             },
             {
-                title: 'Distribusi',
+                title: NAMA_HALAMAN['/distribusi'],
                 url: '/distribusi',
                 icon: ArrowLeftRight,
                 allowedRoles: ADMIN_ROLES,
@@ -105,42 +106,42 @@ const menuGroups = [
         label: 'Siklus Hidup Arsip',
         items: [
             {
-                title: 'Arsip Aktif',
+                title: NAMA_HALAMAN['/arsip'],
                 icon: Archive,
                 url: '/arsip',
                 allowedRoles: ALL_PROVISIONED_ROLES,
                 subItems: [
-                    { title: 'Arsip Surat Masuk', url: '/arsip/masuk' },
-                    { title: 'Arsip Surat Keluar', url: '/arsip/keluar' },
-                    { title: 'Arsip Lainnya', url: '/arsip/lainnya' },
+                    { title: NAMA_HALAMAN['/arsip/masuk'], url: '/arsip/masuk' },
+                    { title: NAMA_HALAMAN['/arsip/keluar'], url: '/arsip/keluar' },
+                    { title: NAMA_HALAMAN['/arsip/lainnya'], url: '/arsip/lainnya' },
                 ],
             },
             {
-                title: 'Pemberkasan (Dosir)',
+                title: NAMA_HALAMAN['/dosir'],
                 url: '/dosir',
                 icon: FolderOpen,
                 allowedRoles: ADMIN_ROLES,
             },
             {
-                title: 'Jadwal Retensi',
+                title: NAMA_HALAMAN['/master/jra'],
                 url: '/master/jra',
                 icon: Clock,
                 allowedRoles: ['super_admin'],
             },
             {
-                title: 'Manajemen Retensi',
+                title: NAMA_HALAMAN['/retention'],
                 url: '/retention',
                 icon: FileBarChart,
                 allowedRoles: ADMIN_ROLES,
             },
             {
-                title: 'Tata Kelola Retensi',
+                title: NAMA_HALAMAN['/retention-governance'],
                 url: '/retention-governance',
                 icon: Scale,
                 allowedRoles: ADMIN_AND_AUDITOR,
             },
             {
-                title: 'Penyusutan',
+                title: NAMA_HALAMAN['/penyusutan'],
                 url: '/penyusutan',
                 optionalModule: 'advancedArchiveWorkflows',
                 icon: Scissors,
@@ -153,31 +154,31 @@ const menuGroups = [
         allowedRoles: ALL_PROVISIONED_ROLES,
         items: [
             {
-                title: 'Layanan Arsip',
+                title: NAMA_HALAMAN['/layanan-arsip'],
                 url: '/layanan-arsip',
                 icon: ClipboardList,
                 allowedRoles: ALL_PROVISIONED_ROLES,
             },
             {
-                title: 'Peminjaman',
+                title: NAMA_HALAMAN['/archive-lending'],
                 url: '/archive-lending',
                 icon: ArrowLeftRight,
                 allowedRoles: ADMIN_ROLES,
             },
             {
-                title: 'Lokasi Simpan',
+                title: NAMA_HALAMAN['/storage-locations'],
                 url: '/storage-locations',
                 icon: MapPin,
                 allowedRoles: ADMIN_ROLES,
             },
             {
-                title: 'Arsip Vital',
+                title: NAMA_HALAMAN['/arsip-vital'],
                 url: '/arsip-vital',
                 icon: ShieldAlert,
                 allowedRoles: ADMIN_ROLES,
             },
             {
-                title: 'Arsip Terjaga',
+                title: NAMA_HALAMAN['/arsip-terjaga'],
                 url: '/arsip-terjaga',
                 optionalModule: 'advancedArchiveWorkflows',
                 icon: Lock,
@@ -190,21 +191,21 @@ const menuGroups = [
         allowedRoles: ADMIN_ROLES,
         items: [
             {
-                title: 'Arsip Elektronik',
+                title: NAMA_HALAMAN['/arsip-elektronik'],
                 url: '/arsip-elektronik',
                 icon: HardDrive,
                 allowedRoles: ADMIN_ROLES,
                 capability: 'files',
             },
             {
-                title: 'Autentikasi',
+                title: NAMA_HALAMAN['/autentikasi'],
                 url: '/autentikasi',
                 icon: ShieldAlert,
                 allowedRoles: ['super_admin'],
                 capability: 'files',
             },
             {
-                title: 'Tunjuk Silang',
+                title: NAMA_HALAMAN['/tunjuk-silang'],
                 url: '/tunjuk-silang',
                 icon: Link2,
                 allowedRoles: ADMIN_ROLES,
@@ -215,19 +216,19 @@ const menuGroups = [
         label: 'Administrasi',
         items: [
             {
-                title: 'Laporan',
+                title: NAMA_HALAMAN['/laporan'],
                 url: '/laporan',
                 icon: FileBarChart,
                 allowedRoles: ALL_PROVISIONED_ROLES,
             },
             {
-                title: 'Formulir',
+                title: NAMA_HALAMAN['/formulir'],
                 url: '/formulir',
                 icon: FileText,
                 allowedRoles: ALL_PROVISIONED_ROLES,
             },
             {
-                title: 'Audit Log',
+                title: NAMA_HALAMAN['/audit-log'],
                 url: '/audit-log',
                 icon: ClipboardList,
                 // Backend intentionally limits global audit rows to super admin
@@ -235,7 +236,7 @@ const menuGroups = [
                 allowedRoles: ['super_admin'],
             },
             {
-                title: 'Persetujuan Akses Arsip',
+                title: NAMA_HALAMAN['/record-access-grants'],
                 url: '/record-access-grants',
                 icon: FileKey2,
                 allowedRoles: ALL_PROVISIONED_ROLES,
@@ -243,38 +244,38 @@ const menuGroups = [
                 badge: 'permohonanAkses',
             },
             {
-                title: 'Monitoring Operasional',
+                title: NAMA_HALAMAN['/monitoring-operasional'],
                 url: '/monitoring-operasional',
                 icon: ClipboardList,
                 allowedRoles: ['super_admin'],
             },
             {
-                title: 'Pengaturan',
+                title: NAMA_HALAMAN['/settings'],
                 url: '/settings',
                 icon: Settings2,
                 allowedRoles: ALL_PROVISIONED_ROLES,
             },
             {
-                title: 'Integrasi SRIKANDI',
+                title: NAMA_HALAMAN['/integrations/srikandi'],
                 url: '/integrations/srikandi',
                 icon: CloudCog,
                 allowedRoles: ADMIN_ROLES,
                 feature: 'srikandi',
             },
             {
-                title: 'Manajemen Pengguna',
+                title: NAMA_HALAMAN['/users'],
                 url: '/users',
                 icon: Users,
                 allowedRoles: ['super_admin'],
                 badge: 'akunBaru',
             },
             {
-                title: 'Master Data',
+                title: NAMA_HALAMAN['/master'],
                 icon: FolderTree,
                 allowedRoles: ['super_admin'],
                 subItems: [
-                    { title: 'Versi Aturan', url: '/master/regulatory-rules', icon: GitBranch, allowedRoles: ['super_admin'] },
-                    { title: 'Klasifikasi Arsip', url: '/master/klasifikasi', allowedRoles: ['super_admin'] },
+                    { title: NAMA_HALAMAN['/master/regulatory-rules'], url: '/master/regulatory-rules', icon: GitBranch, allowedRoles: ['super_admin'] },
+                    { title: NAMA_HALAMAN['/master/klasifikasi'], url: '/master/klasifikasi', allowedRoles: ['super_admin'] },
                 ],
             },
         ]
@@ -283,8 +284,25 @@ const menuGroups = [
 
 import { useAuth } from '@/context/AuthContext'
 
-function SidebarSection({ label, primary, active, compact, children }) {
-    const [open, setOpen] = useState(active)
+// Bagian dan submenu mengikuti halaman: setiap kali alamat berganti, yang
+// memuat halaman aktif terbuka dan yang lain tertutup. Keadaan ini disetel
+// ulang di sini, bukan dengan key berisi pathname, agar seluruh menu tidak
+// dipasang ulang pada setiap navigasi.
+function useTerbukaPerHalaman(aktif, pathname) {
+    const [keadaan, setKeadaan] = useState({ pathname, open: aktif })
+    if (keadaan.pathname !== pathname) setKeadaan({ pathname, open: aktif })
+    const open = keadaan.pathname === pathname ? keadaan.open : aktif
+    const setOpen = useCallback((next) => setKeadaan({ pathname, open: next }), [pathname])
+    return [open, setOpen]
+}
+
+function CollapsiblePerHalaman({ aktif, pathname, ...props }) {
+    const [open, setOpen] = useTerbukaPerHalaman(aktif, pathname)
+    return <Collapsible open={open} onOpenChange={setOpen} {...props} />
+}
+
+function SidebarSection({ label, primary, active, pathname, compact, children }) {
+    const [open, setOpen] = useTerbukaPerHalaman(active, pathname)
     if (primary) return <SidebarGroup>
         <SidebarGroupLabel className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">{label}</SidebarGroupLabel>
         {children}
@@ -355,7 +373,7 @@ export function AppSidebar() {
             <SidebarHeader className="border-b border-sidebar-border">
                 <div className="flex items-center gap-2.5 px-2 py-2.5">
                     <img
-                        src="/logo-simsa.png"
+                        src="/logo-simsa-96.png"
                         alt=""
                         className="h-8 w-8 shrink-0 rounded-md bg-card p-1 ring-1 ring-sidebar-border"
                     />
@@ -379,12 +397,12 @@ export function AppSidebar() {
                             .filter((item) => !item.subItems || item.subItems.length > 0)
                         if (visibleItems.length === 0) return null
                         return (
-                            <SidebarSection key={`${group.label}:${location.pathname}`} label={group.label} primary={groupIndex < 2} active={visibleItems.some(isParentActive)} compact={state === 'collapsed' && !isMobile}>
+                            <SidebarSection key={group.label} label={group.label} primary={groupIndex < 2} active={visibleItems.some(isParentActive)} pathname={location.pathname} compact={state === 'collapsed' && !isMobile}>
                                 <SidebarGroupContent>
                                     <SidebarMenu>
                                         {visibleItems.map((item) => (
                                             item.subItems ? (
-                                                <Collapsible key={item.title} asChild defaultOpen={isParentActive(item)} className="group/collapsible">
+                                                <CollapsiblePerHalaman key={item.title} asChild aktif={isParentActive(item)} pathname={location.pathname} className="group/collapsible">
                                                     <SidebarMenuItem>
                                                         <CollapsibleTrigger asChild>
                                                             <SidebarMenuButton tooltip={item.title} isActive={isParentActive(item)}>
@@ -421,7 +439,7 @@ export function AppSidebar() {
                                                             </SidebarMenuSub>
                                                         </CollapsibleContent>
                                                     </SidebarMenuItem>
-                                                </Collapsible>
+                                                </CollapsiblePerHalaman>
                                             ) : (
                                                 <SidebarMenuItem key={item.title}>
                                                     <SidebarMenuButton asChild tooltip={item.title} isActive={isActive(item.url)}>

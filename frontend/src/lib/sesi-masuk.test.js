@@ -123,17 +123,31 @@ describe('halaman yang diingat saat sesi berakhir', () => {
         ambilHalamanKembali('u-1')
         ingatHalamanKembali('/surat/keluar')
         lupakanHalamanKembali()
-        expect(window.sessionStorage.getItem(KUNCI)).toBeNull()
+        expect(tersimpan()).toEqual({ keluar: true })
 
-        // Setelah keluar, pengalihan ke halaman masuk tidak mengingat apa pun.
+        // Setelah keluar, pengalihan ke halaman masuk tidak mengingat apa pun,
+        // juga bagi pengguna lain yang masuk berikutnya.
         ingatHalamanKembali('/surat/keluar')
-        expect(window.sessionStorage.getItem(KUNCI)).toBeNull()
+        expect(tersimpan()).toEqual({ keluar: true })
+        expect(ambilHalamanKembali('u-2')).toBeNull()
         expect(ambilHalamanKembali('u-1')).toBeNull()
     })
 
-    it('tidak mengingat apa pun bila belum ada pengguna yang masuk di tab ini', () => {
-        ingatHalamanKembali('/surat/masuk')
-        expect(window.sessionStorage.getItem(KUNCI)).toBeNull()
+    it('tautan yang dibuka sebelum ada yang masuk di tab ini (mis. QR) menjadi tujuan setelah masuk', () => {
+        ingatHalamanKembali('/storage-locations/11111111-1111-4111-8111-111111111111')
+        expect(tersimpan()).toEqual({ userId: null, alamat: '/storage-locations/11111111-1111-4111-8111-111111111111' })
+
+        expect(ambilHalamanKembali('u-1')).toBe('/storage-locations/11111111-1111-4111-8111-111111111111')
+        expect(tersimpan()).toEqual({ userId: 'u-1', alamat: null })
+        expect(ambilHalamanKembali('u-1')).toBeNull()
+    })
+
+    it('tautan terakhir yang dibuka sebelum masuk yang dipakai, dan alamat tidak aman diabaikan', () => {
+        ingatHalamanKembali('/arsip/detail/11111111-1111-4111-8111-111111111111')
+        ingatHalamanKembali('/storage-locations/22222222-2222-4222-8222-222222222222')
+        ingatHalamanKembali('//contoh-jahat.example')
+        ingatHalamanKembali('/')
+        expect(ambilHalamanKembali('u-9')).toBe('/storage-locations/22222222-2222-4222-8222-222222222222')
     })
 
     it('alamat yang tidak aman tidak menimpa halaman yang sudah diingat', () => {

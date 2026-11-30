@@ -210,7 +210,7 @@ export default function SrikandiIntegration() {
             <Dialog open={Boolean(retryItem)} onOpenChange={(open) => !open && setRetryItem(null)}>
                 <DialogContent>
                     <DialogHeader><DialogTitle>Jadwalkan ulang pesan</DialogTitle><DialogDescription>Alasan operasional disimpan pada audit append-only. Pengiriman ulang belum berarti tersinkron.</DialogDescription></DialogHeader>
-                    <div className="space-y-2"><Label>Alasan retry</Label><Textarea rows={4} value={retryReason} onChange={(event) => setRetryReason(event.target.value)} placeholder="Minimal 10 karakter." /></div>
+                    <div className="space-y-2"><Label htmlFor="srikandi-alasan-retry">Alasan retry</Label><Textarea id="srikandi-alasan-retry" rows={4} value={retryReason} onChange={(event) => setRetryReason(event.target.value)} placeholder="Minimal 10 karakter." /></div>
                     <DialogFooter><Button variant="outline" onClick={() => setRetryItem(null)}>Batal</Button><Button disabled={retryReason.trim().length < 10 || Boolean(workingId)} onClick={retry}>Jadwalkan retry</Button></DialogFooter>
                 </DialogContent>
             </Dialog>

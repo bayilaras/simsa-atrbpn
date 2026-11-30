@@ -146,7 +146,8 @@ describe('halaman kembali setelah sesi berakhir', () => {
         lupakanHalamanKembali()
         await ubahSesi({ user: null })
         expect(await screen.findByRole('heading', { name: 'Masuk kembali' })).toBeInTheDocument()
-        expect(window.sessionStorage.getItem(KUNCI)).toBeNull()
+        expect(tersimpan()).toEqual({ keluar: true })
+        expect(ambilHalamanKembali('u-2')).toBeNull()
     })
 
     it('Dashboard tidak perlu diingat karena sudah menjadi tujuan bawaan', async () => {

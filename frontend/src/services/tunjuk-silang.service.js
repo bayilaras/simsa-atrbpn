@@ -9,7 +9,7 @@ export const tunjukSilangService = {
     // Tunjuk silang aktif satu dokumen: { data, subject, pagination }. `subject` dan
     // `relatedLabel` tiap baris adalah label tampilan yang sudah disaring server.
     async getByEntity(entityType, entityId) {
-        const response = await api.get(`/api/tunjuk-silang/${entityType}/${entityId}`);
+        const response = await api.get(`/api/tunjuk-silang/${encodeURIComponent(entityType)}/${encodeURIComponent(entityId)}`);
         return {
             data: Array.isArray(response?.data) ? response.data : [],
             subject: response?.subject || null,
@@ -28,7 +28,7 @@ export const tunjukSilangService = {
     },
 
     async cancel(id, reason) {
-        await api.delete(`/api/tunjuk-silang/${id}`, { reason });
+        await api.delete(`/api/tunjuk-silang/${encodeURIComponent(id)}`, { reason });
     },
 };
 

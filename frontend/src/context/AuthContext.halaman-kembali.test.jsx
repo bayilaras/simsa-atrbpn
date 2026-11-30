@@ -110,21 +110,36 @@ describe('halaman kembali setelah sesi berakhir', () => {
         ingatHalamanKembali(HALAMAN)
         await act(async () => { await auth.signOut() })
         expect(auth.user).toBeNull()
-        expect(window.sessionStorage.getItem(KUNCI)).toBeNull()
+        expect(JSON.parse(window.sessionStorage.getItem(KUNCI))).toEqual({ keluar: true })
 
         // Pengalihan ke halaman masuk setelah Keluar tidak mengingat apa pun.
         ingatHalamanKembali(HALAMAN)
-        expect(window.sessionStorage.getItem(KUNCI)).toBeNull()
+        expect(JSON.parse(window.sessionStorage.getItem(KUNCI))).toEqual({ keluar: true })
 
         expect(await masukLagi()).toBeNull()
         expect(auth.halamanKembali).toBeNull()
+    })
+
+    it('tautan QR yang dibuka di tab yang belum pernah masuk menjadi tujuan setelah masuk', async () => {
+        const LOKASI = '/storage-locations/11111111-1111-4111-8111-111111111111'
+        service.getSession.mockResolvedValue(null)
+        render(<AuthProvider><Probe /></AuthProvider>)
+        await lewati(0)
+        expect(auth.user).toBeNull()
+        // Pengalihan ke halaman masuk (App.jsx) mencatat tautan yang dibuka.
+        ingatHalamanKembali(LOKASI)
+
+        service.getSession.mockResolvedValue(pengguna('u-7'))
+        expect(await masukLagi()).toBe(LOKASI)
+        expect(auth.halamanKembali).toBe(LOKASI)
+        expect(JSON.parse(window.sessionStorage.getItem(KUNCI))).toEqual({ userId: 'u-7', alamat: null })
     })
 
     it('tombol Keluar (dipanggil dengan peristiwa klik) dihitung sebagai keluar dengan sengaja', async () => {
         await masuk()
         ingatHalamanKembali(HALAMAN)
         await act(async () => { await auth.signOut({ type: 'click' }) })
-        expect(window.sessionStorage.getItem(KUNCI)).toBeNull()
+        expect(JSON.parse(window.sessionStorage.getItem(KUNCI))).toEqual({ keluar: true })
     })
 
     it('halaman yang diingat ditemukan lagi saat halaman dimuat ulang setelah server menolak sesi', async () => {

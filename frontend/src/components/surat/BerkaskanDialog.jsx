@@ -90,8 +90,8 @@ function BerkaskanIsi({ rangkaian, loading, setLoading, onOpenChange, onBerhasil
                     <fieldset className="space-y-2">
                         <legend className="text-sm font-medium">Unit Pengolah (hanya unit dalam jangkauan)</legend>
                         {opsi.unitDalamJangkauan.map((item) => (
-                            <label key={item.id} className="flex items-center gap-2 text-sm">
-                                <input type="radio" name="unit-pengolah-berkas" value={item.id} checked={unit === item.id} onChange={() => setUnit(item.id)} />
+                            <label key={item.id} className="flex min-h-11 cursor-pointer items-center gap-3 text-sm">
+                                <input type="radio" className="h-5 w-5 shrink-0 accent-primary" name="unit-pengolah-berkas" value={item.id} checked={unit === item.id} onChange={() => setUnit(item.id)} />
                                 {item.name}
                             </label>
                         ))}

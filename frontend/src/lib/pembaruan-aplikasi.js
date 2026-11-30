@@ -14,6 +14,10 @@ export const PESAN_VERSI_BARU = 'Versi baru SIMSA tersedia. Simpan pekerjaan And
  * - Versi baru diaktifkan dari tab lain: tab ini ikut dimuat ulang hanya bila
  *   tidak memegang isian yang belum disimpan (lib/perubahan-belum-disimpan);
  *   bila memegangnya, pemberitahuan tetap tampil sampai pengguna memuat ulang.
+ * - Halaman masuk tidak memegang pekerjaan: selama halaman itu tampil dan
+ *   kolomnya masih kosong, versi baru yang menunggu langsung diaktifkan.
+ *   Pengguna yang terus menekan "Nanti" tetap mendapat versi baru paling
+ *   lambat saat masuk berikutnya.
  */
 export function buatPembaruanAplikasi({
     muatUlang = () => window.location.reload(),
@@ -25,11 +29,27 @@ export function buatPembaruanAplikasi({
     let perbaruiServiceWorker = null;
     let dimintaTabIni = false;
     let versiBaruAktif = false;
+    let diHalamanMasuk = 0;
 
     const ubah = (baru) => {
         keadaan = { ...keadaan, ...baru };
         pendengar.forEach((fn) => fn(keadaan));
     };
+
+    function muatUlangVersiBaru() {
+        dimintaTabIni = true;
+        if (versiBaruAktif || typeof perbaruiServiceWorker !== 'function') {
+            muatUlang();
+            return;
+        }
+        // Versi baru diaktifkan; onNeedReload memuat ulang tab ini.
+        Promise.resolve(perbaruiServiceWorker(true)).catch(() => {});
+        setTimeoutFn(muatUlang, BATAS_TUNGGU_AKTIVASI_MS);
+    }
+
+    function aktifkanDiHalamanMasuk() {
+        if (diHalamanMasuk > 0 && keadaan.tersedia && !dimintaTabIni && !adaIsianBelumDisimpan()) muatUlangVersiBaru();
+    }
 
     return {
         keadaan: () => keadaan,
@@ -43,6 +63,7 @@ export function buatPembaruanAplikasi({
             perbaruiServiceWorker = registerSW({
                 onNeedRefresh() {
                     ubah({ tersedia: true });
+                    aktifkanDiHalamanMasuk();
                 },
                 onNeedReload() {
                     versiBaruAktif = true;
@@ -55,15 +76,13 @@ export function buatPembaruanAplikasi({
             });
         },
 
-        muatUlangVersiBaru() {
-            dimintaTabIni = true;
-            if (versiBaruAktif || typeof perbaruiServiceWorker !== 'function') {
-                muatUlang();
-                return;
-            }
-            // Versi baru diaktifkan; onNeedReload memuat ulang tab ini.
-            Promise.resolve(perbaruiServiceWorker(true)).catch(() => {});
-            setTimeoutFn(muatUlang, BATAS_TUNGGU_AKTIVASI_MS);
+        muatUlangVersiBaru,
+
+        /** Dipanggil halaman masuk saat tampil; mengembalikan fungsi pembersih. */
+        halamanMasukTampil() {
+            diHalamanMasuk += 1;
+            aktifkanDiHalamanMasuk();
+            return () => { diHalamanMasuk -= 1; };
         },
     };
 }

@@ -11,6 +11,7 @@ import { CATATAN_KELAS_IMPOR_SURAT_MASUK } from '@/lib/kelas-keamanan'
 import api from '@/services/api'
 import { addImportPart, emptyImportTotals, IMPORT_FILE_MAX_BYTES, IMPORT_FILE_TOO_LARGE, IMPORT_PART_TIMEOUT_MS } from '@/lib/google-sheets-import'
 import { runResumableImport, unfinishedImportNotice } from '@/lib/resumable-import'
+import { usePeringatanSaatSibuk } from '@/hooks/use-peringatan-saat-sibuk'
 
 /**
  * ImportFileDialog — imports surat masuk/keluar from an uploaded CSV or XLSX
@@ -288,6 +289,8 @@ function ImportFileFlow({ type, unitKerjaId, onImportComplete, onBusyChange, onD
 export default function ImportFileDialog({ type, unitKerjaId, onImportComplete }) {
     const [open, setOpen] = useState(false)
     const [busy, setBusy] = useState(false)
+    // Muat ulang atau menutup tab di tengah impor menghentikannya.
+    usePeringatanSaatSibuk(busy)
     if (!labels[type]) return null
     if (!unitKerjaId || unitKerjaId === 'all') return <ImportUnitRequiredButton className={`${buttonVariants({ variant: 'outline', size: 'sm' })} h-9`}>
         <FileSpreadsheet aria-hidden="true" className="mr-2 h-3.5 w-3.5" />Impor CSV/XLSX

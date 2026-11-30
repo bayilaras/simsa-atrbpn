@@ -1,4 +1,5 @@
 import { resolveEffectiveUnitKerjaId } from '@/lib/unit-kerja-scope'
+import { TAB_ARSIP_BAWAAN } from '@/lib/archive-list-query'
 
 export const LABEL_LOKASI_SIMPAN = 'Lokasi Simpan'
 export const PETUNJUK_LOKASI_SIMPAN =
@@ -52,7 +53,7 @@ export function tautanArsipLokasi(lokasi, unitKerjaId, tabDiminta) {
     const keluar = lokasi?.arsipKeluarCount ?? 0
     const lainnya = lokasi?.arsipLainnyaCount ?? 0
     const tab = tabDiminta
-        || (keluar > 0 ? 'keluar' : masuk > 0 ? 'masuk' : lainnya > 0 ? 'lainnya' : 'keluar')
+        || (keluar > 0 ? 'keluar' : masuk > 0 ? 'masuk' : lainnya > 0 ? 'lainnya' : TAB_ARSIP_BAWAAN)
     const params = new URLSearchParams({ lokasi: lokasi.id })
     if (unitKerjaId) params.set('unit', unitKerjaId)
     return `/arsip/${tab}?${params}`

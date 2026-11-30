@@ -22,8 +22,7 @@ import { JENIS_NASKAH_DINAS } from '@/lib/jenis-naskah';
 import { ACUAN_TANGGAL_BAWAAN, PILIHAN_URUTAN_SURAT_MASUK, URUTAN_BAWAAN, parameterAcuanTanggal, parameterUrutan } from '@/lib/urutan-daftar-surat';
 import { useKeadaanDaftarAwal, useSimpanKeadaanDaftar } from '@/hooks/use-keadaan-daftar';
 import { bilanganTersimpan, pilihanTersimpan, tanggalTersimpan, tanggalUntukDisimpan, teksTersimpan } from '@/lib/keadaan-daftar';
-import ImportFromGDrive from '@/components/ImportFromGDrive';
-import ImportFileDialog from '@/components/ImportFileDialog';
+import { ImportFileDialog, ImportFromGDrive } from '@/components/surat/ImporSuratTertunda';
 import { ArchiveDialog } from '@/components/ArchiveDialog';
 import { DistributeDialog } from '@/components/DistributeDialog';
 import {
@@ -73,9 +72,12 @@ import {
 } from "@/components/ui/pagination";
 import { TableSkeleton } from '@/components/skeletons';
 import suratMasukService from '@/services/surat-masuk.service';
-import settingsService from '@/services/settings.service';
+import { useDaftarUnitKerja } from '@/hooks/use-daftar-unit-kerja';
+import { GagalMuatUnitKerja } from '@/components/GagalMuatUnitKerja';
 import { format } from 'date-fns';
 import { id as localeId } from 'date-fns/locale';
+import { ambilDaftarTerakhir, simpanDaftarTerakhir } from '@/lib/daftar-terakhir';
+import { KELAS_BARIS_LAMA, MemperbaruiDaftar } from '@/components/surat/MemperbaruiDaftar';
 import { PageHeader } from '@/components/PageHeader'
 
 // Generate year options
@@ -109,16 +111,19 @@ export default function SuratMasuk() {
     // kembali ke daftar ini (mis. dari halaman detail), bukan saat membukanya dari menu.
     const awal = useKeadaanDaftarAwal(user?.id, 'surat-masuk') || {};
 
-    // Data state
-    const [data, setData] = useState([]);
+    // Data state. Kembali ke daftar menampilkan baris terakhir sambil memuat
+    // ulang; kerangka tabel hanya tampil pada pemuatan pertama.
+    const idPengguna = user?.id;
+    const [tersimpan] = useState(() => ambilDaftarTerakhir('surat-masuk', { userId: idPengguna, keadaan: JSON.stringify(awal) }));
+    const [data, setData] = useState(() => tersimpan?.data ?? []);
+    const [sudahDimuat, setSudahDimuat] = useState(Boolean(tersimpan));
     const [loading, setLoading] = useState(true);
     const [loadError, setLoadError] = useState(false);
-    const [pagination, setPagination] = useState({ page: bilanganTersimpan(awal.page, 1), limit: 10, total: 0, totalPages: 1 });
+    const [pagination, setPagination] = useState({ page: bilanganTersimpan(awal.page, 1), limit: 10, total: tersimpan?.total ?? 0, totalPages: tersimpan?.totalPages ?? 1 });
     const [statsSnapshot, setStatsSnapshot] = useState({ scope: null, status: 'loading', data: null });
     const statsSeqRef = useRef(0);
 
     // Unit kerja filter for super admin
-    const [unitKerjaList, setUnitKerjaList] = useState([]);
     const [selectedUnitKerja, setSelectedUnitKerja] = useState(isSuperAdmin ? teksTersimpan(awal.unit, 'all') : (resolveEffectiveUnitKerjaId(user) || undefined));
 
     // Filter states
@@ -135,7 +140,7 @@ export default function SuratMasuk() {
     // Rentang tanggal menurut tanggal surat atau tanggal diterima.
     const [acuanTanggal, setAcuanTanggal] = useState(() => teksTersimpan(awal.acuanTanggal, ACUAN_TANGGAL_BAWAAN));
     const [urutan, setUrutan] = useState(() => pilihanTersimpan(awal.urutan, PILIHAN_URUTAN_SURAT_MASUK.map(pilihan => pilihan.value), URUTAN_BAWAAN));
-    useSimpanKeadaanDaftar(user?.id, 'surat-masuk', {
+    const keadaanDaftar = {
         page: pagination.page,
         unit: isSuperAdmin ? selectedUnitKerja : undefined,
         cari: searchTerm,
@@ -143,7 +148,12 @@ export default function SuratMasuk() {
         tahun, jenisSurat, status, sifatSurat, disposisiKe, acuanTanggal, urutan,
         tanggalDari: tanggalUntukDisimpan(tanggalDari),
         tanggalSampai: tanggalUntukDisimpan(tanggalSampai),
-    });
+    };
+    useSimpanKeadaanDaftar(user?.id, 'surat-masuk', keadaanDaftar);
+    // Dibaca saat jawaban tiba, sama dengan yang ditulis useSimpanKeadaanDaftar.
+    const kunciKeadaan = JSON.stringify(keadaanDaftar);
+    const kunciKeadaanRef = useRef(kunciKeadaan);
+    useEffect(() => { kunciKeadaanRef.current = kunciKeadaan; }, [kunciKeadaan]);
 
     // Dialog states
     const [archiveDialogOpen, setArchiveDialogOpen] = useState(false);
@@ -151,6 +161,7 @@ export default function SuratMasuk() {
     const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
     const [selectedSurat, setSelectedSurat] = useState(null);
     const [alasanHapus, setAlasanHapus] = useState('');
+    const [sedangMenghapus, setSedangMenghapus] = useState(false);
     // Super Admin: 'daftar' atau 'terhapus' (surat yang dihapus dan dapat dipulihkan).
     const [tampilan, setTampilan] = useState('daftar');
 
@@ -158,13 +169,7 @@ export default function SuratMasuk() {
     // bagi peran lain baru dimuat saat panel filter pertama kali dibuka.
     const [daftarUnitDiminta, setDaftarUnitDiminta] = useState(false);
     const perluDaftarUnit = isSuperAdmin || daftarUnitDiminta;
-    useEffect(() => {
-        if (perluDaftarUnit) {
-            settingsService.getAllUnitKerja().then(result => {
-                setUnitKerjaList(result.data || result || []);
-            }).catch(err => console.error('Failed to load unit kerja list:', err));
-        }
-    }, [perluDaftarUnit]);
+    const { daftar: unitKerjaList, gagal: unitKerjaGagal, cobaLagi: muatUlangUnitKerja } = useDaftarUnitKerja(perluDaftarUnit);
 
     // Resolve effective unitKerjaId
     const resolvedUnitKerjaId = isSuperAdmin
@@ -213,11 +218,16 @@ export default function SuratMasuk() {
                     return; // The page effect fetches the last remaining page.
                 }
                 setData(response.data || []);
+                setSudahDimuat(true);
                 setPagination(prev => ({
                     ...prev,
                     total: response.pagination?.total || 0,
                     totalPages,
                 }));
+                simpanDaftarTerakhir('surat-masuk', {
+                    userId: idPengguna, keadaan: kunciKeadaanRef.current,
+                    data: response.data || [], total: response.pagination?.total || 0, totalPages,
+                });
             }
         } catch (error) {
             if (seq !== fetchSeqRef.current) return;
@@ -231,7 +241,7 @@ export default function SuratMasuk() {
         } finally {
             if (seq === fetchSeqRef.current && !changingPage) setLoading(false);
         }
-    }, [pagination.page, pagination.limit, debouncedSearchTerm, resolvedUnitKerjaId, tahun, jenisSurat, status, sifatSurat, disposisiKe, tanggalDari, tanggalSampai, acuanTanggal, urutan, toast]);
+    }, [pagination.page, pagination.limit, debouncedSearchTerm, resolvedUnitKerjaId, tahun, jenisSurat, status, sifatSurat, disposisiKe, tanggalDari, tanggalSampai, acuanTanggal, urutan, toast, idPengguna]);
 
     // Fetch stats from API
     const fetchStats = useCallback(async () => {
@@ -348,7 +358,12 @@ export default function SuratMasuk() {
         }
     };
 
-    const handleDelete = async () => {
+    // Dialog hapus hanya ditutup setelah server berhasil menghapus; saat gagal
+    // dialog tetap terbuka dan alasan yang sudah diketik tidak hilang.
+    const handleDelete = async (event) => {
+        event?.preventDefault?.();
+        if (sedangMenghapus) return;
+        setSedangMenghapus(true);
         try {
             await suratMasukService.delete(selectedSurat.id, { alasan: alasanHapus.trim() });
             toast({
@@ -356,6 +371,7 @@ export default function SuratMasuk() {
                 description: `Surat ${selectedSurat.nomorSurat} telah dihapus`,
             });
             setDeleteDialogOpen(false);
+            setAlasanHapus('');
             refreshAll();
         } catch (error) {
             toast({
@@ -363,6 +379,8 @@ export default function SuratMasuk() {
                 description: pesanGalat(error, 'Gagal menghapus surat'),
                 variant: 'destructive',
             });
+        } finally {
+            setSedangMenghapus(false);
         }
     };
 
@@ -383,6 +401,7 @@ export default function SuratMasuk() {
                 description="Kelola dan pantau surat masuk unit kerja Anda"
                 actions={<>
                 {/* Unit Kerja Selector for Super Admin */}
+                {isSuperAdmin && unitKerjaGagal && unitKerjaList.length === 0 && <GagalMuatUnitKerja onCobaLagi={muatUlangUnitKerja} />}
                 {isSuperAdmin && unitKerjaList.length > 0 && (
                     <div className="w-full space-y-1.5 sm:w-auto">
                         <label htmlFor="surat-masuk-unit-kerja" className="flex items-center gap-2 text-xs font-semibold text-muted-foreground">
@@ -698,11 +717,12 @@ export default function SuratMasuk() {
 
                 <CardContent className="p-0">
                     <div className="border-t border-border/60">
-                        {loading ? (
+                        {loading && sudahDimuat && <MemperbaruiDaftar />}
+                        {loading && !sudahDimuat ? (
                             <div className="p-4">
                                 <TableSkeleton columns={7} rows={5} />
                             </div>
-                        ) : loadError ? (
+                        ) : loadError && !loading ? (
                             <div role="alert" className="flex flex-col items-center gap-3 px-4 py-12 text-center">
                                 <AlertCircle className="h-8 w-8 text-destructive" aria-hidden="true" />
                                 <p className="font-medium">Gagal memuat daftar surat masuk</p>
@@ -712,7 +732,7 @@ export default function SuratMasuk() {
                                 </Button>
                             </div>
                         ) : (
-                            <Table responsive>
+                            <Table responsive aria-busy={loading || undefined} className={loading ? KELAS_BARIS_LAMA : undefined}>
                                 <TableHeader className="bg-muted/30">
                                     <TableRow className="hover:bg-transparent">
                                         <TableHead className="w-[50px] text-center">No.</TableHead>
@@ -903,7 +923,7 @@ export default function SuratMasuk() {
             />
 
             {/* Delete Confirmation Dialog */}
-            <AlertDialog open={deleteDialogOpen} onOpenChange={(open) => { setDeleteDialogOpen(open); if (!open) setAlasanHapus(''); }}>
+            <AlertDialog open={deleteDialogOpen} onOpenChange={(open) => { if (sedangMenghapus) return; setDeleteDialogOpen(open); if (!open) setAlasanHapus(''); }}>
                 <AlertDialogContent>
                     <AlertDialogHeader>
                         <AlertDialogTitle>Hapus Surat Masuk?</AlertDialogTitle>
@@ -923,13 +943,13 @@ export default function SuratMasuk() {
                         />
                     </div>
                     <AlertDialogFooter>
-                        <AlertDialogCancel>Batal</AlertDialogCancel>
+                        <AlertDialogCancel disabled={sedangMenghapus}>Batal</AlertDialogCancel>
                         <AlertDialogAction
                             onClick={handleDelete}
-                            disabled={alasanHapus.trim().length < 10}
+                            disabled={sedangMenghapus || alasanHapus.trim().length < 10}
                             className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
                         >
-                            Hapus
+                            {sedangMenghapus ? 'Menghapus...' : 'Hapus'}
                         </AlertDialogAction>
                     </AlertDialogFooter>
                 </AlertDialogContent>

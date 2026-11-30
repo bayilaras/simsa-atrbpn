@@ -85,3 +85,28 @@ describe('Pengaturan Profil — URL foto profil', () => {
         await waitFor(() => expect(mocks.updateProfile).toHaveBeenCalledWith({ name: 'Budi Santoso', image: '' }))
     })
 })
+
+// A10: nama di header dibaca dari AuthContext, jadi data pengguna di sana ikut
+// diperbarui setelah profil tersimpan.
+describe('Pengaturan Profil — header ikut diperbarui', () => {
+    afterEach(() => { delete mocks.auth.refreshUser })
+
+    it('memanggil refreshUser dengan nama baru setelah profil tersimpan', async () => {
+        mocks.auth.refreshUser = vi.fn()
+        render(<Settings />)
+        isiNama('Budi Santoso')
+        simpan()
+        await waitFor(() => expect(mocks.auth.refreshUser).toHaveBeenCalledWith({ name: 'Budi Santoso', image: null }))
+    })
+
+    it('tidak memanggil refreshUser bila penyimpanan gagal', async () => {
+        mocks.auth.refreshUser = vi.fn()
+        mocks.updateProfile.mockRejectedValue(new Error('Gagal'))
+        vi.spyOn(console, 'error').mockImplementation(() => {})
+        render(<Settings />)
+        isiNama('Budi Santoso')
+        simpan()
+        await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith(expect.objectContaining({ variant: 'destructive' })))
+        expect(mocks.auth.refreshUser).not.toHaveBeenCalled()
+    })
+})

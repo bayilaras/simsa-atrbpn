@@ -1,5 +1,6 @@
 import { useCallback, useState, useEffect, useRef } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
+import { useKembali } from '@/hooks/use-kembali'
 import { CheckCircle2, Loader2 } from 'lucide-react'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -29,6 +30,7 @@ import { KartuTunjukSilang } from '@/components/tunjuk-silang/KartuTunjukSilang'
 export default function SuratMasukDetail() {
     const { id } = useParams()
     const navigate = useNavigate()
+    const kembali = useKembali('/surat/masuk')
     const { toast } = useToast()
     const { canWrite, user } = useAuth()
 
@@ -216,7 +218,7 @@ export default function SuratMasukDetail() {
 
             <DetailHeader
                 surat={surat}
-                onBack={() => navigate(-1)}
+                onBack={kembali}
                 onEdit={() => navigate(`/surat/masuk/edit/${surat.id}`)}
                 onDistribute={() => setDistributeDialogOpen(true)}
                 onArchive={() => setArchiveDialogOpen(true)}

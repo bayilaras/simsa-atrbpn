@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback } from 'react'
+import { lazy, Suspense, useState, useEffect, useRef, useCallback } from 'react'
 import { useReducedMotion } from '@/hooks/use-reduced-motion'
 import { usePersetujuanMenungguCount } from '@/hooks/use-persetujuan-menunggu-count'
 import { useMenungguKeputusanCount } from '@/hooks/use-menunggu-keputusan-count'
@@ -22,20 +22,6 @@ import {
     DropdownMenuItem,
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import {
-    Chart as ChartJS,
-    CategoryScale,
-    LinearScale,
-    PointElement,
-    LineElement,
-    BarElement,
-    ArcElement,
-    Title,
-    Tooltip,
-    Legend,
-    Filler,
-} from 'chart.js'
-import { Line, Bar, Doughnut } from 'react-chartjs-2'
 import { Link, useNavigate, useLocation } from 'react-router-dom'
 import dashboardService from '@/services/dashboard.service'
 import { useDaftarUnitKerja } from '@/hooks/use-daftar-unit-kerja'
@@ -50,21 +36,24 @@ import appConfig from '@/lib/app-config';
 import { resolveEffectiveUnitKerjaId } from '@/lib/unit-kerja-scope';
 import { useNamaUnitKerja } from '@/hooks/use-nama-unit-kerja';
 import { kelompokSiklusArsip } from '@/lib/kelompok-siklus-arsip';
+import { useWarnaGrafik } from '@/hooks/use-warna-grafik';
+import { TabelDataGrafik } from '@/components/TabelDataGrafik';
+import { muatHalaman } from '@/lib/muat-halaman';
 
-ChartJS.register(
-    CategoryScale,
-    LinearScale,
-    PointElement,
-    LineElement,
-    BarElement,
-    ArcElement,
-    Title,
-    Tooltip,
-    Legend,
-    Filler
-)
+// Chart.js dimuat terpisah: kartu statistik dan daftar tampil tanpa menunggu
+// berkas grafik (components/dashboard/GrafikDashboard.jsx).
+const GrafikDashboard = lazy(muatHalaman(() => import('@/components/dashboard/GrafikDashboard')))
 
-const baseChartOptions = {
+function Grafik(props) {
+    return (
+        <Suspense fallback={<div aria-hidden="true" className="h-full min-h-[150px] w-full animate-pulse rounded-md bg-muted/40" />}>
+            <GrafikDashboard {...props} />
+        </Suspense>
+    )
+}
+
+// Warna sumbu dan tooltip diambil dari token tema (lihat useWarnaGrafik).
+const buatOpsiGrafik = (warna) => ({
     responsive: true,
     maintainAspectRatio: false,
     plugins: {
@@ -73,14 +62,15 @@ const baseChartOptions = {
             labels: {
                 usePointStyle: true,
                 boxWidth: 8,
-                font: { size: 11, family: 'Inter Variable, sans-serif' }
+                color: warna.teks,
+                font: { size: 12, family: 'Inter Variable, sans-serif' }
             }
         },
         tooltip: {
-            backgroundColor: 'rgba(255, 255, 255, 0.9)',
-            titleColor: '#1e293b',
-            bodyColor: '#475569',
-            borderColor: '#e2e8f0',
+            backgroundColor: warna.latarTooltip,
+            titleColor: warna.teksTooltip,
+            bodyColor: warna.teksTooltip,
+            borderColor: warna.tepiTooltip,
             borderWidth: 1,
             padding: 10,
             cornerRadius: 8,
@@ -90,19 +80,19 @@ const baseChartOptions = {
     scales: {
         y: {
             beginAtZero: true,
-            grid: { color: 'rgba(0, 0, 0, 0.05)', borderDash: [4, 4] },
-            ticks: { font: { size: 10 }, color: '#94a3b8' }
+            grid: { color: warna.garis, borderDash: [4, 4] },
+            ticks: { font: { size: 12 }, color: warna.teks }
         },
         x: {
             grid: { display: false },
-            ticks: { font: { size: 10 }, color: '#94a3b8' }
+            ticks: { font: { size: 12 }, color: warna.teks }
         },
     },
     interaction: {
         mode: 'index',
         intersect: false,
     },
-}
+})
 
 // Switching back to the tab refreshes the dashboard silently at most once a
 // minute. Returning to the page by navigation and the retry buttons still
@@ -120,7 +110,8 @@ export default function Dashboard() {
     const persetujuanMenunggu = usePersetujuanMenungguCount({ enabled: isAdmin });
     const menungguKeputusan = useMenungguKeputusanCount({ enabled: user?.role === 'super_admin' });
     const reducedMotion = useReducedMotion();
-    const chartOptions = { ...baseChartOptions, animation: reducedMotion ? false : undefined };
+    const warnaGrafik = useWarnaGrafik();
+    const chartOptions = { ...buatOpsiGrafik(warnaGrafik), animation: reducedMotion ? false : undefined };
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
     const [widgetError, setWidgetError] = useState(null);
@@ -557,7 +548,8 @@ export default function Dashboard() {
                                 <CardContent>
                                     <div className="min-w-0 h-[250px] sm:h-[300px] w-full mt-4">
                                         {chartData && (
-                                            <Line
+                                            <Grafik
+                                                jenis="garis"
                                                 role="img"
                                                 aria-label="Grafik perbandingan jumlah surat masuk dan surat keluar selama 12 bulan terakhir"
                                                 data={chartData}
@@ -565,6 +557,14 @@ export default function Dashboard() {
                                             />
                                         )}
                                     </div>
+                                    {chartData && (
+                                        <TabelDataGrafik
+                                            judul="Jumlah surat masuk dan surat keluar per bulan, 12 bulan terakhir"
+                                            labelKolom="Bulan"
+                                            labels={chartData.labels}
+                                            datasets={chartData.datasets}
+                                        />
+                                    )}
                                 </CardContent>
                             </Card>
 
@@ -576,7 +576,8 @@ export default function Dashboard() {
                                 </CardHeader>
                                 <CardContent>
                                     <div style={{ height: Math.max(200, (unitKerjaStats?.length || 3) * 60) + 'px' }}>
-                                        <Bar
+                                        <Grafik
+                                            jenis="batang"
                                             role="img"
                                             aria-label={`Grafik volume surat per unit kerja pada tahun ${unitKerjaYear}`}
                                             data={unitKerjaChartData}
@@ -589,7 +590,7 @@ export default function Dashboard() {
                                                         ...chartOptions?.scales?.y,
                                                         ticks: {
                                                             ...chartOptions?.scales?.y?.ticks,
-                                                            font: { size: 11 },
+                                                            font: { size: 12 },
                                                             callback: function (value) {
                                                                 const label = this.getLabelForValue(value);
                                                                 return label.length > 20 ? label.substring(0, 20) + '...' : label;
@@ -600,6 +601,12 @@ export default function Dashboard() {
                                             }}
                                         />
                                     </div>
+                                    <TabelDataGrafik
+                                        judul={`Jumlah surat per unit kerja pada tahun ${unitKerjaYear}`}
+                                        labelKolom="Unit kerja"
+                                        labels={unitKerjaStats.map(u => u.name)}
+                                        datasets={unitKerjaChartData.datasets}
+                                    />
                                 </CardContent>
                             </Card>
                         </div>
@@ -731,7 +738,8 @@ export default function Dashboard() {
                                     </CardHeader>
                                     <CardContent>
                                         <div className="h-[200px] flex items-center justify-center">
-                                            <Doughnut
+                                            <Grafik
+                                                jenis="donat"
                                                 role="img"
                                                 aria-label="Grafik status siklus arsip"
                                                 data={{

@@ -3,6 +3,7 @@ import { Bookmark, BookmarkPlus, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { kunciFilterArsip } from '@/lib/filter-arsip-tersimpan';
 
 const MAX_FILTERS = 20;
 const LABEL_TAB = { masuk: 'Surat masuk', keluar: 'Surat keluar', lainnya: 'Arsip lainnya' };
@@ -56,7 +57,7 @@ function readFilters(storageKey) {
 }
 
 function SavedArchiveFiltersForUser({ userId, filters, onApply }) {
-    const storageKey = userId ? `simsa:archive-filters:v1:${userId}` : null;
+    const storageKey = kunciFilterArsip(userId);
     const [saved, setSaved] = useState(() => storageKey
         ? readFilters(storageKey)
         : { entries: [], error: '', unavailable: false });
@@ -154,7 +155,7 @@ function SavedArchiveFiltersForUser({ userId, filters, onApply }) {
                             setNameError('');
                         }} maxLength={MAX_NAME_LENGTH} placeholder="Contoh: Surat masuk tahun ini"
                         aria-invalid={Boolean(nameError)} aria-describedby={nameError ? `${noteId} ${errorId}` : noteId} />
-                        <p id={noteId} className="text-xs text-muted-foreground">Tersimpan di browser ini. Nama yang sama akan memperbarui filter.</p>
+                        <p id={noteId} className="text-xs text-muted-foreground">Tersimpan di browser ini sampai Anda keluar. Nama yang sama akan memperbarui filter.</p>
                         {nameError && <p id={errorId} role="alert" className="text-sm text-destructive">{nameError}</p>}
                         <Button type="submit" size="sm">Simpan</Button>
                     </form>
@@ -176,7 +177,7 @@ function SavedArchiveFiltersForUser({ userId, filters, onApply }) {
                 </PopoverTrigger>
                 <PopoverContent align="start" className="w-96 max-w-[calc(100vw-2rem)]" aria-label="Filter arsip tersimpan">
                     <p className="text-sm font-medium">Filter tersimpan</p>
-                    <p className="mt-1 text-xs text-muted-foreground">Tersimpan di browser ini.</p>
+                    <p className="mt-1 text-xs text-muted-foreground">Tersimpan di browser ini sampai Anda keluar.</p>
                     {saved.entries.length === 0 ? (
                         <p className="mt-4 text-sm text-muted-foreground">Belum ada filter tersimpan. Atur filter arsip, lalu pilih Simpan filter.</p>
                     ) : (

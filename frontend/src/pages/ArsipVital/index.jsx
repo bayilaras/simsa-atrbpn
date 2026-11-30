@@ -23,6 +23,8 @@ import ArsipVitalDetail from './ArsipVitalDetail'
 import { buildCreatePayload, buildUpdatePayload, formFromItem } from './payload'
 import { useRequiredUnitKerjaScope } from '@/hooks/use-required-unit-kerja-scope'
 import { RequiredUnitKerjaScope } from '@/components/RequiredUnitKerjaScope'
+import { GagalMuatDaftar } from '@/components/GagalMuatDaftar'
+import { unduhBlob } from '@/lib/unduh-blob'
 
 const SEARCH_DEBOUNCE_MS = 300
 
@@ -63,6 +65,9 @@ export default function ArsipVital() {
     const [totalPages, setTotalPages] = useState(1)
     const [stats, setStats] = useState(null)
     const [dueReview, setDueReview] = useState([])
+    // Galat muat dibedakan dari daftar yang memang kosong.
+    const [galatMuat, setGalatMuat] = useState(false)
+    const [galatStatistik, setGalatStatistik] = useState(false)
 
     // Filters
     const [search, setSearch] = useState('')
@@ -93,6 +98,7 @@ export default function ArsipVital() {
         if (!unitKerjaId) return
         const seq = ++loadSeq.current
         setLoading(true)
+        setGalatMuat(false)
         try {
             const res = await arsipVitalService.findAll({
                 unitKerjaId, page, limit: 10, search: debouncedSearch,
@@ -106,6 +112,7 @@ export default function ArsipVital() {
         } catch (err) {
             if (seq !== loadSeq.current) return
             console.error(err)
+            setGalatMuat(true)
             toast({ title: 'Gagal memuat data', description: err.message, variant: 'destructive' })
         } finally {
             if (seq === loadSeq.current) setLoading(false)
@@ -114,6 +121,7 @@ export default function ArsipVital() {
 
     const loadStats = useCallback(async () => {
         if (!unitKerjaId) return
+        setGalatStatistik(false)
         try {
             const resStats = await arsipVitalService.getStats(unitKerjaId)
             setStats(resStats.data)
@@ -123,6 +131,7 @@ export default function ArsipVital() {
             setDueReview(Array.isArray(resDue) ? resDue : resDue?.data ?? [])
         } catch (err) {
             console.error(err)
+            setGalatStatistik(true)
         }
     }, [unitKerjaId])
 
@@ -193,14 +202,7 @@ export default function ArsipVital() {
             const blob = await arsipVitalService.printDaftar(unitKerjaId, {
                 search: debouncedSearch, kategoriVital: filterKategori, statusProteksi: filterStatus,
             })
-            const url = window.URL.createObjectURL(blob)
-            const link = document.createElement('a')
-            link.href = url
-            link.setAttribute('download', `daftar-arsip-vital-${unitKerjaId}.pdf`)
-            document.body.appendChild(link)
-            link.click()
-            link.parentNode.removeChild(link)
-            window.URL.revokeObjectURL(url)
+            unduhBlob(blob, `daftar-arsip-vital-${unitKerjaId}.pdf`)
         } catch {
             toast({ title: 'Gagal', description: 'Gagal mencetak daftar arsip vital', variant: 'destructive' })
         }
@@ -297,7 +299,7 @@ export default function ArsipVital() {
                 {/* Daftar Tab → extracted component */}
                 <TabsContent value="daftar">
                     <ArsipVitalTable
-                        data={data} loading={loading} page={page} totalPages={totalPages}
+                        data={data} loading={loading} galatMuat={galatMuat} page={page} totalPages={totalPages}
                         search={search} filterKategori={filterKategori} filterStatus={filterStatus}
                         onSearchChange={v => { setSearch(v); setPage(1) }}
                         onFilterKategoriChange={v => { setFilterKategori(v); setPage(1) }}
@@ -319,7 +321,9 @@ export default function ArsipVital() {
                             </CardTitle>
                         </CardHeader>
                         <CardContent>
-                            {dueReview.length === 0 ? (
+                            {galatStatistik ? (
+                                <GagalMuatDaftar judul="Data monitoring gagal dimuat" onCobaLagi={loadStats} />
+                            ) : dueReview.length === 0 ? (
                                 <div className="text-center py-8">
                                     <div className="p-3 bg-emerald-100 dark:bg-emerald-500/15 rounded-full w-fit mx-auto mb-3">
                                         <CheckCircle2 className="h-6 w-6 text-emerald-600" />

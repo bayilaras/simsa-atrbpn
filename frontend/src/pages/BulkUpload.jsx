@@ -426,8 +426,9 @@ export default function BulkUpload() {
                                                 <div className="p-4 bg-muted/50 dark:bg-foreground/20 border-t space-y-4 animate-in slide-in-from-top-2 duration-200">
                                                     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
                                                         <div className="space-y-2">
-                                                            <Label className="text-xs font-semibold text-muted-foreground">Nomor Surat</Label>
+                                                            <Label htmlFor={`unggah-massal-${item.id}-nomor`} className="text-xs font-semibold text-muted-foreground">Nomor Surat</Label>
                                                             <Input
+                                                                id={`unggah-massal-${item.id}-nomor`}
                                                                 value={editedData[item.id]?.nomorBerkas || ''}
                                                                 onChange={(e) => updateEditedData(item.id, 'nomorBerkas', e.target.value)}
                                                                 placeholder="Nomor..."
@@ -435,8 +436,9 @@ export default function BulkUpload() {
                                                             />
                                                         </div>
                                                         <div className="space-y-2 lg:col-span-2">
-                                                            <Label className="text-xs font-semibold text-muted-foreground">Perihal / Uraian</Label>
+                                                            <Label htmlFor={`unggah-massal-${item.id}-perihal`} className="text-xs font-semibold text-muted-foreground">Perihal / Uraian</Label>
                                                             <Input
+                                                                id={`unggah-massal-${item.id}-perihal`}
                                                                 value={editedData[item.id]?.uraianBerkas || ''}
                                                                 onChange={(e) => updateEditedData(item.id, 'uraianBerkas', e.target.value)}
                                                                 placeholder="Perihal..."
@@ -444,8 +446,9 @@ export default function BulkUpload() {
                                                             />
                                                         </div>
                                                         <div className="space-y-2">
-                                                            <Label className="text-xs font-semibold text-muted-foreground">Tahun</Label>
+                                                            <Label htmlFor={`unggah-massal-${item.id}-tahun`} className="text-xs font-semibold text-muted-foreground">Tahun</Label>
                                                             <Input
+                                                                id={`unggah-massal-${item.id}-tahun`}
                                                                 type="number"
                                                                 value={editedData[item.id]?.tahun || new Date().getFullYear()}
                                                                 onChange={(e) => updateEditedData(item.id, 'tahun', parseInt(e.target.value))}
@@ -453,12 +456,12 @@ export default function BulkUpload() {
                                                             />
                                                         </div>
                                                         <div className="space-y-2">
-                                                            <Label className="text-xs font-semibold text-muted-foreground">Jenis Arsip</Label>
+                                                            <Label htmlFor={`unggah-massal-${item.id}-jenis`} className="text-xs font-semibold text-muted-foreground">Jenis Arsip</Label>
                                                             <Select
                                                                 value={editedData[item.id]?.jenisArsip || 'masuk'}
                                                                 onValueChange={(v) => updateEditedData(item.id, 'jenisArsip', v)}
                                                             >
-                                                                <SelectTrigger className="h-9">
+                                                                <SelectTrigger id={`unggah-massal-${item.id}-jenis`} className="h-9">
                                                                     <SelectValue />
                                                                 </SelectTrigger>
                                                                 <SelectContent>

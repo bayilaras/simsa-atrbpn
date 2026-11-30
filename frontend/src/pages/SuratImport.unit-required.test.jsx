@@ -30,9 +30,10 @@ beforeEach(() => {
 })
 afterEach(cleanup)
 
-const importButtons = () => [
-    screen.getByRole('button', { name: 'Impor dari Google Sheets' }),
-    screen.getByRole('button', { name: 'Impor CSV/XLSX' }),
+// The import dialogs load after the list (components/surat/ImporSuratTertunda.jsx).
+const importButtons = async () => [
+    await screen.findByRole('button', { name: 'Impor dari Google Sheets' }),
+    await screen.findByRole('button', { name: 'Impor CSV/XLSX' }),
 ]
 
 describe.each([['Surat Keluar', SuratKeluar], ['Surat Masuk', SuratMasuk]])('%s', (_label, Page) => {
@@ -40,7 +41,7 @@ describe.each([['Surat Keluar', SuratKeluar], ['Surat Masuk', SuratMasuk]])('%s'
         mocks.user = { id: 'super', role: 'super_admin', unitKerjaId: null }
         render(<MemoryRouter><Page /></MemoryRouter>)
         await screen.findByLabelText('Unit kerja')
-        for (const button of importButtons()) {
+        for (const button of await importButtons()) {
             expect(button).toHaveAttribute('aria-disabled', 'true')
             expect(button).toHaveAccessibleDescription('Pilih unit kerja terlebih dahulu')
             fireEvent.click(button)
@@ -56,7 +57,7 @@ describe.each([['Surat Keluar', SuratKeluar], ['Surat Masuk', SuratMasuk]])('%s'
     it('enables the import buttons for the concrete unit of a unit admin', async () => {
         mocks.user = { id: 'admin', role: 'admin_unit', unitKerjaId: 'dir_bppt' }
         render(<MemoryRouter><Page /></MemoryRouter>)
-        for (const button of importButtons()) {
+        for (const button of await importButtons()) {
             expect(button).not.toHaveAttribute('aria-disabled')
             expect(button).not.toHaveAccessibleDescription('Pilih unit kerja terlebih dahulu')
         }

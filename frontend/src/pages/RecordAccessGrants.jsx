@@ -342,14 +342,14 @@ export default function RecordAccessGrants() {
                         )}
                         {decision?.action === 'approve' && (
                             <div className="space-y-2">
-                                <Label>Berlaku sampai</Label>
-                                <Input type="datetime-local" value={expiresAt} onChange={(event) => setExpiresAt(event.target.value)} />
+                                <Label htmlFor="akses-rekaman-berlaku-sampai">Berlaku sampai</Label>
+                                <Input id="akses-rekaman-berlaku-sampai" type="datetime-local" value={expiresAt} onChange={(event) => setExpiresAt(event.target.value)} />
                                 <p className="text-xs text-muted-foreground">Minimal 15 menit dan maksimal 30 hari.</p>
                             </div>
                         )}
                         <div className="space-y-2">
-                            <Label>Alasan keputusan</Label>
-                            <Textarea value={decisionReason} onChange={(event) => setDecisionReason(event.target.value)} rows={4} placeholder="Minimal 10 karakter." />
+                            <Label htmlFor="akses-rekaman-alasan">Alasan keputusan</Label>
+                            <Textarea id="akses-rekaman-alasan" value={decisionReason} onChange={(event) => setDecisionReason(event.target.value)} rows={4} placeholder="Minimal 10 karakter." />
                         </div>
                     </div>
                     <DialogFooter>

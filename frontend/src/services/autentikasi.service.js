@@ -9,7 +9,7 @@ export const autentikasiService = {
     },
 
     getById: async (id) => {
-        const response = await api.get(`/api/autentikasi/${id}`);
+        const response = await api.get(`/api/autentikasi/${encodeURIComponent(id)}`);
         return response.data;
     },
 
@@ -18,5 +18,5 @@ export const autentikasiService = {
         return response.data;
     },
 
-    getPdf: (id) => api.get(`/api/autentikasi/${id}/pdf`, {}, { responseType: 'blob' }),
+    getPdf: (id) => api.get(`/api/autentikasi/${encodeURIComponent(id)}/pdf`, {}, { responseType: 'blob' }),
 };

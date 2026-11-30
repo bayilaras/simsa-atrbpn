@@ -191,13 +191,13 @@ describe('Vercel API proxy configuration', () => {
     })).toThrow('cannot proxy to the production SIMSA backend')
   })
 
-  it('routes API, liveness, readiness, and uploads through an isolated Preview backend', () => {
+  it('routes API, liveness, and readiness through an isolated Preview backend', () => {
     const result = createVercelConfig({
       deploymentEnvironment: 'preview',
       proxyOrigin: 'https://simsa-backend-preview.example.go.id/',
     })
 
-    expect(result.rewrites.slice(0, 4)).toEqual([
+    expect(result.rewrites.slice(0, 3)).toEqual([
       {
         source: '/api/:path*',
         destination: 'https://simsa-backend-preview.example.go.id/api/:path*',
@@ -210,11 +210,9 @@ describe('Vercel API proxy configuration', () => {
         source: '/ready',
         destination: 'https://simsa-backend-preview.example.go.id/ready',
       },
-      {
-        source: '/uploads/:path*',
-        destination: 'https://simsa-backend-preview.example.go.id/uploads/:path*',
-      },
     ])
+    // The backend has no /uploads route; that path is an ordinary SPA path.
+    expect(result.rewrites.some(rewrite => rewrite.source.startsWith('/uploads'))).toBe(false)
   })
 
   it('requires a protection bypass for a managed Vercel Preview backend', () => {
@@ -232,7 +230,7 @@ describe('Vercel API proxy configuration', () => {
       protectionBypassConfigured: true,
     })
 
-    for (const rewrite of result.routes.slice(0, 4)) {
+    for (const rewrite of result.routes.slice(0, 3)) {
       expect(rewrite.transforms).toEqual([
         {
           type: 'request.headers',
@@ -243,8 +241,9 @@ describe('Vercel API proxy configuration', () => {
         },
       ])
     }
-    expect(result.routes.slice(4)).toEqual([
+    expect(result.routes.slice(3)).toEqual([
       expect.objectContaining({ continue: true, headers: expect.objectContaining({ 'X-Frame-Options': 'DENY' }) }),
+      { src: '^/assets/(.*)$', headers: { 'Cache-Control': 'public, max-age=31536000, immutable' }, continue: true },
       expect.objectContaining({
         src: expect.stringContaining('assets'),
         dest: '/index.html',
@@ -254,6 +253,8 @@ describe('Vercel API proxy configuration', () => {
     expect(spaFallback.test('/arsip/123')).toBe(true)
     expect(spaFallback.test('/assets/index.js')).toBe(false)
     expect(spaFallback.test('/icons/icon.svg')).toBe(false)
+    expect(spaFallback.test('/logo-simsa-96.png')).toBe(false)
+    expect(spaFallback.test('/icons/icon-512.png')).toBe(false)
     expect(spaFallback.test('/index.html')).toBe(false)
     expect(spaFallback.test('/sw.js')).toBe(false)
     expect(result.routes.some((route) => 'handle' in route)).toBe(false)
@@ -268,10 +269,10 @@ describe('Vercel API proxy configuration', () => {
     expect(() => createVercelConfig(options)).toThrow('requires BACKEND_VERCEL_PROTECTION_BYPASS')
     const config = createVercelConfig({ ...options, protectionBypassConfigured: true })
     expect(config.routes[0].dest).toContain('simsa-backend-abc123def-bayilaras-projects.vercel.app')
-    for (const route of config.routes.slice(0, 4)) {
+    for (const route of config.routes.slice(0, 3)) {
       expect(route.transforms[0].args).toBe('$BACKEND_VERCEL_PROTECTION_BYPASS')
     }
-    expect(config.routes.slice(4).every(route => !route.transforms)).toBe(true)
+    expect(config.routes.slice(3).every(route => !route.transforms)).toBe(true)
   })
 
   it('does not forward the backend credential to canonical aliases or unrelated production hosts', () => {
@@ -330,7 +331,7 @@ describe('frontend response security policy', () => {
     expect(normalized.error).toBeNull()
     const rules = normalized.routes.filter(route => route.headers?.['Content-Security-Policy'])
     const headersFor = pathname => Object.assign({}, ...rules.filter(route => new RegExp(route.src).test(pathname)).map(route => route.headers))
-    for (const pathname of ['/', '/index.html', '/record-access-grants', '/arsip/123', '/sw.js', '/assets/index.js', '/preview-unavailable.html', '/health/', '/ready/', '/health/unmatched', '/ready/unmatched']) {
+    for (const pathname of ['/', '/index.html', '/record-access-grants', '/arsip/123', '/sw.js', '/assets/index.js', '/preview-unavailable.html', '/health/', '/ready/', '/health/unmatched', '/ready/unmatched', '/uploads/file.pdf']) {
       expect(headersFor(pathname)).toMatchObject({
         'X-Content-Type-Options': 'nosniff',
         'X-Frame-Options': 'DENY',
@@ -339,7 +340,7 @@ describe('frontend response security policy', () => {
         'Strict-Transport-Security': 'max-age=31536000',
       })
     }
-    for (const pathname of ['/api', '/api/attachments/123/file', '/uploads/file.pdf', '/health', '/ready']) {
+    for (const pathname of ['/api', '/api/attachments/123/file', '/health', '/ready']) {
       expect(headersFor(pathname)).not.toHaveProperty('Content-Security-Policy')
     }
   })
@@ -361,7 +362,7 @@ describe('frontend response security policy', () => {
       ]))
       expect(matched.some(route => route.dest?.startsWith('https://'))).toBe(false)
     }
-    for (const pathname of ['/health', '/ready', '/api', '/api/attachments/123/file', '/uploads/file.pdf']) {
+    for (const pathname of ['/health', '/ready', '/api', '/api/attachments/123/file']) {
       expect(matching(pathname).some(route => route.headers?.['Content-Security-Policy'])).toBe(false)
     }
   })
@@ -412,5 +413,29 @@ describe('frontend response security policy', () => {
     const policy = createVercelConfig({ deploymentEnvironment: 'preview' }).routes[0].headers['Content-Security-Policy']
     expect(policy).toContain(`script-src 'self' 'sha256-${hash}'`)
     expect(policy).toContain("worker-src 'self'")
+  })
+})
+
+describe('static asset caching', () => {
+  const environments = [
+    { deploymentEnvironment: 'production' },
+    { deploymentEnvironment: 'preview', proxyOrigin: 'https://preview.example.go.id' },
+    { deploymentEnvironment: 'preview', proxyOrigin: 'https://simsa-backend-git-codex-integration-bayilaras-projects.vercel.app', gitCommitRef: 'codex/integration', protectionBypassConfigured: true },
+  ]
+
+  it.each(environments)('caches hashed /assets files for a year and leaves the shell revalidating: %j', (options) => {
+    const { routes: normalized, error } = getTransformedRoutes(createVercelConfig(options))
+    expect(error).toBeNull()
+    const cacheControlFor = pathname => normalized
+      .filter(route => route.src && route.headers?.['Cache-Control'] && new RegExp(route.src).test(pathname))
+      .map(route => route.headers['Cache-Control'])
+    for (const pathname of ['/assets/index-Bx12.js', '/assets/index-Cd34.css', '/assets/inter-latin-wght-normal-Ef56.woff2']) {
+      expect(cacheControlFor(pathname)).toEqual(['public, max-age=31536000, immutable'])
+    }
+    // index.html, the service worker, and the manifest must pick up a release
+    // on the next load, so they keep Vercel's default revalidation.
+    for (const pathname of ['/', '/index.html', '/sw.js', '/registerSW.js', '/manifest.json', '/workbox-1a2b.js', '/logo-simsa.png', '/surat/masuk', '/api/assets/x']) {
+      expect(cacheControlFor(pathname)).toEqual([])
+    }
   })
 })

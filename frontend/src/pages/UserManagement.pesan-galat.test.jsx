@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { MemoryRouter } from 'react-router-dom'
 import UserManagement from './UserManagement'
 
 const state = vi.hoisted(() => ({
@@ -39,7 +40,7 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.restoreAllMocks() })
 
 async function menu(email, name) {
-    render(<UserManagement />)
+    render(<MemoryRouter><UserManagement /></MemoryRouter>)
     const row = (await screen.findByText(email)).closest('tr')
     fireEvent.click(within(row).getByRole('menuitem', { name }))
 }
@@ -74,7 +75,7 @@ describe('pesan galat pengelolaan pengguna', () => {
 
     it('daftar yang gagal dimuat memakai kata pengguna', async () => {
         state.listUsers.mockRejectedValue(galatApi(500, { success: false, message: 'Terjadi kesalahan pada server.' }))
-        render(<UserManagement />)
+        render(<MemoryRouter><UserManagement /></MemoryRouter>)
         expect(await screen.findByText('Gagal memuat data pengguna')).toBeInTheDocument()
         expect(screen.getByRole('button', { name: 'Coba Lagi' })).toBeInTheDocument()
     })

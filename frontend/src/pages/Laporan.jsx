@@ -18,6 +18,8 @@ import { RequiredUnitKerjaScope } from '@/components/RequiredUnitKerjaScope';
 import { canExportReports } from '@/lib/provisioning-access';
 import { FileSpreadsheet, FileText, Download, BarChart3, Mail, Send, Archive, BookOpen, TrendingUp, FileImage, Film, FileAudio, Loader2 } from 'lucide-react';
 import { useReducedMotion } from '@/hooks/use-reduced-motion';
+import { useWarnaGrafik } from '@/hooks/use-warna-grafik';
+import { TabelDataGrafik } from '@/components/TabelDataGrafik';
 import { LABEL_JENIS_ARSIP } from '@/components/arsip/tambah-arsip-form';
 import {
     Chart as ChartJS,
@@ -41,7 +43,8 @@ const MONTHLY_SERIES = [
     { key: 'keluar', label: 'Surat Keluar', color: '#10b981' },
 ];
 
-const monthlyChartOptions = {
+// Warna sumbu dan tooltip diambil dari token tema (lihat useWarnaGrafik).
+const buatOpsiGrafikBulanan = (warna) => ({
     responsive: true,
     maintainAspectRatio: false,
     plugins: {
@@ -51,14 +54,15 @@ const monthlyChartOptions = {
                 usePointStyle: true,
                 boxWidth: 8,
                 padding: 20,
+                color: warna.teks,
                 font: { size: 12, family: 'Inter Variable, sans-serif' },
             },
         },
         tooltip: {
-            backgroundColor: 'rgba(255, 255, 255, 0.95)',
-            titleColor: '#1e293b',
-            bodyColor: '#475569',
-            borderColor: '#e2e8f0',
+            backgroundColor: warna.latarTooltip,
+            titleColor: warna.teksTooltip,
+            bodyColor: warna.teksTooltip,
+            borderColor: warna.tepiTooltip,
             borderWidth: 1,
             padding: 10,
             cornerRadius: 8,
@@ -67,21 +71,21 @@ const monthlyChartOptions = {
     scales: {
         y: {
             beginAtZero: true,
-            grid: { color: '#e2e8f0' },
+            grid: { color: warna.garis },
             border: { display: false, dash: [3, 3] },
-            ticks: { color: '#64748b', font: { size: 12 }, precision: 0 },
+            ticks: { color: warna.teks, font: { size: 12 }, precision: 0 },
         },
         x: {
             grid: { display: false },
             border: { display: false },
-            ticks: { color: '#64748b', font: { size: 12 } },
+            ticks: { color: warna.teks, font: { size: 12 } },
         },
     },
     interaction: {
         mode: 'index',
         intersect: false,
     },
-};
+});
 
 function monthlyChartData(monthlyTrend = []) {
     return {
@@ -103,6 +107,7 @@ export default function Laporan() {
     const unitKerjaId = unitScope.unitKerjaId;
     const canExport = canExportReports(user?.role);
     const reducedMotion = useReducedMotion();
+    const warnaGrafik = useWarnaGrafik();
 
     const [activeTab, setActiveTab] = useState('summary');
     const [loading, setLoading] = useState(false);
@@ -343,9 +348,9 @@ export default function Laporan() {
                 <CardContent className="pt-6">
                     <div className="flex flex-wrap gap-4 items-end">
                         <div className="space-y-2">
-                            <Label className="text-foreground font-medium">Tahun</Label>
+                            <Label htmlFor="laporan-tahun" className="text-foreground font-medium">Tahun</Label>
                             <Select value={String(year)} onValueChange={(v) => setYear(Number(v))}>
-                                <SelectTrigger className="w-full sm:w-[120px] bg-card border-border focus:ring-ring/20">
+                                <SelectTrigger id="laporan-tahun" className="w-full sm:w-[120px] bg-card border-border focus:ring-ring/20">
                                     <SelectValue />
                                 </SelectTrigger>
                                 <SelectContent>
@@ -358,8 +363,9 @@ export default function Laporan() {
                             </Select>
                         </div>
                         <div className="space-y-2">
-                            <Label className="text-foreground font-medium">Dari Tanggal</Label>
+                            <Label htmlFor="laporan-dari-tanggal" className="text-foreground font-medium">Dari Tanggal</Label>
                             <Input
+                                id="laporan-dari-tanggal"
                                 type="date"
                                 value={tanggalDari}
                                 onChange={(e) => setTanggalDari(e.target.value)}
@@ -367,8 +373,9 @@ export default function Laporan() {
                             />
                         </div>
                         <div className="space-y-2">
-                            <Label className="text-foreground font-medium">Sampai Tanggal</Label>
+                            <Label htmlFor="laporan-sampai-tanggal" className="text-foreground font-medium">Sampai Tanggal</Label>
                             <Input
+                                id="laporan-sampai-tanggal"
                                 type="date"
                                 value={tanggalSampai}
                                 onChange={(e) => setTanggalSampai(e.target.value)}
@@ -390,24 +397,24 @@ export default function Laporan() {
             <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-6">
                 <TabsList className="bg-card/50 backdrop-blur-sm border border-border/60 p-1 h-auto rounded-xl shadow-sm grid w-full grid-cols-2 md:grid-cols-5 gap-1">
                     <TabsTrigger value="summary" className="data-[state=active]:bg-card data-[state=active]:text-primary data-[state=active]:shadow-sm rounded-lg py-2.5 transition-all duration-200">
-                        <BarChart3 className="h-4 w-4 mr-2" />
-                        <span className="sr-only sm:not-sr-only">Ringkasan</span>
+                        <BarChart3 aria-hidden="true" className="h-4 w-4 mr-2 shrink-0" />
+                        <span>Ringkasan</span>
                     </TabsTrigger>
                     <TabsTrigger value="surat-masuk" className="data-[state=active]:bg-card data-[state=active]:text-primary data-[state=active]:shadow-sm rounded-lg py-2.5 transition-all duration-200">
-                        <Mail className="h-4 w-4 mr-2" />
-                        <span className="sr-only sm:not-sr-only">Surat Masuk</span>
+                        <Mail aria-hidden="true" className="h-4 w-4 mr-2 shrink-0" />
+                        <span>Surat Masuk</span>
                     </TabsTrigger>
                     <TabsTrigger value="surat-keluar" className="data-[state=active]:bg-card data-[state=active]:text-primary data-[state=active]:shadow-sm rounded-lg py-2.5 transition-all duration-200">
-                        <Send className="h-4 w-4 mr-2" />
-                        <span className="sr-only sm:not-sr-only">Surat Keluar</span>
+                        <Send aria-hidden="true" className="h-4 w-4 mr-2 shrink-0" />
+                        <span>Surat Keluar</span>
                     </TabsTrigger>
                     <TabsTrigger value="arsip" className="data-[state=active]:bg-card data-[state=active]:text-primary data-[state=active]:shadow-sm rounded-lg py-2.5 transition-all duration-200">
-                        <Archive className="h-4 w-4 mr-2" />
-                        <span className="sr-only sm:not-sr-only">Arsip</span>
+                        <Archive aria-hidden="true" className="h-4 w-4 mr-2 shrink-0" />
+                        <span>Arsip</span>
                     </TabsTrigger>
                     <TabsTrigger value="peminjaman" className="data-[state=active]:bg-card data-[state=active]:text-primary data-[state=active]:shadow-sm rounded-lg py-2.5 transition-all duration-200">
-                        <BookOpen className="h-4 w-4 mr-2" />
-                        <span className="sr-only sm:not-sr-only">Peminjaman</span>
+                        <BookOpen aria-hidden="true" className="h-4 w-4 mr-2 shrink-0" />
+                        <span>Peminjaman</span>
                     </TabsTrigger>
                 </TabsList>
 
@@ -507,9 +514,14 @@ export default function Laporan() {
                                     >
                                         <Bar
                                             data={monthlyChartData(summaryData.monthlyTrend)}
-                                            options={{ ...monthlyChartOptions, animation: reducedMotion ? false : undefined }}
+                                            options={{ ...buatOpsiGrafikBulanan(warnaGrafik), animation: reducedMotion ? false : undefined }}
                                         />
                                     </div>
+                                    <TabelDataGrafik
+                                        judul={`Jumlah surat masuk dan surat keluar per bulan pada tahun ${year}`}
+                                        labelKolom="Bulan"
+                                        {...monthlyChartData(summaryData.monthlyTrend)}
+                                    />
                                 </CardContent>
                             </Card>
                         </>
@@ -700,7 +712,7 @@ export default function Laporan() {
                             </div>
                             <div className="flex gap-2 w-full sm:w-auto">
                                 <Select value={arsipType} onValueChange={setArsipType}>
-                                    <SelectTrigger className="w-full sm:w-[150px] bg-muted/50 border-border">
+                                    <SelectTrigger aria-label="Saring jenis arsip" className="w-full sm:w-[150px] bg-muted/50 border-border">
                                         <SelectValue placeholder="Filter" />
                                     </SelectTrigger>
                                     <SelectContent>
@@ -711,7 +723,7 @@ export default function Laporan() {
                                     </SelectContent>
                                 </Select>
                                 <Select value={mediaType} onValueChange={setMediaType}>
-                                    <SelectTrigger className="w-full sm:w-[150px] bg-muted/50 border-border">
+                                    <SelectTrigger aria-label="Saring media" className="w-full sm:w-[150px] bg-muted/50 border-border">
                                         <SelectValue placeholder="Media" />
                                     </SelectTrigger>
                                     <SelectContent>
@@ -862,7 +874,7 @@ export default function Laporan() {
                         </div>
                         <div className="flex flex-wrap gap-2 items-center justify-end">
                             <Select value={lendingStatus} onValueChange={setLendingStatus}>
-                                <SelectTrigger className="w-full sm:w-[150px] bg-muted/50 border-border">
+                                <SelectTrigger aria-label="Saring status peminjaman" className="w-full sm:w-[150px] bg-muted/50 border-border">
                                     <SelectValue placeholder="Status" />
                                 </SelectTrigger>
                                 <SelectContent>

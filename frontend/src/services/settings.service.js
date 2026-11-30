@@ -39,6 +39,27 @@ async function changeUnitKerja(request) {
     }
 }
 
+// The header and the notification hook both read preferences when the app
+// shell mounts. Callers within ten seconds share one request (in flight or
+// just answered); saving preferences, a failed request, and a new app session
+// (sign-out, session expiry) drop it.
+const PREFERENCES_CACHE_MS = 10 * 1000;
+let preferencesCache = null;
+
+function getPreferences() {
+    const session = getDraftSessionId();
+    if (preferencesCache?.session === session && preferencesCache.expiresAt > Date.now()) {
+        return preferencesCache.promise;
+    }
+    const promise = api.get(`${API_BASE}/preferences`);
+    const entry = { session, expiresAt: Date.now() + PREFERENCES_CACHE_MS, promise };
+    preferencesCache = entry;
+    promise.catch(() => {
+        if (preferencesCache === entry) preferencesCache = null;
+    });
+    return promise;
+}
+
 // The API rejects any key it does not accept, while the GET response also
 // carries read-only fields such as updatedAt.
 const EDITABLE_PREFERENCE_KEYS = ['theme', 'language', 'notificationsEnabled', 'emailNotifications'];
@@ -58,8 +79,8 @@ export const settingsService = {
 
     // Unit Kerja
     getAllUnitKerja,
-    getUnitKerja: (id) => api.get(`${API_BASE}/unit-kerja/${id}`),
-    updateUnitKerja: (id, data) => changeUnitKerja(() => api.put(`${API_BASE}/unit-kerja/${id}`, data)),
+    getUnitKerja: (id) => api.get(`${API_BASE}/unit-kerja/${encodeURIComponent(id)}`),
+    updateUnitKerja: (id, data) => changeUnitKerja(() => api.put(`${API_BASE}/unit-kerja/${encodeURIComponent(id)}`, data)),
     createUnitKerja: (data) => changeUnitKerja(() => api.post(`${API_BASE}/unit-kerja`, data)),
 
     // Surat Templates
@@ -70,9 +91,11 @@ export const settingsService = {
     }),
 
     // Preferences
-    getPreferences: () => api.get(`${API_BASE}/preferences`),
+    getPreferences,
     updatePreferences: async (data) => {
+        preferencesCache = null;
         const preferences = await api.put(`${API_BASE}/preferences`, pickEditablePreferences(data));
+        preferencesCache = null;
         window.dispatchEvent(new CustomEvent(PREFERENCES_CHANGED_EVENT, { detail: preferences }));
         return preferences;
     },

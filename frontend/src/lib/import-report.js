@@ -1,3 +1,5 @@
+import { unduhBlob } from '@/lib/unduh-blob'
+
 // Per-row outcomes of a surat import, as the server reports them for every data row.
 export const IMPORT_ROW_STATUS_LABELS = {
     imported: 'Tersimpan',
@@ -101,12 +103,5 @@ export function importReportFileName(type, date = new Date()) {
 }
 
 export function downloadImportReport(rows, type) {
-    const url = window.URL.createObjectURL(new Blob([importReportCsv(rows)], { type: 'text/csv;charset=utf-8' }))
-    const link = document.createElement('a')
-    link.href = url
-    link.setAttribute('download', importReportFileName(type))
-    document.body.appendChild(link)
-    link.click()
-    link.remove()
-    window.URL.revokeObjectURL(url)
+    unduhBlob(new Blob([importReportCsv(rows)], { type: 'text/csv;charset=utf-8' }), importReportFileName(type))
 }

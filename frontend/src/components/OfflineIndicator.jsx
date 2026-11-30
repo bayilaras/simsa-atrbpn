@@ -46,7 +46,7 @@ export function OfflineIndicator() {
         <div
             role="status"
             aria-live="polite"
-            className={`fixed bottom-4 left-4 right-4 z-50 mx-auto max-w-lg rounded-lg border px-4 py-3 shadow-sm flex items-center gap-2 text-sm font-medium ${justReconnected
+            className={`fixed left-4 right-4 top-[4.25rem] z-50 mx-auto sm:top-[4.75rem] max-w-lg rounded-lg border px-4 py-3 shadow-sm flex items-center gap-2 text-sm font-medium ${justReconnected
                     ? 'border-green-200 bg-green-50 text-green-950'
                     : 'border-amber-200 bg-amber-50 text-amber-950'
                 }`}

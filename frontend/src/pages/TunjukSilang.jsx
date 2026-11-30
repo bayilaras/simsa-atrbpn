@@ -252,7 +252,7 @@ export default function TunjukSilang() {
                                         <RefreshCw className="mr-1.5 h-3.5 w-3.5" /> Muat ulang
                                     </Button>
                                     <Select value={filterRelasi} onValueChange={(v) => { setFilterRelasi(v); setPage(1); }}>
-                                        <SelectTrigger className="w-full sm:w-[160px] h-8 text-xs bg-background">
+                                        <SelectTrigger aria-label="Saring jenis relasi" className="w-full sm:w-[160px] h-8 text-xs bg-background">
                                             <Filter className="mr-2 h-3.5 w-3.5 text-muted-foreground" />
                                             <SelectValue placeholder="Semua Jenis" />
                                         </SelectTrigger>

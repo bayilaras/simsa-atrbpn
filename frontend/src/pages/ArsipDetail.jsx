@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react'
 import { useParams, useNavigate, Link } from 'react-router-dom'
+import { useKembali } from '@/hooks/use-kembali'
 import {
     Archive, ArrowLeft, ExternalLink, Calendar, MapPin,
     Clock, Shield, User, FileText, Hash, Layers, Info, Tag,
@@ -297,6 +298,7 @@ function ArsipDetailSkeleton() {
 export default function ArsipDetail() {
     const { id } = useParams()
     const navigate = useNavigate()
+    const kembali = useKembali('/arsip')
     const { canWrite } = useAuth()
     const { toast } = useToast()
     const [arsip, setArsip] = useState(null)
@@ -484,7 +486,7 @@ export default function ArsipDetail() {
     if (error || !arsip) {
         return (
             <div className="space-y-6">
-                <Button variant="ghost" onClick={() => navigate(-1)}>
+                <Button variant="ghost" onClick={kembali}>
                     <ArrowLeft className="mr-2 h-4 w-4" /> Kembali
                 </Button>
                 <Card className="border-dashed">
@@ -565,13 +567,13 @@ export default function ArsipDetail() {
                 </div>
 
                 <div className="relative space-y-5">
-                    {/* Top row: back + actions */}
-                    <div className="flex flex-wrap items-center justify-between gap-3">
+                    {/* Top row: back + actions (tidak ikut dicetak) */}
+                    <div data-print-hidden="true" className="flex flex-wrap items-center justify-between gap-3">
                         <Button
                             variant="ghost"
                             size="sm"
                             className="text-white/80 hover:text-white hover:bg-card/10"
-                            onClick={() => navigate(-1)}
+                            onClick={kembali}
                         >
                             <ArrowLeft className="mr-2 h-4 w-4" /> Kembali
                         </Button>
@@ -654,7 +656,7 @@ export default function ArsipDetail() {
                 {/* ── Main Content (2/3) ─────────── */}
                 <div className="lg:col-span-2">
                     <Tabs defaultValue="identifikasi" className="w-full">
-                        <TabsList className="w-full justify-start bg-muted/50 h-auto p-1 rounded-xl flex-wrap">
+                        <TabsList data-print-hidden="true" className="w-full justify-start bg-muted/50 h-auto p-1 rounded-xl flex-wrap">
                             <TabsTrigger value="identifikasi" className="gap-1.5 data-[state=active]:bg-card data-[state=active]:shadow-sm rounded-lg px-3 py-2 text-xs sm:text-sm">
                                 <FileText className="h-4 w-4" /> Identifikasi
                             </TabsTrigger>
@@ -1070,6 +1072,7 @@ export default function ArsipDetail() {
                             <p className="text-xs leading-relaxed text-muted-foreground">{provenanceMeta.description}</p>
                             {isEditor && (
                                 <Button
+                                    data-print-hidden="true"
                                     variant="outline"
                                     size="sm"
                                     className="w-full justify-start gap-2"
@@ -1083,8 +1086,8 @@ export default function ArsipDetail() {
                         </CardContent>
                     </Card>
 
-                    {/* Quick Actions */}
-                    <Card className="shadow-sm">
+                    {/* Quick Actions (tidak ikut dicetak) */}
+                    <Card data-print-hidden="true" className="shadow-sm">
                         <CardHeader className="pb-3">
                             <CardTitle className="text-sm font-semibold">Aksi Cepat</CardTitle>
                         </CardHeader>
@@ -1241,8 +1244,9 @@ export default function ArsipDetail() {
                         </div>
 
                         <div className="space-y-2">
-                            <Label>Klasifikasi dan JRA aktif</Label>
+                            <Label htmlFor="arsip-detail-klasifikasi">Klasifikasi dan JRA aktif</Label>
                             <KlasifikasiPicker
+                                id="arsip-detail-klasifikasi"
                                 value={ruleSelection.kode}
                                 selectedClassification={ruleSelection.classification}
                                 selectedRetention={ruleSelection.retention}

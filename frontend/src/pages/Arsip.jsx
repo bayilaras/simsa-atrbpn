@@ -52,7 +52,7 @@ import {
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { useArchiveList } from '@/hooks/use-archive-list'
 import { useDebouncedValue } from '@/hooks/use-debounced-value'
-import { readArchiveListQuery, writeArchiveListQuery } from '@/lib/archive-list-query'
+import { readArchiveListQuery, TAB_ARSIP_BAWAAN, writeArchiveListQuery } from '@/lib/archive-list-query'
 import { ArchivePreviewPanel } from '@/components/archives/ArchivePreviewPanel'
 import { SavedArchiveFilters } from '@/components/archives/SavedArchiveFilters'
 import {
@@ -133,7 +133,7 @@ export default function Arsip() {
     }, [setSearchParams])
 
     // Valid tabs
-    const activeTab = VALID_TABS.includes(tab) ? tab : 'keluar'
+    const activeTab = VALID_TABS.includes(tab) ? tab : TAB_ARSIP_BAWAAN
 
     const [refreshVersion, setRefreshVersion] = useState(0)
     const [statsSnapshot, setStatsSnapshot] = useState({ scope: null, status: 'loading', data: null })
@@ -197,7 +197,7 @@ export default function Arsip() {
     // Redirect if tab is invalid
     useEffect(() => {
         if (!VALID_TABS.includes(tab)) {
-            navigate({ pathname: '/arsip/keluar', search: searchParams.toString() }, { replace: true })
+            navigate({ pathname: `/arsip/${TAB_ARSIP_BAWAAN}`, search: searchParams.toString() }, { replace: true })
         }
     }, [tab, navigate, searchParams])
 

@@ -4,6 +4,7 @@ import { authService } from '../services/auth.service';
 import { clearOfflineStorage } from '../lib/offline-storage';
 import { hapusDrafKedaluwarsa, hapusDrafPenggunaLain, hapusSemuaDrafIsian } from '../lib/draf-isian';
 import { hapusKeadaanDaftarPenggunaLain, hapusSemuaKeadaanDaftar } from '../lib/keadaan-daftar';
+import { hapusFilterArsipPenggunaLain, hapusSemuaFilterArsip } from '../lib/filter-arsip-tersimpan';
 import { normalizeAuthenticatedUserUnitScope } from '../lib/unit-kerja-scope';
 import {
     aktivitasBersamaTerakhir,
@@ -224,6 +225,7 @@ export function AuthProvider({ children }) {
                 // Draf isian pengguna lain di tab ini tidak pernah ditawarkan; hapus.
                 hapusDrafPenggunaLain(session.user.id);
                 hapusKeadaanDaftarPenggunaLain(session.user.id);
+                hapusFilterArsipPenggunaLain(session.user.id);
                 // Halaman yang diingat saat sesi berakhir hanya untuk pengguna yang sama.
                 kembali = ambilHalamanKembali(session.user.id);
                 if (kembali) setHalamanKembali(kembali);
@@ -304,6 +306,8 @@ export function AuthProvider({ children }) {
         if (opsi?.pertahankanIsian !== true) {
             hapusSemuaDrafIsian();
             hapusSemuaKeadaanDaftar();
+            // Kata pencarian arsip yang disimpan tidak tertinggal di peramban.
+            hapusSemuaFilterArsip();
             // Keluar dengan sengaja: masuk berikutnya mulai dari Dashboard.
             lupakanHalamanKembali();
         }
@@ -338,6 +342,13 @@ export function AuthProvider({ children }) {
             setLoading(false);
         }
     }
+
+    // Perbarui data pengguna yang tampil (nama dan foto di header) setelah
+    // profil disimpan, tanpa memeriksa ulang sesi ke server.
+    const refreshUser = useCallback((perubahan) => {
+        if (!perubahan) return;
+        setUser((lama) => (lama ? { ...lama, ...perubahan } : lama));
+    }, []);
 
     // Pengguna sudah dibawa ke halaman yang diingat (atau membuka halaman lain).
     const hapusHalamanKembali = useCallback(() => setHalamanKembali(null), []);
@@ -377,6 +388,7 @@ export function AuthProvider({ children }) {
         signUp,
         signOut,
         checkAuth,
+        refreshUser,
         hasRole,
         canWrite,
         dismissIdleWarning,

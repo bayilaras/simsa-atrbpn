@@ -18,6 +18,7 @@ import { pesanGalat } from '@/lib/pesan-galat'
 import { useKonfirmasi } from '@/hooks/use-konfirmasi'
 import { Link } from 'react-router-dom'
 import { rincianArsipLokasi, tautanArsipLokasi } from '@/components/arsip/lokasi-simpan'
+import { bacaBilanganBulat } from '@/lib/isian-angka'
 
 // Level configuration
 const LEVEL_CONFIG = {
@@ -38,9 +39,11 @@ function TreeNode({ node, level = 0, unitKerjaId, onEdit, onDelete, onGenerateQR
     return (
         <div className="select-none animate-in fade-in slide-in-from-left-2 duration-300">
             <div
-                className={`flex items-center gap-2 py-3 px-3 border-b border-border/50 hover:bg-muted/50 group transition-all`}
+                className={`flex flex-wrap items-center gap-x-2 gap-y-1 py-3 px-3 border-b border-border/50 hover:bg-muted/50 group transition-all`}
                 style={{ paddingLeft: `${level * 24 + 12}px` }}
             >
+                {/* Di layar sempit baris dibagi dua: nama lokasi utuh di atas, jumlah dan aksi di bawah. */}
+                <div className="flex min-w-0 flex-1 basis-full items-center gap-2 sm:basis-0">
                 <div className="w-5 flex justify-center shrink-0">
                     {hasChildren ? (
                         <button
@@ -61,16 +64,18 @@ function TreeNode({ node, level = 0, unitKerjaId, onEdit, onDelete, onGenerateQR
                     )}
                 </div>
 
-                <div className={`p-1.5 rounded-md ${config.bgColor}`}>
+                <div className={`shrink-0 p-1.5 rounded-md ${config.bgColor}`}>
                     <Icon className={`h-4 w-4 ${config.textColor}`} />
                 </div>
 
-                <Badge variant="outline" className="font-mono text-xs text-foreground bg-background/50">
+                <Badge variant="outline" className="shrink-0 font-mono text-xs text-foreground bg-background/50">
                     {node.code}
                 </Badge>
 
-                <span className="flex-1 text-sm font-medium text-foreground/90 truncate">{node.name}</span>
+                <span className="min-w-0 flex-1 break-words text-sm font-medium text-foreground/90 sm:truncate" title={node.name}>{node.name}</span>
+                </div>
 
+                <div className="ml-auto flex shrink-0 flex-wrap items-center justify-end gap-2">
                 {node.level === 'box' ? (
                     <Badge variant="secondary" className="text-[10px] h-6">
                         <span className="text-muted-foreground mr-1">Isi:</span>
@@ -89,7 +94,7 @@ function TreeNode({ node, level = 0, unitKerjaId, onEdit, onDelete, onGenerateQR
                     <span className="hidden text-[11px] text-muted-foreground md:inline">{rincianArsip}</span>
                 )}
 
-                <div className="flex gap-1 ml-2">
+                <div className="flex gap-1">
                     <Button asChild variant="ghost" size="icon" className="h-7 w-7 hover:bg-muted" title="Lihat arsip di lokasi ini">
                         <Link to={tautanArsipLokasi(node, unitKerjaId)} aria-label={`Lihat arsip di lokasi ${node.code}`}>
                             <Archive className="h-3.5 w-3.5" />
@@ -109,6 +114,7 @@ function TreeNode({ node, level = 0, unitKerjaId, onEdit, onDelete, onGenerateQR
                     <Button variant="ghost" size="icon" className="h-7 w-7 text-muted-foreground hover:text-destructive hover:bg-destructive/10" onClick={() => onDelete(node)} title="Hapus">
                         <Trash2 className="h-3.5 w-3.5" />
                     </Button>
+                </div>
                 </div>
             </div>
 
@@ -277,13 +283,31 @@ export default function StorageLocations() {
     // Handle save
     const handleSave = async () => {
         if (!unitKerjaId || saving) return
+        // Kapasitas hanya berlaku untuk box; isian teks diubah menjadi bilangan di sini.
+        const kapasitas = formData.level === 'box'
+            ? bacaBilanganBulat(formData.capacity, { label: 'Kapasitas', min: 1 })
+            : { kosong: true }
+        if (kapasitas.galat) {
+            toast({ variant: 'destructive', title: 'Kapasitas tidak valid', description: kapasitas.galat })
+            return
+        }
+        // Server belum dapat mengosongkan kapasitas yang sudah terisi. Daripada
+        // diam-diam tidak tersimpan, pengguna diberi tahu.
+        if (kapasitas.kosong && editMode && currentItem?.capacity != null && formData.level === 'box') {
+            toast({
+                variant: 'destructive',
+                title: 'Kapasitas belum dapat dikosongkan',
+                description: `Kapasitas box ini ${currentItem.capacity}. Isi jumlah maksimum arsip (minimal 1), atau biarkan nilai lama.`,
+            })
+            return
+        }
         setSaving(true)
         try {
             const data = {
                 ...formData,
                 unitKerjaId,
-                // Omit capacity when empty (backend rejects null via .positive()).
-                capacity: formData.capacity ? parseInt(formData.capacity) : undefined,
+                // Kapasitas kosong tidak dikirim (server menolak null).
+                capacity: kapasitas.kosong ? undefined : kapasitas.nilai,
             }
 
             if (editMode && currentItem) {
@@ -611,6 +635,8 @@ export default function StorageLocations() {
                                 <Input
                                     id="capacity"
                                     type="number"
+                                    inputMode="numeric"
+                                    min="1"
                                     value={formData.capacity}
                                     onChange={(e) => setFormData({ ...formData, capacity: e.target.value })}
                                     className="sm:col-span-3"

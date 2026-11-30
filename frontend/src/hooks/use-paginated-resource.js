@@ -29,16 +29,22 @@ export function usePaginatedResource(fetchPage, { queryKey = '', enabled = true,
     }, [enabled, fetchPage, page, pageSize, scope, revision])
 
     const current = enabled && snapshot?.scope === scope && snapshot.page === page && snapshot.revision === revision
+    // reload() keeps the same page of the same query on screen until its new
+    // answer arrives (refreshing), instead of falling back to the skeleton.
+    // A new query or page still starts empty: its old rows would be wrong.
+    const refreshing = enabled && !current && snapshot?.scope === scope && snapshot.page === page && !snapshot.error
+    const shown = current || refreshing
     const setPage = useCallback(next => setPosition({ scope, page: Math.max(1, next) }), [scope])
     const reload = useCallback(() => setRevision(value => value + 1), [])
     return {
-        rows: current ? snapshot.rows : [],
-        response: current ? snapshot.response : null,
+        rows: shown ? snapshot.rows : [],
+        response: shown ? snapshot.response : null,
         error: current ? snapshot.error : null,
-        loading: enabled && !current,
+        loading: enabled && !shown,
+        refreshing,
         page,
-        total: current ? snapshot.total : 0,
-        totalPages: current ? snapshot.totalPages : 1,
+        total: shown ? snapshot.total : 0,
+        totalPages: shown ? snapshot.totalPages : 1,
         setPage,
         reload,
     }

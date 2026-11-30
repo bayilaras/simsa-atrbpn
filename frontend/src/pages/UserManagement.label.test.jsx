@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { MemoryRouter } from 'react-router-dom'
 import UserManagement from './UserManagement'
 import { UserAccessApprovalDialog } from '@/components/UserAccessApprovalDialog'
 
@@ -41,7 +42,7 @@ const terhubung = (dialog, label, id) => {
 
 describe('label dialog pengguna', () => {
     it('Tambah Pengguna Baru menghubungkan Peran, Unit Kerja, Jabatan, dan NIP ke isiannya', async () => {
-        render(<UserManagement />)
+        render(<MemoryRouter><UserManagement /></MemoryRouter>)
         await screen.findByText('admin@example.test')
         fireEvent.click(screen.getByRole('button', { name: /Tambah Pengguna/ }))
         const dialog = await screen.findByRole('dialog', { name: /Tambah Pengguna Baru/ })
@@ -52,7 +53,7 @@ describe('label dialog pengguna', () => {
     })
 
     it('Ubah Pengguna menghubungkan setiap label ke isiannya', async () => {
-        render(<UserManagement />)
+        render(<MemoryRouter><UserManagement /></MemoryRouter>)
         const row = (await screen.findByText('admin@example.test')).closest('tr')
         fireEvent.click(within(row).getByRole('menuitem', { name: /Ubah Peran\/Unit/ }))
         const sheet = await screen.findByRole('dialog', { name: /Ubah Pengguna/ })

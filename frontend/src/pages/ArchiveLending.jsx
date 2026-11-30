@@ -737,7 +737,7 @@ export default function ArchiveLending() {
                         </div>
 
                         <div className="grid grid-cols-1 items-start gap-2 sm:grid-cols-4 sm:gap-4">
-                            <Label className="text-left sm:pt-2 sm:text-right">{borrowForm.lendingType === 'arsip' ? 'Arsip' : 'Boks'}</Label>
+                            <p className="text-left text-sm font-medium leading-none sm:pt-2 sm:text-right">{borrowForm.lendingType === 'arsip' ? 'Arsip' : 'Boks'}</p>
                             <div className="space-y-2 sm:col-span-3">
                                 {targetLabel ? (
                                     <div className="flex items-center gap-2 text-sm bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-100 rounded-md px-3 py-2">

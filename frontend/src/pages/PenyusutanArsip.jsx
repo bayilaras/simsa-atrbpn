@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { useToast } from '@/hooks/use-toast'
+import { useKonfirmasi } from '@/hooks/use-konfirmasi'
 import {
     FileText, Download, Plus, Trash2, CheckCircle, ChevronRight,
     ArrowRightLeft, Flame, Send, RefreshCw, Printer, Eye, X, Repeat,
@@ -20,7 +21,9 @@ import { useRequiredUnitKerjaScope } from '@/hooks/use-required-unit-kerja-scope
 import { RequiredUnitKerjaScope } from '@/components/RequiredUnitKerjaScope'
 import { ResourcePagination } from '@/components/ResourcePagination'
 import { usePaginatedResource } from '@/hooks/use-paginated-resource'
+import { GagalMuatDaftar } from '@/components/GagalMuatDaftar'
 import PenyusutanExecutionForm from './PenyusutanExecutionForm'
+import { lepasUrlObjekNanti } from '@/lib/unduh-blob'
 
 const STATUS_CONFIG = {
     draft: { label: 'Draft', color: 'bg-muted text-foreground border-border', icon: FileText },
@@ -47,11 +50,14 @@ const NEXT_ACTION_LABEL = {
 export default function PenyusutanArsip() {
     const { user } = useAuth()
     const { toast } = useToast()
+    const [konfirmasi, dialogKonfirmasi] = useKonfirmasi()
     const unitScope = useRequiredUnitKerjaScope(user)
     const unitKerjaId = unitScope.unitKerjaId
 
     const [activeTab, setActiveTab] = useState('pemindahan')
     const [candidates, setCandidates] = useState([])
+    // Kandidat yang gagal dimuat tidak boleh tampil sebagai "tidak ada arsip".
+    const [candidatesGagal, setCandidatesGagal] = useState(false)
     const [selectedBatch, setSelectedBatch] = useState(null)
     const [showCreate, setShowCreate] = useState(false)
     const [selectedCandidates, setSelectedCandidates] = useState([])
@@ -79,14 +85,17 @@ export default function PenyusutanArsip() {
         if (!unitKerjaId) return
         if (activeTab === 'penyerahan') {
             setCandidates([])
+            setCandidatesGagal(false)
             return
         }
         try {
             const result = await penyusutanService.getCandidates(unitKerjaId, activeTab)
             setCandidates(result || [])
+            setCandidatesGagal(false)
         } catch (err) {
             console.error('Error loading candidates:', err)
             setCandidates([])
+            setCandidatesGagal(true)
         }
     }, [unitKerjaId, activeTab])
 
@@ -175,7 +184,14 @@ export default function PenyusutanArsip() {
     // Delete batch
     const handleDelete = async (id) => {
         if (!unitKerjaId) return
-        if (!confirm('Yakin hapus usulan ini?')) return
+        const setuju = await konfirmasi({
+            judul: 'Hapus usulan penyusutan?',
+            pesan: 'Usulan draf ini akan dihapus. Arsip di dalamnya dilepas dan dapat diusulkan lagi.',
+            aksi: 'Hapus',
+            batal: 'Batal',
+            berbahaya: true,
+        })
+        if (!setuju) return
         try {
             await penyusutanService.deleteBatch(id, unitKerjaId)
             toast({ title: 'Berhasil', description: 'Usulan berhasil dihapus' })
@@ -198,7 +214,7 @@ export default function PenyusutanArsip() {
                 ? await penyusutanService.getPrintDocument(type, { unitKerjaId })
                 : await penyusutanService.getBatchPrintDocument(batchId, type, unitKerjaId)
             const url = URL.createObjectURL(blob)
-            window.setTimeout(() => URL.revokeObjectURL(url), 60_000)
+            lepasUrlObjekNanti(url)
             if (viewer) {
                 viewer.location.replace(url)
             } else {
@@ -426,7 +442,9 @@ export default function PenyusutanArsip() {
                                 <CardDescription>Pilih arsip yang memenuhi syarat untuk di-{activeTab}kan</CardDescription>
                             </CardHeader>
                             <CardContent className="flex flex-1 flex-col p-0 lg:overflow-hidden">
-                                {candidates.length === 0 ? (
+                                {candidatesGagal ? (
+                                    <GagalMuatDaftar judul="Arsip yang memenuhi syarat gagal dimuat" onCobaLagi={loadCandidates} />
+                                ) : candidates.length === 0 ? (
                                     <div className="flex-1 flex flex-col items-center justify-center p-6 text-center">
                                         <AlertCircle className="h-10 w-10 text-muted-foreground/40 mb-3" />
                                         <p className="font-medium text-muted-foreground">Tidak ada arsip yang memenuhi syarat</p>
@@ -640,6 +658,7 @@ export default function PenyusutanArsip() {
                     )}
                 </div>
             </div>
+            {dialogKonfirmasi}
         </div>
     )
 }

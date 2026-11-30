@@ -8,6 +8,7 @@ import { Badge } from '@/components/ui/badge'
 import { useAppConfig } from '@/context/app-config-context'
 import { FileAvailabilityNotice } from '@/components/FileAvailabilityNotice'
 import { archiveUploadError } from '@/lib/archive-upload'
+import { unduhBlob } from '@/lib/unduh-blob'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog'
 
 const LABELS = { draft: 'Draf tercatat', sent: 'Bukti pengiriman tercatat', received: 'Bukti penerimaan tercatat', verified: 'Bukti diverifikasi internal', cancelled: 'Dibatalkan' }
@@ -63,9 +64,7 @@ export default function ReportingDialog({ open, onOpenChange, item, onSaved }) {
     const download = async (evidence) => {
         try {
             const blob = await arsipTerjagaService.downloadEvidence(evidence.attachmentId)
-            const url = URL.createObjectURL(blob)
-            const link = document.createElement('a'); link.href = url; link.download = evidence.fileName || 'bukti-pelaporan'
-            document.body.appendChild(link); link.click(); link.remove(); URL.revokeObjectURL(url)
+            unduhBlob(blob, evidence.fileName || 'bukti-pelaporan')
         } catch (failure) { setError(failure.message) }
     }
 

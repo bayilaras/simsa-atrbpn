@@ -143,3 +143,45 @@ describe('tanggapan hapus lokasi', () => {
         expect(mocks.toast).not.toHaveBeenCalled()
     })
 })
+
+// F9: kapasitas box diubah menjadi bilangan saat disimpan; isian yang tidak
+// valid dan kapasitas yang dikosongkan tidak diam-diam diabaikan.
+describe('kapasitas box', () => {
+    const box = { id: 'box-a', code: 'B1', name: 'Box sintetis', level: 'box', capacity: 25, children: [] }
+    const bukaEditBox = async () => {
+        mocks.getTree.mockResolvedValue({ success: true, data: [box] })
+        render(<MemoryRouter><StorageLocations /></MemoryRouter>)
+        await screen.findByText(box.name)
+        fireEvent.click(screen.getByTitle('Edit'))
+        await screen.findByRole('button', { name: 'Simpan Perubahan' })
+    }
+
+    it('mengirim kapasitas sebagai bilangan', async () => {
+        mocks.update.mockResolvedValue({})
+        await bukaEditBox()
+        fireEvent.change(screen.getByLabelText('Kapasitas'), { target: { value: '40' } })
+        fireEvent.click(screen.getByRole('button', { name: 'Simpan Perubahan' }))
+        await waitFor(() => expect(mocks.update).toHaveBeenCalledWith('box-a', expect.objectContaining({ capacity: 40 }), 'ditjen'))
+    })
+
+    it('kapasitas yang dikosongkan diberitahukan, bukan diam-diam tidak tersimpan', async () => {
+        await bukaEditBox()
+        fireEvent.change(screen.getByLabelText('Kapasitas'), { target: { value: '' } })
+        fireEvent.click(screen.getByRole('button', { name: 'Simpan Perubahan' }))
+        await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith(expect.objectContaining({
+            variant: 'destructive', title: 'Kapasitas belum dapat dikosongkan',
+        })))
+        expect(mocks.update).not.toHaveBeenCalled()
+        expect(screen.getByRole('button', { name: 'Simpan Perubahan' })).toBeInTheDocument()
+    })
+
+    it('kapasitas nol ditolak sebelum dikirim', async () => {
+        await bukaEditBox()
+        fireEvent.change(screen.getByLabelText('Kapasitas'), { target: { value: '0' } })
+        fireEvent.click(screen.getByRole('button', { name: 'Simpan Perubahan' }))
+        await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith(expect.objectContaining({
+            variant: 'destructive', title: 'Kapasitas tidak valid', description: 'Kapasitas harus minimal 1.',
+        })))
+        expect(mocks.update).not.toHaveBeenCalled()
+    })
+})

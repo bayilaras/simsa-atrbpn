@@ -36,7 +36,7 @@ export const bulkUploadService = {
 
     // Get batch status
     async getBatchStatus(batchId) {
-        const response = await api.get(`${BULK_UPLOAD_URL}/${batchId}`);
+        const response = await api.get(`${BULK_UPLOAD_URL}/${encodeURIComponent(batchId)}`);
         return response.data;
     },
 
@@ -46,18 +46,18 @@ export const bulkUploadService = {
     },
 
     async processBatch(batchId) {
-        const response = await api.post(`${BULK_UPLOAD_URL}/${batchId}/process`, {});
+        const response = await api.post(`${BULK_UPLOAD_URL}/${encodeURIComponent(batchId)}/process`, {});
         return response.data;
     },
 
     async cancelBatch(batchId) {
-        const response = await api.delete(`${BULK_UPLOAD_URL}/${batchId}`);
+        const response = await api.delete(`${BULK_UPLOAD_URL}/${encodeURIComponent(batchId)}`);
         return response.data;
     },
 
     // Confirm batch
     async confirmBatch(batchId, items) {
-        const response = await api.post(`${BULK_UPLOAD_URL}/${batchId}/confirm`, {
+        const response = await api.post(`${BULK_UPLOAD_URL}/${encodeURIComponent(batchId)}/confirm`, {
             items: items.map(normalizeConfirmationItem),
         });
         return response.data;

@@ -55,6 +55,7 @@ import { useAppConfig } from '@/context/app-config-context';
 import { useToast } from '@/hooks/use-toast';
 import regulatoryRuleSetService from '@/services/regulatory-rule-set.service';
 import { uploadFileToBlob } from '@/services/blob-upload.service';
+import { lepasUrlObjekNanti } from '@/lib/unduh-blob';
 
 const INSTRUMENTS = {
     klasifikasi: {
@@ -699,7 +700,7 @@ export default function RegulatoryRuleSets() {
                 link.click();
                 document.body.removeChild(link);
             }
-            window.setTimeout(() => window.URL.revokeObjectURL(objectUrl), 60_000);
+            lepasUrlObjekNanti(objectUrl);
         } catch (error) {
             if (viewer) viewer.close();
             toast({

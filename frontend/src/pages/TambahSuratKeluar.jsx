@@ -172,6 +172,9 @@ export default function TambahSuratKeluar({ mode: modeProp } = {}) {
 
     // Nomor Referensi (Lacak mode=referensi) atau chip terkunci dari menu Tindak Lanjut / Kotak Disposisi
     const [referensi, setReferensi] = useState(null);
+    // Rujukan yang dibawa navigasi (menu Tindak Lanjut / Kotak Disposisi) lebih
+    // baru daripada rujukan di draf lama, jadi tidak ditimpa saat draf dipulihkan.
+    const rujukanNavigasiRef = useRef(null);
 
     // Form state
     const [formData, setFormData] = useState({
@@ -218,6 +221,7 @@ export default function TambahSuratKeluar({ mode: modeProp } = {}) {
         } : null);
         if (!tindakLanjut) return;
         const preset = state?.preset ?? (state?.replyTo ? { perihal: `Balasan: ${state.replyTo.perihal || ''}`, kepada: state.replyTo.dari || '' } : {});
+        rujukanNavigasiRef.current = tindakLanjut;
         setReferensi(tindakLanjut);
         setFormData(prev => ({ ...prev, ...preset }));
         setDirty();
@@ -382,7 +386,7 @@ export default function TambahSuratKeluar({ mode: modeProp } = {}) {
         }
         if (data.formData && typeof data.formData === 'object') setFormData(prev => ({ ...prev, ...data.formData }));
         // Rujukan surat baru ikut dipulihkan; mode inisiatif tidak memakai rujukan.
-        if (!isEditMode && mode !== 'inisiatif') setReferensi(data.referensi ?? null);
+        if (!isEditMode && mode !== 'inisiatif') setReferensi(rujukanNavigasiRef.current ?? data.referensi ?? null);
         // Versi rekod saat isian mulai diubah: bila surat sudah diubah orang lain
         // sejak itu, server menolak penyimpanan alih-alih menimpanya diam-diam.
         if (isEditMode && data.dimuat && typeof data.dimuat === 'object') setDimuat(data.dimuat);
@@ -643,7 +647,7 @@ export default function TambahSuratKeluar({ mode: modeProp } = {}) {
     }
 
     return (
-        <div className="max-w-4xl mx-auto space-y-6 pb-24 relative">
+        <div className="max-w-4xl mx-auto space-y-6 relative">
             {/* Indikator gulir menyimpan keadaannya sendiri; menggulir tidak merender ulang formulir. */}
             <IndikatorGulir warna="emerald" />
 
@@ -1178,8 +1182,8 @@ export default function TambahSuratKeluar({ mode: modeProp } = {}) {
 
                 </fieldset>
 
-                {/* Floating Action Bar: di luar fieldset agar Batalkan unggah tetap dapat ditekan saat menyimpan. */}
-                <div className="fixed bottom-0 left-0 right-0 p-4 bg-card/80 backdrop-blur-md border-t border-border/50 z-40 flex items-center justify-between sm:justify-end gap-3 shadow-[0_-4px_6px_-1px_rgba(0,0,0,0.1)]">
+                {/* Bilah aksi lengket di kolom isi (tidak menimpa sidebar); di luar fieldset agar Batalkan unggah tetap dapat ditekan saat menyimpan. */}
+                <div className="sticky bottom-0 z-30 -mx-4 flex flex-wrap items-center justify-end gap-3 border-t border-border/50 bg-card/95 px-4 py-3 shadow-[0_-4px_6px_-1px_rgba(0,0,0,0.1)] backdrop-blur-md sm:mx-0 sm:rounded-t-xl sm:border-x">
                     <div className="mr-auto flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center">
                         <div className="hidden sm:block">
                             <StatusDrafIsian status={statusDraf} />

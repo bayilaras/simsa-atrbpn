@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { memo, useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { useAppConfig } from '@/context/app-config-context';
 import { resolveEffectiveUnitKerjaId } from '@/lib/unit-kerja-scope';
@@ -22,8 +22,7 @@ import { DaftarSuratTerhapus } from '@/components/surat/DaftarSuratTerhapus';
 import { PILIHAN_URUTAN_SURAT, URUTAN_BAWAAN, parameterUrutan } from '@/lib/urutan-daftar-surat';
 import { useKeadaanDaftarAwal, useSimpanKeadaanDaftar } from '@/hooks/use-keadaan-daftar';
 import { bilanganTersimpan, pilihanTersimpan, tanggalTersimpan, tanggalUntukDisimpan, teksTersimpan } from '@/lib/keadaan-daftar';
-import ImportFromGDrive from '@/components/ImportFromGDrive';
-import ImportFileDialog from '@/components/ImportFileDialog';
+import { ImportFileDialog, ImportFromGDrive } from '@/components/surat/ImporSuratTertunda';
 import { ArchiveDialog } from '@/components/ArchiveDialog';
 import { Checkbox } from '@/components/ui/checkbox';
 import PersetujuanMassal from '@/components/surat/PersetujuanMassal';
@@ -75,10 +74,13 @@ import {
 } from "@/components/ui/pagination";
 import { TableSkeleton } from '@/components/skeletons';
 import suratKeluarService from '@/services/surat-keluar.service';
-import settingsService from '@/services/settings.service';
+import { useDaftarUnitKerja } from '@/hooks/use-daftar-unit-kerja';
+import { GagalMuatUnitKerja } from '@/components/GagalMuatUnitKerja';
 import approvalService from '@/services/approval.service';
 import { format } from 'date-fns';
 import { id as localeId } from 'date-fns/locale';
+import { ambilDaftarTerakhir, simpanDaftarTerakhir } from '@/lib/daftar-terakhir';
+import { KELAS_BARIS_LAMA, MemperbaruiDaftar } from '@/components/surat/MemperbaruiDaftar';
 
 // Generate year options
 const currentYear = new Date().getFullYear();
@@ -92,6 +94,146 @@ const approvalStatusDisplay = {
     rejected: { label: 'Perlu Perbaikan', className: 'border-red-300 bg-red-50 text-red-700 dark:bg-red-500/15 dark:text-red-300' },
 };
 
+function formatTanggalSurat(dateString) {
+    if (!dateString) return '-';
+    try {
+        return format(new Date(dateString), 'dd MMM yyyy', { locale: localeId });
+    } catch {
+        return dateString;
+    }
+}
+
+// Satu baris tabel. memo: mengetik di pencarian atau mencentang satu baris
+// tidak merender ulang 100 baris lainnya; semua properti berupa nilai atau
+// fungsi yang stabil antar-render.
+const BarisSuratKeluar = memo(function BarisSuratKeluar({ row, nomor, isAdmin, dapatDipilih, terpilih, onPilih, tampilkanKolomUnit, tampilkanBerkas, onAksi }) {
+    return (
+        <TableRow className="group hover:bg-muted/30 transition-colors">
+            {isAdmin && (
+                <TableCell data-label="Pilih">
+                    {dapatDipilih && (
+                        <Checkbox
+                            aria-label={`Pilih surat ${row.nomorSurat || row.perihal || ''}`.trim()}
+                            checked={terpilih}
+                            onCheckedChange={(nilai) => onPilih(row.id, nilai === true)}
+                        />
+                    )}
+                </TableCell>
+            )}
+            <TableCell data-label="No." className="text-center font-medium text-muted-foreground text-xs">
+                {nomor}
+            </TableCell>
+            <TableCell data-label="Tanggal" className="text-sm">
+                <div className="flex flex-col">
+                    <span className="font-medium">{formatTanggalSurat(row.tanggalSurat)}</span>
+                </div>
+            </TableCell>
+            <TableCell data-label="Nomor Surat">
+                <span className="inline-block max-w-full rounded-md border bg-background px-2 py-0.5 font-mono text-xs" style={{ overflowWrap: 'anywhere' }}>
+                    {row.nomorSurat}
+                </span>
+            </TableCell>
+            {tampilkanKolomUnit && (
+                <TableCell data-label="Unit Kerja" className="text-sm sm:min-w-[160px]">{row.unitKerjaNama || '-'}</TableCell>
+            )}
+            <TableCell data-label="Perihal">
+                <div className="flex flex-col gap-1 sm:min-w-[220px] max-w-[400px]">
+                    <Link
+                        to={`/surat/keluar/${row.id}`}
+                        className="rounded-sm font-semibold line-clamp-2 group-hover:text-primary hover:underline focus-visible:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring transition-colors"
+                        title={row.perihal}
+                    >
+                        {row.perihal}
+                    </Link>
+                    <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                        <span className="max-w-[150px] truncate" title={row.kepada || 'Penerima belum tercatat'}>Kepada: {row.kepada || '-'}</span>
+                        {row.naskahDinas && <span className="px-1.5 py-0.5 rounded-full bg-muted/50 border border-border/50 text-[10px]">{row.naskahDinas}</span>}
+                        {row.sifatSurat && row.sifatSurat !== 'biasa' && (
+                            <span data-badge="sifat-surat" className="px-1.5 py-0.5 rounded-full text-[10px] font-medium border bg-blue-50 dark:bg-blue-500/15 text-blue-700 dark:text-blue-300 border-blue-200">
+                                {sifatSuratKeluarLabel(row.sifatSurat)}
+                            </span>
+                        )}
+                    </div>
+                </div>
+            </TableCell>
+            <TableCell data-label="Status">
+                <div className="flex flex-wrap gap-1.5">
+                    {tampilkanBerkas && row.filePath && (
+                        <Badge variant="secondary" className="gap-1 bg-blue-50 dark:bg-blue-500/15 text-blue-700 dark:text-blue-300 border-blue-200">
+                            <FileText className="h-3 w-3" />
+                            File
+                        </Badge>
+                    )}
+                    {(row.isBalasan || row.balasanUntuk) && (
+                        <Badge data-badge="balasan" variant="outline" className="gap-1 border-orange-200 text-orange-700 dark:text-orange-300 bg-orange-50 dark:bg-orange-500/15">
+                            <MailOpen className="h-3 w-3" />
+                            Balasan
+                        </Badge>
+                    )}
+                    {row.asalNaskah === 'inisiatif' && (
+                        <Badge data-badge="asal-naskah" variant="outline" className="border-emerald-200 text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-500/15">Inisiatif</Badge>
+                    )}
+                    {row.asalNaskah === 'tindak_lanjut' && (
+                        <Badge data-badge="asal-naskah" variant="outline" className="border-sky-200 text-sky-700 dark:text-sky-300 bg-sky-50 dark:bg-sky-500/15">Tindak Lanjut</Badge>
+                    )}
+                    <Badge variant="outline" className="capitalize">
+                        {(row.klasifikasiKeamanan || 'terbatas').replaceAll('_', ' ')}
+                    </Badge>
+                    {row.isArchived ? (
+                        <Badge variant="outline" className="border-green-500 text-green-600 dark:text-green-400 bg-green-50 dark:bg-green-500/15">
+                            <FolderArchive className="h-3 w-3 mr-1" />
+                            Arsip
+                        </Badge>
+                    ) : (
+                        <Badge
+                            variant="outline"
+                            className={approvalStatusDisplay[row.approvalStatus]?.className || 'text-muted-foreground'}
+                        >
+                            {approvalStatusDisplay[row.approvalStatus]?.label || 'Draft'}
+                        </Badge>
+                    )}
+                </div>
+            </TableCell>
+            <TableCell className="text-right">
+                <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                        <Button variant="ghost" size="icon" className="h-8 w-8 hover:bg-muted" aria-label="Buka menu tindakan surat keluar">
+                            <MoreHorizontal className="h-4 w-4" />
+                        </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end" className="w-48">
+                        <DropdownMenuItem onClick={() => onAksi('detail', row)}>
+                            <Eye className="h-4 w-4 mr-2" /> Detail & File
+                        </DropdownMenuItem>
+                        {isAdmin && (
+                            <>
+                                {['draft', 'rejected'].includes(row.approvalStatus || 'draft') && (
+                                    <DropdownMenuItem onClick={() => onAksi('edit', row)}>
+                                        <Edit className="h-4 w-4 mr-2" /> Edit Surat
+                                    </DropdownMenuItem>
+                                )}
+                                {row.approvalStatus === 'approved' && !row.isArchived && (
+                                    <DropdownMenuItem onClick={() => onAksi('arsip', row)}>
+                                        <Archive className="h-4 w-4 mr-2" /> Arsipkan
+                                    </DropdownMenuItem>
+                                )}
+                                {['draft', 'rejected'].includes(row.approvalStatus || 'draft') && (
+                                    <>
+                                        <DropdownMenuSeparator />
+                                        <DropdownMenuItem onClick={() => onAksi('hapus', row)} className="text-destructive focus:text-destructive focus:bg-destructive/10">
+                                            <Trash2 className="h-4 w-4 mr-2" /> Hapus Surat
+                                        </DropdownMenuItem>
+                                    </>
+                                )}
+                            </>
+                        )}
+                    </DropdownMenuContent>
+                </DropdownMenu>
+            </TableCell>
+        </TableRow>
+    );
+});
+
 export default function SuratKeluar() {
     const navigate = useNavigate();
     const { toast } = useToast();
@@ -103,29 +245,32 @@ export default function SuratKeluar() {
     // kembali ke daftar ini (mis. dari halaman detail), bukan saat membukanya dari menu.
     const awal = useKeadaanDaftarAwal(user?.id, 'surat-keluar') || {};
 
-    // Data state
-    const [data, setData] = useState([]);
+    // Penyaring kerja persetujuan tersimpan di alamat halaman agar tautan dari
+    // Dashboard dan sidebar langsung membuka daftar yang sudah tersaring.
+    const [searchParams, setSearchParams] = useSearchParams();
+    const saringPersetujuan = saringPersetujuanDari(searchParams.get('persetujuan'));
+
+    // Data state. Kembali ke daftar menampilkan baris terakhir sambil memuat
+    // ulang; kerangka tabel hanya tampil pada pemuatan pertama.
+    const idPengguna = user?.id;
+    const [tersimpan] = useState(() => ambilDaftarTerakhir('surat-keluar', { userId: idPengguna, keadaan: JSON.stringify([awal, saringPersetujuan]) }));
+    const [data, setData] = useState(() => tersimpan?.data ?? []);
+    const [sudahDimuat, setSudahDimuat] = useState(Boolean(tersimpan));
     const [loading, setLoading] = useState(true);
     const [loadError, setLoadError] = useState(false);
     const [pagination, setPagination] = useState({
         page: bilanganTersimpan(awal.page, 1),
         // Halaman tersimpan hanya bermakna bersama jumlah baris per halamannya.
         limit: pilihanTersimpan(awal.baris, PILIHAN_BARIS_PER_HALAMAN, PILIHAN_BARIS_PER_HALAMAN[0]),
-        total: 0,
-        totalPages: 1,
+        total: tersimpan?.total ?? 0,
+        totalPages: tersimpan?.totalPages ?? 1,
     });
     const [statsSnapshot, setStatsSnapshot] = useState({ scope: null, status: 'loading', data: null });
     const statsSeqRef = useRef(0);
     const [pendingApprovals, setPendingApprovals] = useState([]);
     const [selectedIds, setSelectedIds] = useState(() => new Set());
 
-    // Penyaring kerja persetujuan tersimpan di alamat halaman agar tautan dari
-    // Dashboard dan sidebar langsung membuka daftar yang sudah tersaring.
-    const [searchParams, setSearchParams] = useSearchParams();
-    const saringPersetujuan = saringPersetujuanDari(searchParams.get('persetujuan'));
-
     // Unit kerja filter for super admin
-    const [unitKerjaList, setUnitKerjaList] = useState([]);
     const [selectedUnitKerja, setSelectedUnitKerja] = useState(isSuperAdmin ? teksTersimpan(awal.unit, 'all') : (resolveEffectiveUnitKerjaId(user) || undefined));
 
     // Filter states
@@ -137,7 +282,7 @@ export default function SuratKeluar() {
     const [tanggalDari, setTanggalDari] = useState(() => tanggalTersimpan(awal.tanggalDari));
     const [tanggalSampai, setTanggalSampai] = useState(() => tanggalTersimpan(awal.tanggalSampai));
     const [urutan, setUrutan] = useState(() => pilihanTersimpan(awal.urutan, PILIHAN_URUTAN_SURAT.map(pilihan => pilihan.value), URUTAN_BAWAAN));
-    useSimpanKeadaanDaftar(user?.id, 'surat-keluar', {
+    const keadaanDaftar = {
         page: pagination.page,
         baris: pagination.limit,
         unit: isSuperAdmin ? selectedUnitKerja : undefined,
@@ -146,24 +291,24 @@ export default function SuratKeluar() {
         tahun, naskahDinas, urutan,
         tanggalDari: tanggalUntukDisimpan(tanggalDari),
         tanggalSampai: tanggalUntukDisimpan(tanggalSampai),
-    });
+    };
+    useSimpanKeadaanDaftar(user?.id, 'surat-keluar', keadaanDaftar);
+    // Dibaca saat jawaban tiba, sama dengan yang ditulis useSimpanKeadaanDaftar.
+    const kunciKeadaan = JSON.stringify([keadaanDaftar, saringPersetujuan]);
+    const kunciKeadaanRef = useRef(kunciKeadaan);
+    useEffect(() => { kunciKeadaanRef.current = kunciKeadaan; }, [kunciKeadaan]);
 
     // Dialog states
     const [archiveDialogOpen, setArchiveDialogOpen] = useState(false);
     const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
     const [selectedSurat, setSelectedSurat] = useState(null);
     const [alasanHapus, setAlasanHapus] = useState('');
+    const [sedangMenghapus, setSedangMenghapus] = useState(false);
     // Super Admin: 'daftar' atau 'terhapus' (surat yang dihapus dan dapat dipulihkan).
     const [tampilan, setTampilan] = useState('daftar');
 
     // Load unit kerja list for super admin
-    useEffect(() => {
-        if (isSuperAdmin) {
-            settingsService.getAllUnitKerja().then(result => {
-                setUnitKerjaList(result.data || result || []);
-            }).catch(err => console.error('Failed to load unit kerja list:', err));
-        }
-    }, [isSuperAdmin]);
+    const { daftar: unitKerjaList, gagal: unitKerjaGagal, cobaLagi: muatUlangUnitKerja } = useDaftarUnitKerja(isSuperAdmin);
 
     // Resolve effective unitKerjaId
     const resolvedUnitKerjaId = isSuperAdmin
@@ -209,6 +354,7 @@ export default function SuratKeluar() {
                     return; // The page effect fetches the last remaining page.
                 }
                 setData(response.data || []);
+                setSudahDimuat(true);
                 // Pilihan hanya berlaku untuk baris yang sedang tampil.
                 setSelectedIds(new Set());
                 setPagination(prev => ({
@@ -216,6 +362,10 @@ export default function SuratKeluar() {
                     total: response.pagination?.total || 0,
                     totalPages,
                 }));
+                simpanDaftarTerakhir('surat-keluar', {
+                    userId: idPengguna, keadaan: kunciKeadaanRef.current,
+                    data: response.data || [], total: response.pagination?.total || 0, totalPages,
+                });
             }
         } catch (error) {
             if (seq !== fetchSeqRef.current) return;
@@ -229,7 +379,7 @@ export default function SuratKeluar() {
         } finally {
             if (seq === fetchSeqRef.current && !changingPage) setLoading(false);
         }
-    }, [pagination.page, pagination.limit, debouncedSearchTerm, resolvedUnitKerjaId, tahun, naskahDinas, saringPersetujuan, tanggalDari, tanggalSampai, urutan, toast]);
+    }, [pagination.page, pagination.limit, debouncedSearchTerm, resolvedUnitKerjaId, tahun, naskahDinas, saringPersetujuan, tanggalDari, tanggalSampai, urutan, toast, idPengguna]);
 
     // Fetch stats from API
     const fetchStats = useCallback(async () => {
@@ -331,11 +481,11 @@ export default function SuratKeluar() {
     const barisBisaDipilih = data.filter(bisaDipilih);
     const barisTerpilih = data.filter(row => selectedIds.has(row.id));
     const semuaTerpilih = barisBisaDipilih.length > 0 && barisBisaDipilih.every(row => selectedIds.has(row.id));
-    const togglePilih = (id, pilih) => setSelectedIds(prev => {
+    const togglePilih = useCallback((id, pilih) => setSelectedIds(prev => {
         const next = new Set(prev);
         if (pilih) next.add(id); else next.delete(id);
         return next;
-    });
+    }), []);
     const togglePilihSemua = (pilih) => setSelectedIds(pilih ? new Set(barisBisaDipilih.map(row => row.id)) : new Set());
     const jumlahKolom = (isAdmin ? 7 : 6) + (tampilkanKolomUnit ? 1 : 0);
 
@@ -354,19 +504,14 @@ export default function SuratKeluar() {
         setSaringPersetujuan('all');
     };
 
-    // Action handlers
-    const handleViewDetail = (surat) => navigate(`/surat/keluar/${surat.id}`);
-    const handleEdit = (surat) => navigate(`/surat/keluar/edit/${surat.id}`);
-
-    const handleOpenArchiveDialog = (surat) => {
-        setSelectedSurat(surat);
-        setArchiveDialogOpen(true);
-    };
-
-    const handleOpenDeleteDialog = (surat) => {
-        setSelectedSurat(surat);
-        setDeleteDialogOpen(true);
-    };
+    // Action handlers: satu fungsi tetap untuk menu tindakan setiap baris
+    // (BarisSuratKeluar), agar baris ber-memo tidak dirender ulang.
+    const aksiBaris = useCallback((jenis, surat) => {
+        if (jenis === 'detail') navigate(`/surat/keluar/${surat.id}`);
+        else if (jenis === 'edit') navigate(`/surat/keluar/edit/${surat.id}`);
+        else if (jenis === 'arsip') { setSelectedSurat(surat); setArchiveDialogOpen(true); }
+        else if (jenis === 'hapus') { setSelectedSurat(surat); setDeleteDialogOpen(true); }
+    }, [navigate]);
 
     const handleArchive = async (metadata) => {
         try {
@@ -386,7 +531,12 @@ export default function SuratKeluar() {
         }
     };
 
-    const handleDelete = async () => {
+    // Dialog hapus hanya ditutup setelah server berhasil menghapus; saat gagal
+    // dialog tetap terbuka dan alasan yang sudah diketik tidak hilang.
+    const handleDelete = async (event) => {
+        event?.preventDefault?.();
+        if (sedangMenghapus) return;
+        setSedangMenghapus(true);
         try {
             await suratKeluarService.delete(selectedSurat.id, { alasan: alasanHapus.trim() });
             toast({
@@ -394,6 +544,7 @@ export default function SuratKeluar() {
                 description: `Surat ${selectedSurat.nomorSurat} telah dihapus`,
             });
             setDeleteDialogOpen(false);
+            setAlasanHapus('');
             refreshAll();
         } catch (error) {
             toast({
@@ -401,15 +552,8 @@ export default function SuratKeluar() {
                 description: pesanGalat(error, 'Gagal menghapus surat'),
                 variant: 'destructive',
             });
-        }
-    };
-
-    const formatDate = (dateString) => {
-        if (!dateString) return '-';
-        try {
-            return format(new Date(dateString), 'dd MMM yyyy', { locale: localeId });
-        } catch {
-            return dateString;
+        } finally {
+            setSedangMenghapus(false);
         }
     };
 
@@ -429,6 +573,7 @@ export default function SuratKeluar() {
                     </p>
                 </div>
                 {/* Unit Kerja Selector for Super Admin */}
+                {isSuperAdmin && unitKerjaGagal && unitKerjaList.length === 0 && <GagalMuatUnitKerja onCobaLagi={muatUlangUnitKerja} />}
                 {isSuperAdmin && unitKerjaList.length > 0 && (
                     <div className="w-full space-y-1.5 sm:w-auto">
                         <label htmlFor="surat-keluar-unit-kerja" className="flex items-center gap-2 text-xs font-semibold text-muted-foreground">
@@ -748,11 +893,12 @@ export default function SuratKeluar() {
                                 onSelesai={() => { refreshAll(); fetchPendingApprovals(); }}
                             />
                         )}
-                        {loading ? (
+                        {loading && sudahDimuat && <MemperbaruiDaftar />}
+                        {loading && !sudahDimuat ? (
                             <div className="p-4">
                                 <TableSkeleton columns={7} rows={5} />
                             </div>
-                        ) : loadError ? (
+                        ) : loadError && !loading ? (
                             <div role="alert" className="flex flex-col items-center gap-3 px-4 py-12 text-center">
                                 <AlertCircle className="h-8 w-8 text-destructive" aria-hidden="true" />
                                 <p className="font-medium">Gagal memuat daftar surat keluar</p>
@@ -762,7 +908,7 @@ export default function SuratKeluar() {
                                 </Button>
                             </div>
                         ) : (
-                            <Table responsive>
+                            <Table responsive aria-busy={loading || undefined} className={loading ? KELAS_BARIS_LAMA : undefined}>
                                 <TableHeader className="bg-muted/30">
                                     <TableRow className="hover:bg-transparent">
                                         {isAdmin && (
@@ -801,129 +947,18 @@ export default function SuratKeluar() {
                                         </TableRow>
                                     ) : (
                                         data.map((row, index) => (
-                                            <TableRow key={row.id} className="group hover:bg-muted/30 transition-colors">
-                                                {isAdmin && (
-                                                    <TableCell data-label="Pilih">
-                                                        {bisaDipilih(row) && (
-                                                            <Checkbox
-                                                                aria-label={`Pilih surat ${row.nomorSurat || row.perihal || ''}`.trim()}
-                                                                checked={selectedIds.has(row.id)}
-                                                                onCheckedChange={(nilai) => togglePilih(row.id, nilai === true)}
-                                                            />
-                                                        )}
-                                                    </TableCell>
-                                                )}
-                                                <TableCell data-label="No." className="text-center font-medium text-muted-foreground text-xs">
-                                                    {(pagination.page - 1) * pagination.limit + index + 1}
-                                                </TableCell>
-                                                <TableCell data-label="Tanggal" className="text-sm">
-                                                    <div className="flex flex-col">
-                                                        <span className="font-medium">{formatDate(row.tanggalSurat)}</span>
-                                                    </div>
-                                                </TableCell>
-                                                <TableCell data-label="Nomor Surat">
-                                                    <span className="inline-block max-w-full rounded-md border bg-background px-2 py-0.5 font-mono text-xs" style={{ overflowWrap: 'anywhere' }}>
-                                                        {row.nomorSurat}
-                                                    </span>
-                                                </TableCell>
-                                                {tampilkanKolomUnit && (
-                                                    <TableCell data-label="Unit Kerja" className="text-sm sm:min-w-[160px]">{row.unitKerjaNama || '-'}</TableCell>
-                                                )}
-                                                <TableCell data-label="Perihal">
-                                                    <div className="flex flex-col gap-1 sm:min-w-[220px] max-w-[400px]">
-                                                        <Link
-                                                            to={`/surat/keluar/${row.id}`}
-                                                            className="rounded-sm font-semibold line-clamp-2 group-hover:text-primary hover:underline focus-visible:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring transition-colors"
-                                                            title={row.perihal}
-                                                        >
-                                                            {row.perihal}
-                                                        </Link>
-                                                        <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                                                            <span className="max-w-[150px] truncate" title={row.kepada || 'Penerima belum tercatat'}>Kepada: {row.kepada || '-'}</span>
-                                                            {row.naskahDinas && <span className="px-1.5 py-0.5 rounded-full bg-muted/50 border border-border/50 text-[10px]">{row.naskahDinas}</span>}
-                                                            {row.sifatSurat && row.sifatSurat !== 'biasa' && (
-                                                                <span data-badge="sifat-surat" className="px-1.5 py-0.5 rounded-full text-[10px] font-medium border bg-blue-50 dark:bg-blue-500/15 text-blue-700 dark:text-blue-300 border-blue-200">
-                                                                    {sifatSuratKeluarLabel(row.sifatSurat)}
-                                                                </span>
-                                                            )}
-                                                        </div>
-                                                    </div>
-                                                </TableCell>
-                                                <TableCell data-label="Status">
-                                                    <div className="flex flex-wrap gap-1.5">
-                                                        {capabilities.files && row.filePath && (
-                                                            <Badge variant="secondary" className="gap-1 bg-blue-50 dark:bg-blue-500/15 text-blue-700 dark:text-blue-300 border-blue-200">
-                                                                <FileText className="h-3 w-3" />
-                                                                File
-                                                            </Badge>
-                                                        )}
-                                                        {(row.isBalasan || row.balasanUntuk) && (
-                                                            <Badge data-badge="balasan" variant="outline" className="gap-1 border-orange-200 text-orange-700 dark:text-orange-300 bg-orange-50 dark:bg-orange-500/15">
-                                                                <MailOpen className="h-3 w-3" />
-                                                                Balasan
-                                                            </Badge>
-                                                        )}
-                                                        {row.asalNaskah === 'inisiatif' && (
-                                                            <Badge data-badge="asal-naskah" variant="outline" className="border-emerald-200 text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-500/15">Inisiatif</Badge>
-                                                        )}
-                                                        {row.asalNaskah === 'tindak_lanjut' && (
-                                                            <Badge data-badge="asal-naskah" variant="outline" className="border-sky-200 text-sky-700 dark:text-sky-300 bg-sky-50 dark:bg-sky-500/15">Tindak Lanjut</Badge>
-                                                        )}
-                                                        <Badge variant="outline" className="capitalize">
-                                                            {(row.klasifikasiKeamanan || 'terbatas').replaceAll('_', ' ')}
-                                                        </Badge>
-                                                        {row.isArchived ? (
-                                                            <Badge variant="outline" className="border-green-500 text-green-600 dark:text-green-400 bg-green-50 dark:bg-green-500/15">
-                                                                <FolderArchive className="h-3 w-3 mr-1" />
-                                                                Arsip
-                                                            </Badge>
-                                                        ) : (
-                                                            <Badge
-                                                                variant="outline"
-                                                                className={approvalStatusDisplay[row.approvalStatus]?.className || 'text-muted-foreground'}
-                                                            >
-                                                                {approvalStatusDisplay[row.approvalStatus]?.label || 'Draft'}
-                                                            </Badge>
-                                                        )}
-                                                    </div>
-                                                </TableCell>
-                                                <TableCell className="text-right">
-                                                    <DropdownMenu>
-                                                        <DropdownMenuTrigger asChild>
-                                                            <Button variant="ghost" size="icon" className="h-8 w-8 hover:bg-muted" aria-label="Buka menu tindakan surat keluar">
-                                                                <MoreHorizontal className="h-4 w-4" />
-                                                            </Button>
-                                                        </DropdownMenuTrigger>
-                                                        <DropdownMenuContent align="end" className="w-48">
-                                                            <DropdownMenuItem onClick={() => handleViewDetail(row)}>
-                                                                <Eye className="h-4 w-4 mr-2" /> Detail & File
-                                                            </DropdownMenuItem>
-                                                            {isAdmin && (
-                                                                <>
-                                                                    {['draft', 'rejected'].includes(row.approvalStatus || 'draft') && (
-                                                                        <DropdownMenuItem onClick={() => handleEdit(row)}>
-                                                                            <Edit className="h-4 w-4 mr-2" /> Edit Surat
-                                                                        </DropdownMenuItem>
-                                                                    )}
-                                                                    {row.approvalStatus === 'approved' && !row.isArchived && (
-                                                                        <DropdownMenuItem onClick={() => handleOpenArchiveDialog(row)}>
-                                                                            <Archive className="h-4 w-4 mr-2" /> Arsipkan
-                                                                        </DropdownMenuItem>
-                                                                    )}
-                                                                    {['draft', 'rejected'].includes(row.approvalStatus || 'draft') && (
-                                                                        <>
-                                                                            <DropdownMenuSeparator />
-                                                                            <DropdownMenuItem onClick={() => handleOpenDeleteDialog(row)} className="text-destructive focus:text-destructive focus:bg-destructive/10">
-                                                                                <Trash2 className="h-4 w-4 mr-2" /> Hapus Surat
-                                                                            </DropdownMenuItem>
-                                                                        </>
-                                                                    )}
-                                                                </>
-                                                            )}
-                                                        </DropdownMenuContent>
-                                                    </DropdownMenu>
-                                                </TableCell>
-                                            </TableRow>
+                                            <BarisSuratKeluar
+                                                key={row.id}
+                                                row={row}
+                                                nomor={(pagination.page - 1) * pagination.limit + index + 1}
+                                                isAdmin={isAdmin}
+                                                dapatDipilih={bisaDipilih(row)}
+                                                terpilih={selectedIds.has(row.id)}
+                                                onPilih={togglePilih}
+                                                tampilkanKolomUnit={tampilkanKolomUnit}
+                                                tampilkanBerkas={Boolean(capabilities.files)}
+                                                onAksi={aksiBaris}
+                                            />
                                         ))
                                     )}
                                 </TableBody>
@@ -1005,7 +1040,7 @@ export default function SuratKeluar() {
             />
 
             {/* Delete Confirmation Dialog */}
-            <AlertDialog open={deleteDialogOpen} onOpenChange={(open) => { setDeleteDialogOpen(open); if (!open) setAlasanHapus(''); }}>
+            <AlertDialog open={deleteDialogOpen} onOpenChange={(open) => { if (sedangMenghapus) return; setDeleteDialogOpen(open); if (!open) setAlasanHapus(''); }}>
                 <AlertDialogContent>
                     <AlertDialogHeader>
                         <AlertDialogTitle>Hapus Surat Keluar?</AlertDialogTitle>
@@ -1025,13 +1060,13 @@ export default function SuratKeluar() {
                         />
                     </div>
                     <AlertDialogFooter>
-                        <AlertDialogCancel>Batal</AlertDialogCancel>
+                        <AlertDialogCancel disabled={sedangMenghapus}>Batal</AlertDialogCancel>
                         <AlertDialogAction
                             onClick={handleDelete}
-                            disabled={alasanHapus.trim().length < 10}
+                            disabled={sedangMenghapus || alasanHapus.trim().length < 10}
                             className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
                         >
-                            Hapus
+                            {sedangMenghapus ? 'Menghapus...' : 'Hapus'}
                         </AlertDialogAction>
                     </AlertDialogFooter>
                 </AlertDialogContent>

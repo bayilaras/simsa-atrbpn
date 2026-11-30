@@ -9,7 +9,7 @@ export const layananArsipService = {
     },
 
     getById: async (id) => {
-        const response = await api.get(`/api/layanan-arsip/${id}`);
+        const response = await api.get(`/api/layanan-arsip/${encodeURIComponent(id)}`);
         return response.data;
     },
 
@@ -19,7 +19,7 @@ export const layananArsipService = {
     },
 
     updateStatus: async (id, status, notes) => {
-        const response = await api.post(`/api/layanan-arsip/${id}/status`, { status, notes });
+        const response = await api.post(`/api/layanan-arsip/${encodeURIComponent(id)}/status`, { status, notes });
         return response.data;
     }
 };

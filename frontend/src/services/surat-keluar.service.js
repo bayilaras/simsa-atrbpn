@@ -21,7 +21,7 @@ export const suratKeluarService = {
 
     // Get single surat keluar by ID
     async getById(id) {
-        const response = await api.get(`/api/surat-keluar/${id}`);
+        const response = await api.get(`/api/surat-keluar/${encodeURIComponent(id)}`);
         return response.data;
     },
 
@@ -100,18 +100,18 @@ export const suratKeluarService = {
             ...(fileOriginalName && { fileOriginalName }),
         };
 
-        const response = await api.put(`/api/surat-keluar/${id}`, payload, ...(payload.filePath ? [{ timeoutMs: 60_000 }] : []));
+        const response = await api.put(`/api/surat-keluar/${encodeURIComponent(id)}`, payload, ...(payload.filePath ? [{ timeoutMs: 60_000 }] : []));
         return response.data;
     },
 
     // Delete surat keluar; alasan dicatat di audit dan tampil di daftar Surat Terhapus
     async delete(id, { alasan } = {}) {
-        await api.delete(`/api/surat-keluar/${id}`, alasan ? { alasan } : undefined);
+        await api.delete(`/api/surat-keluar/${encodeURIComponent(id)}`, alasan ? { alasan } : undefined);
     },
 
     // Archive surat keluar (creates arsip record with full metadata)
     async archive(id, metadata = {}) {
-        const response = await api.post(`/api/surat-keluar/${id}/archive-full`, metadata);
+        const response = await api.post(`/api/surat-keluar/${encodeURIComponent(id)}/archive-full`, metadata);
         return response.data;
     },
 };

@@ -24,8 +24,14 @@ const KNOWN_DEPLOYMENT_ENVIRONMENTS = new Set(['production', 'preview', 'develop
 // embeddable by this SPA. This pattern covers direct index.html and deep links.
 // Probe proxies match only /health and /ready exactly. Their unmatched subpaths
 // fall through to HTML and must receive the same policy as every other SPA path.
-const FRONTEND_PATH = '/((?!api(?:/|$)|health$|ready$|uploads(?:/|$)).*)'
+const FRONTEND_PATH = '/((?!api(?:/|$)|health$|ready$).*)'
 const FRONTEND_ROUTE = '^' + FRONTEND_PATH + '$'
+// Vite writes content-hashed file names under /assets, so a file at a given
+// URL never changes. index.html, sw.js, registerSW.js and manifest.json keep
+// Vercel's default revalidation, so a release is picked up on the next load.
+const IMMUTABLE_ASSET_PATH = '/assets/(.*)'
+const IMMUTABLE_ASSET_ROUTE = '^/assets/(.*)$'
+const IMMUTABLE_CACHE_CONTROL = 'public, max-age=31536000, immutable'
 const PREVIEW_SCRIPT_HASH = "'sha256-UJuKwoqlC+F7kA0boK+uzhdPCF/csE9eCe8rJ3SZQhs='"
 
 function frontendSecurityHeaders(unavailable = false) {
@@ -69,7 +75,7 @@ const PROTECTED_SPA_FALLBACK = Object.freeze({
   // Low-level routes run before filesystem lookup. Exclude the rewrite
   // destination and every static path emitted/copied by Vite/PWA so assets are
   // served normally and /index.html cannot loop back through this rule.
-  src: '^/(?!index\\.html$|assets(?:/|$)|icons(?:/|$)|logo-simsa\\.png$|manifest\\.json$|favicon\\.ico$|robots\\.txt$|registerSW\\.js$|sw\\.js$|workbox-[^/]+\\.js$)(.*)$',
+  src: '^/(?!index\\.html$|assets(?:/|$)|icons(?:/|$)|logo-simsa(?:-96)?\\.png$|manifest\\.json$|favicon\\.ico$|robots\\.txt$|registerSW\\.js$|sw\\.js$|workbox-[^/]+\\.js$)(.*)$',
   dest: '/index.html',
 })
 
@@ -176,7 +182,7 @@ function unprovisionedPreviewConfig() {
         continue: true,
       },
       {
-        src: '^/(?:api(?:/.*)?|health|ready|uploads(?:/.*)?)$',
+        src: '^/(?:api(?:/.*)?|health|ready)$',
         dest: '/preview-unavailable.json',
         status: 503,
         headers: {
@@ -252,7 +258,6 @@ export function createVercelConfig({
     proxyRewrite('/api/:path*', `${apiOrigin}/api/:path*`, useProtectionBypass),
     proxyRewrite('/health', `${apiOrigin}/health`, useProtectionBypass),
     proxyRewrite('/ready', `${apiOrigin}/ready`, useProtectionBypass),
-    proxyRewrite('/uploads/:path*', `${apiOrigin}/uploads/:path*`, useProtectionBypass),
   ]
   const spaFallback = routes.rewrite('/(.*)', '/index.html')
   const securityHeaders = frontendSecurityHeaders()
@@ -266,6 +271,7 @@ export function createVercelConfig({
       routes: [
         ...proxyRules,
         { src: FRONTEND_ROUTE, headers: securityHeaders, continue: true },
+        { src: IMMUTABLE_ASSET_ROUTE, headers: { 'Cache-Control': IMMUTABLE_CACHE_CONTROL }, continue: true },
         PROTECTED_SPA_FALLBACK,
       ],
     }
@@ -273,7 +279,10 @@ export function createVercelConfig({
 
   return {
     ...deploymentBuild,
-    headers: [routes.header(FRONTEND_PATH, Object.entries(securityHeaders).map(([key, value]) => ({ key, value })))],
+    headers: [
+      routes.header(FRONTEND_PATH, Object.entries(securityHeaders).map(([key, value]) => ({ key, value }))),
+      routes.header(IMMUTABLE_ASSET_PATH, [{ key: 'Cache-Control', value: IMMUTABLE_CACHE_CONTROL }]),
+    ],
     rewrites: [...proxyRules, spaFallback],
   }
 }

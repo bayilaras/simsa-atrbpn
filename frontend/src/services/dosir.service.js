@@ -31,7 +31,7 @@ const dosirService = {
      * Get single dosir with linked surat
      */
     async getById(id) {
-        const response = await api.get(`${BASE_URL}/${id}`);
+        const response = await api.get(`${BASE_URL}/${encodeURIComponent(id)}`);
         return response.data;
     },
 
@@ -39,7 +39,7 @@ const dosirService = {
      * Get chronological timeline
      */
     async getTimeline(id) {
-        const response = await api.get(`${BASE_URL}/${id}/timeline`);
+        const response = await api.get(`${BASE_URL}/${encodeURIComponent(id)}/timeline`);
         return response.data;
     },
 
@@ -64,7 +64,7 @@ const dosirService = {
         for (const field of ['tanggalMulai', 'tanggalSelesai']) {
             if (payload[field] === '') payload[field] = null;
         }
-        const response = await api.put(`${BASE_URL}/${id}`, payload);
+        const response = await api.put(`${BASE_URL}/${encodeURIComponent(id)}`, payload);
         return response.data;
     },
 
@@ -72,7 +72,7 @@ const dosirService = {
      * Delete dosir
      */
     async delete(id) {
-        const response = await api.delete(`${BASE_URL}/${id}`);
+        const response = await api.delete(`${BASE_URL}/${encodeURIComponent(id)}`);
         return response.data;
     },
 
@@ -80,7 +80,7 @@ const dosirService = {
      * Add surat to dosir
      */
     async addSurat(dosirId, type, suratId, notes = '') {
-        const response = await api.post(`${BASE_URL}/${dosirId}/surat`, {
+        const response = await api.post(`${BASE_URL}/${encodeURIComponent(dosirId)}/surat`, {
             type,
             suratId,
             notes,
@@ -92,7 +92,7 @@ const dosirService = {
      * Remove surat from dosir
      */
     async removeSurat(dosirId, type, suratId) {
-        const response = await api.delete(`${BASE_URL}/${dosirId}/surat/${type}/${suratId}`);
+        const response = await api.delete(`${BASE_URL}/${encodeURIComponent(dosirId)}/surat/${encodeURIComponent(type)}/${encodeURIComponent(suratId)}`);
         return response.data;
     },
 };
