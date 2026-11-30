@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { jakartaYearMonth } from '../utils/jakarta-date';
 
 // ─── Chainable DB Mock ───
 const resultQueue: any[] = [];
@@ -69,7 +70,8 @@ describe('DashboardService', () => {
         afterEach(() => { vi.mocked(arsipService.getExpiring).mockRestore(); });
 
         it('should return dashboard stats object', async () => {
-            const month = new Date().getMonth() + 1;
+            // Bulan berjalan menurut WIB, sama dengan layanan (UTC bisa masih bulan sebelumnya).
+            const { month } = jakartaYearMonth();
             enqueue([{ count: 50 }]);   // totalMasuk
             enqueue([{ count: 30 }]);   // totalKeluar
             enqueue([{ total: 25, masuk: 15, keluar: 10 }]);
