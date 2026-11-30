@@ -22,5 +22,8 @@
     "build:backend": "npm --prefix backend ci --include=dev && npm --prefix backend run build",
     "db:neon": "node scripts/neon-database.mjs",
     "recovery:extract": "node scripts/operations-recovery-extract.mjs"
+  },
+  "devDependencies": {
+    "js-yaml": "^5.5.0"
   }
 }

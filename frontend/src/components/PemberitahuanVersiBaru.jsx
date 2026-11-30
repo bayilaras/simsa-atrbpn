@@ -19,7 +19,7 @@ export function PemberitahuanVersiBaru({ pembaruan = pembaruanAplikasi }) {
     if (!keadaan.tersedia || ditunda) return null
 
     // data-wilayah-pemberitahuan: menekan kotak ini tidak menutup dialog yang
-    // sedang terbuka (components/ui/dialog.tsx). pointer-events-auto: dialog
+    // sedang terbuka (components/ui/dialog.jsx). pointer-events-auto: dialog
     // mematikan klik di luar dirinya, dan tombol di sini harus tetap dapat ditekan.
     return (
         <div

@@ -1,3 +1,4 @@
+import process from 'node:process'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MemoryRouter } from 'react-router-dom'
@@ -132,5 +133,14 @@ describe('dashboard refresh request coalescing', () => {
             await act(async () => finishCurrent({ ...metrics.stats, totalMasuk: 92 }))
         }
         expect(await screen.findByText('92')).toBeInTheDocument()
+    })
+})
+
+describe('pemuatan grafik Dashboard', () => {
+    it('Chart.js tidak ikut berkas halaman Dashboard; grafik dimuat lewat lazy()', async () => {
+        const { readFileSync } = await import('node:fs')
+        const sumber = readFileSync(`${process.cwd()}/src/pages/Dashboard.jsx`, 'utf8')
+        expect(sumber).not.toMatch(/from ['"](?:chart\.js|react-chartjs-2)['"]/)
+        expect(sumber).toMatch(/lazy\(muatHalaman\(\(\) => import\('@\/components\/dashboard\/GrafikDashboard'\)\)\)/)
     })
 })

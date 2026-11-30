@@ -12,7 +12,7 @@ export async function uploadArsipAttachment(arsipId, file, { sleep = delay } = {
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(arsipId || '')) {
         throw new Error('Pilih arsip induk yang valid sebelum mengunggah lampiran.')
     }
-    const endpoint = `/api/upload/arsip/${arsipId}`
+    const endpoint = `/api/upload/arsip/${encodeURIComponent(arsipId)}`
     if (STORAGE_PROVIDER !== 'vercel-blob') throw new Error('Penyimpanan lampiran belum tersedia.')
     const blob = await uploadFileToBlob(file, { folder: `arsip-attachments/${arsipId}` })
     const metadata = { blobUrl: blob.url, fileName: file.name }

@@ -82,7 +82,7 @@ function PageLoader() {
   return (
     <div role="status" aria-live="polite" className="flex min-h-[40vh] items-center justify-center p-6">
       <div className="flex items-center gap-3 text-sm text-muted-foreground">
-        <img src="/logo-simsa.png" alt="" className="h-9 w-9" />
+        <img src="/logo-simsa-96.png" alt="" className="h-9 w-9" />
         <span>Memuat halaman…</span>
       </div>
     </div>
@@ -293,7 +293,7 @@ function GuideLayout() {
       <header className="border-b bg-card print:hidden">
         <div className="mx-auto flex min-h-16 w-full max-w-[1600px] items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
           <Link to="/login" className="flex min-h-11 min-w-0 items-center gap-3 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-            <img src="/logo-simsa.png" alt="" className="h-9 w-9 rounded-md bg-card p-1 ring-1 ring-border" />
+            <img src="/logo-simsa-96.png" alt="" className="h-9 w-9 rounded-md bg-card p-1 ring-1 ring-border" />
             <div className="min-w-0">
               <p className="truncate text-sm font-semibold">{appConfig.shortName}</p>
               <p className="truncate text-xs text-muted-foreground">Ditjen PTPP</p>

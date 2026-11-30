@@ -45,7 +45,7 @@ export const distributionService = {
         requireUnitKerjaId(unitKerjaId);
         const nama = kotak === 'inbox' ? 'kotak-masuk' : 'kotak-keluar';
         return unduhEkspor(
-            `/api/distributions/export/${kotak}/${format}`,
+            `/api/distributions/export/${encodeURIComponent(kotak)}/${encodeURIComponent(format)}`,
             { unitKerjaId, ...filters },
             `rekap-disposisi-${nama}.${format === 'excel' ? 'xlsx' : 'pdf'}`,
         );
@@ -64,7 +64,7 @@ export const distributionService = {
      * Get distribution by ID
      */
     async getById(id) {
-        const response = await api.get(`/api/distributions/${id}`);
+        const response = await api.get(`/api/distributions/${encodeURIComponent(id)}`);
         return response.data;
     },
 
@@ -72,7 +72,7 @@ export const distributionService = {
      * Get distribution history for a surat
      */
     async getHistoryBySurat(suratMasukId) {
-        const response = await api.get(`/api/distributions/surat/${suratMasukId}`);
+        const response = await api.get(`/api/distributions/surat/${encodeURIComponent(suratMasukId)}`);
         return response.data;
     },
 
@@ -100,7 +100,7 @@ export const distributionService = {
      * Mark distribution as received
      */
     async receive(id, unitKerjaId) {
-        const response = await api.put(withUnit(`/api/distributions/${id}/receive`, unitKerjaId));
+        const response = await api.put(withUnit(`/api/distributions/${encodeURIComponent(id)}/receive`, unitKerjaId));
         return response.data;
     },
 
@@ -109,7 +109,7 @@ export const distributionService = {
      * Penyelesaian: { penyelesaianSuratKeluarId } atau { catatanPenyelesaian ≥10 }.
      */
     async process(id, unitKerjaId, penyelesaian) {
-        const response = await api.put(withUnit(`/api/distributions/${id}/process`, unitKerjaId), penyelesaian);
+        const response = await api.put(withUnit(`/api/distributions/${encodeURIComponent(id)}/process`, unitKerjaId), penyelesaian);
         return response.data;
     },
 
@@ -117,12 +117,12 @@ export const distributionService = {
      * Reject distribution (return to sender)
      */
     async reject(id, reason, unitKerjaId) {
-        const response = await api.put(withUnit(`/api/distributions/${id}/reject`, unitKerjaId), { reason });
+        const response = await api.put(withUnit(`/api/distributions/${encodeURIComponent(id)}/reject`, unitKerjaId), { reason });
         return response.data;
     },
 
     async getKandidatPenyelesaian(id, unitKerjaId) {
-        const response = await api.get(`/api/distributions/${id}/kandidat-penyelesaian`, { unitKerjaId });
+        const response = await api.get(`/api/distributions/${encodeURIComponent(id)}/kandidat-penyelesaian`, { unitKerjaId });
         return response.data || [];
     },
 };

@@ -46,6 +46,7 @@ jobs:
           node-version: 24
           cache: npm
           cache-dependency-path: |
+            package-lock.json
             backend/package-lock.json
             frontend/package-lock.json
 
@@ -85,6 +86,10 @@ jobs:
       - name: Install frontend dependencies
         run: npm ci
         working-directory: frontend
+
+      - name: Install repository root dependencies
+        # Test-only tools for the root scripts (js-yaml for workflow contracts).
+        run: npm ci
 
       - name: Test repository scripts, deployment and release tooling contracts
         # Only the focused root test scripts run here; the complete frontend

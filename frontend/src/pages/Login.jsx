@@ -19,10 +19,13 @@ import { PARAM_SESI, PESAN_SESI_BERAKHIR, SESI_BERAKHIR, alamatKembaliAman, pesa
 import { AUTH_PROVIDER } from '@/lib/cloud-provider-config'
 import { useAppConfig } from '@/context/app-config-context'
 import { AppServiceNotice } from '@/components/AppServiceNotice'
+import { pembaruanAplikasi } from '@/lib/pembaruan-aplikasi'
+import { tandaiBelumDisimpan } from '@/lib/perubahan-belum-disimpan'
 
 // Read once from the address bar, which is cleaned right after: the reason a
 // session ended, and the error code of a refused Google sign-in.
 const ADDRESS_PARAMS = [PARAM_SESI, 'error', 'error_description']
+const PENANDA_ISIAN_MASUK = 'halaman-masuk'
 
 export default function Login() {
     const { signInWithGoogle, signInWithEmail, signOut, signingOut, logoutError, loading, error, isAuthenticated, sessionNotice, halamanKembali } = useAuth()
@@ -50,6 +53,16 @@ export default function Login() {
         for (const name of ADDRESS_PARAMS) remaining.delete(name)
         setSearchParams(remaining, { replace: true })
     }, [searchParams, setSearchParams])
+
+    // Halaman masuk tidak memegang pekerjaan: versi aplikasi baru yang menunggu
+    // diaktifkan di sini, kecuali pengguna sudah mulai mengisi email atau kata
+    // sandi (lib/pembaruan-aplikasi.js).
+    const halamanMasukTampil = !isAuthenticated && !signingOut
+    useEffect(() => {
+        tandaiBelumDisimpan(PENANDA_ISIAN_MASUK, Boolean(email || password))
+        return () => tandaiBelumDisimpan(PENANDA_ISIAN_MASUK, false)
+    }, [email, password])
+    useEffect(() => (halamanMasukTampil ? pembaruanAplikasi.halamanMasukTampil() : undefined), [halamanMasukTampil])
 
     if (signingOut) {
         return <main className="flex min-h-svh items-center justify-center bg-background p-6" role="status" aria-live="polite">
@@ -93,7 +106,7 @@ export default function Login() {
                 <Card className="gap-6 border-border/80 py-6 shadow-sm sm:py-8">
                     <CardHeader className="gap-0 px-6 sm:px-8">
                         <div className="flex items-center gap-3">
-                            <img src="/logo-simsa.png" alt="" className="h-11 w-11 shrink-0" />
+                            <img src="/logo-simsa-96.png" alt="" className="h-11 w-11 shrink-0" />
                             <div>
                                 <h1 className="text-xl font-semibold tracking-tight">{appConfig.shortName}</h1>
                                 <p className="mt-0.5 text-sm text-muted-foreground">Ditjen PTPP</p>

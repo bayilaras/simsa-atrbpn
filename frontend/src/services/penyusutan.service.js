@@ -20,7 +20,7 @@ export const penyusutanService = {
 
     // Get batch detail with items
     async findById(id, unitKerjaId) {
-        const response = await api.get(`${BASE_URL}/${id}`, { unitKerjaId: requireUnitKerjaId(unitKerjaId) });
+        const response = await api.get(`${BASE_URL}/${encodeURIComponent(id)}`, { unitKerjaId: requireUnitKerjaId(unitKerjaId) });
         return response.data;
     },
 
@@ -41,12 +41,12 @@ export const penyusutanService = {
 
     // Advance workflow status
     async updateStatus(id, unitKerjaId, metadata = {}) {
-        const response = await api.put(scopedPath(`${BASE_URL}/${id}/status`, unitKerjaId), metadata);
+        const response = await api.put(scopedPath(`${BASE_URL}/${encodeURIComponent(id)}/status`, unitKerjaId), metadata);
         return response.data;
     },
 
     async getExecutionOptions(id, unitKerjaId) {
-        const response = await api.get(`${BASE_URL}/${id}/execution-options`, { unitKerjaId: requireUnitKerjaId(unitKerjaId) });
+        const response = await api.get(`${BASE_URL}/${encodeURIComponent(id)}/execution-options`, { unitKerjaId: requireUnitKerjaId(unitKerjaId) });
         return response.data;
     },
 
@@ -54,27 +54,27 @@ export const penyusutanService = {
         const body = new FormData();
         body.append('arsipId', arsipId);
         body.append('file', file);
-        return api.post(scopedPath(`${BASE_URL}/${id}/evidence`, unitKerjaId), body);
+        return api.post(scopedPath(`${BASE_URL}/${encodeURIComponent(id)}/evidence`, unitKerjaId), body);
     },
 
     async recoverInactiveTransfer(id, unitKerjaId, reason) {
-        const response = await api.post(scopedPath(`${BASE_URL}/${id}/recover-transfer`, unitKerjaId), { reason });
+        const response = await api.post(scopedPath(`${BASE_URL}/${encodeURIComponent(id)}/recover-transfer`, unitKerjaId), { reason });
         return response.data;
     },
 
     // Add items to batch
     async addItems(id, unitKerjaId, arsipIds) {
-        return api.post(scopedPath(`${BASE_URL}/${id}/items`, unitKerjaId), { arsipIds });
+        return api.post(scopedPath(`${BASE_URL}/${encodeURIComponent(id)}/items`, unitKerjaId), { arsipIds });
     },
 
     // Remove items from batch
     async removeItems(id, unitKerjaId, arsipIds) {
-        return api.delete(scopedPath(`${BASE_URL}/${id}/items`, unitKerjaId), { arsipIds });
+        return api.delete(scopedPath(`${BASE_URL}/${encodeURIComponent(id)}/items`, unitKerjaId), { arsipIds });
     },
 
     // Delete draft batch
     async deleteBatch(id, unitKerjaId) {
-        return api.delete(scopedPath(`${BASE_URL}/${id}`, unitKerjaId));
+        return api.delete(scopedPath(`${BASE_URL}/${encodeURIComponent(id)}`, unitKerjaId));
     },
 
     // Fetch through the authenticated transport so these private endpoints get
@@ -91,7 +91,7 @@ export const penyusutanService = {
         switch (type) {
             case 'daftar-arsip-aktif':
             case 'daftar-arsip-inaktif':
-                return api.get(`${BASE_URL}/print/${type}`, Object.fromEntries(searchParams), { responseType: 'blob' });
+                return api.get(`${BASE_URL}/print/${encodeURIComponent(type)}`, Object.fromEntries(searchParams), { responseType: 'blob' });
             default:
                 throw new Error('Jenis cetakan penyusutan tidak didukung.');
         }
@@ -108,7 +108,7 @@ export const penyusutanService = {
             case 'berita-acara-pemusnahan':
             case 'berita-acara-alih-media':
             case 'berita-acara-penyerahan':
-                return api.get(`${BASE_URL}/${encodeURIComponent(batchId)}/print/${type}`, { unitKerjaId: unit }, { responseType: 'blob' });
+                return api.get(`${BASE_URL}/${encodeURIComponent(batchId)}/print/${encodeURIComponent(type)}`, { unitKerjaId: unit }, { responseType: 'blob' });
             default:
                 throw new Error('Jenis cetakan penyusutan tidak didukung.');
         }

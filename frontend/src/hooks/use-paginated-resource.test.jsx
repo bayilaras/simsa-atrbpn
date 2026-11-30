@@ -45,4 +45,17 @@ describe('paginated resource request lifetime', () => {
         expect(result.current.page).toBe(1)
         expect(loader).toHaveBeenLastCalledWith({ page: 1, limit: 20 })
     })
+
+    it('reload keeps the current rows visible until the new answer arrives', async () => {
+        let resolveReload
+        const loader = vi.fn().mockResolvedValueOnce(response('before', 1))
+            .mockImplementationOnce(() => new Promise(resolve => { resolveReload = resolve }))
+        const { result } = renderHook(() => usePaginatedResource(loader))
+        await waitFor(() => expect(result.current.rows[0]?.id).toBe('before'))
+        act(() => result.current.reload())
+        await waitFor(() => expect(loader).toHaveBeenCalledTimes(2))
+        expect(result.current).toMatchObject({ rows: [{ id: 'before' }], loading: false, refreshing: true, total: 1 })
+        await act(async () => resolveReload(response('after', 1)))
+        expect(result.current).toMatchObject({ rows: [{ id: 'after' }], loading: false, refreshing: false })
+    })
 })

@@ -60,6 +60,36 @@ describe('pembaruan aplikasi dengan pemberitahuan', () => {
         expect(muatUlang).toHaveBeenCalledOnce()
     })
 
+    it('halaman masuk mengaktifkan versi baru yang menunggu walau pengguna menekan Nanti', () => {
+        const { pembaruan, perbarui, opsi } = siapkan()
+        opsi().onNeedRefresh()
+        expect(perbarui).not.toHaveBeenCalled()
+        const tutup = pembaruan.halamanMasukTampil()
+        expect(perbarui).toHaveBeenCalledWith(true)
+        tutup()
+    })
+
+    it('versi baru yang tiba saat halaman masuk tampil langsung diaktifkan; di halaman lain tidak', () => {
+        const { pembaruan, perbarui, opsi } = siapkan()
+        const tutup = pembaruan.halamanMasukTampil()
+        expect(perbarui).not.toHaveBeenCalled()
+        opsi().onNeedRefresh()
+        expect(perbarui).toHaveBeenCalledOnce()
+        tutup()
+
+        const lain = siapkan()
+        lain.pembaruan.halamanMasukTampil()()
+        lain.opsi().onNeedRefresh()
+        expect(lain.perbarui).not.toHaveBeenCalled()
+    })
+
+    it('halaman masuk yang kolomnya sudah diisi tidak dimuat ulang', () => {
+        const { pembaruan, perbarui, opsi } = siapkan({ isianBelumDisimpan: true })
+        opsi().onNeedRefresh()
+        pembaruan.halamanMasukTampil()
+        expect(perbarui).not.toHaveBeenCalled()
+    })
+
     it('formulir yang sudah diubah ditandai memegang isian belum disimpan', async () => {
         const { adaPerubahanBelumDisimpan } = await import('./perubahan-belum-disimpan')
         const token = {}

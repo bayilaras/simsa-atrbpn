@@ -10,7 +10,7 @@ export const arsipVitalService = {
 
     // Get single arsip vital
     async findById(id) {
-        return api.get(`${BASE_URL}/${id}`);
+        return api.get(`${BASE_URL}/${encodeURIComponent(id)}`);
     },
 
     // Get statistics
@@ -36,11 +36,11 @@ export const arsipVitalService = {
 
     // Update
     async update(id, data) {
-        return api.put(`${BASE_URL}/${id}`, data);
+        return api.put(`${BASE_URL}/${encodeURIComponent(id)}`, data);
     },
 
     // Delete
     async delete(id) {
-        return api.delete(`${BASE_URL}/${id}`);
+        return api.delete(`${BASE_URL}/${encodeURIComponent(id)}`);
     },
 };

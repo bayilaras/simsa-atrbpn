@@ -4,6 +4,7 @@ import { authService } from '../services/auth.service';
 import { clearOfflineStorage } from '../lib/offline-storage';
 import { hapusDrafKedaluwarsa, hapusDrafPenggunaLain, hapusSemuaDrafIsian } from '../lib/draf-isian';
 import { hapusKeadaanDaftarPenggunaLain, hapusSemuaKeadaanDaftar } from '../lib/keadaan-daftar';
+import { hapusFilterArsipPenggunaLain, hapusSemuaFilterArsip } from '../lib/filter-arsip-tersimpan';
 import { normalizeAuthenticatedUserUnitScope } from '../lib/unit-kerja-scope';
 import {
     aktivitasBersamaTerakhir,
@@ -224,6 +225,7 @@ export function AuthProvider({ children }) {
                 // Draf isian pengguna lain di tab ini tidak pernah ditawarkan; hapus.
                 hapusDrafPenggunaLain(session.user.id);
                 hapusKeadaanDaftarPenggunaLain(session.user.id);
+                hapusFilterArsipPenggunaLain(session.user.id);
                 // Halaman yang diingat saat sesi berakhir hanya untuk pengguna yang sama.
                 kembali = ambilHalamanKembali(session.user.id);
                 if (kembali) setHalamanKembali(kembali);
@@ -304,6 +306,8 @@ export function AuthProvider({ children }) {
         if (opsi?.pertahankanIsian !== true) {
             hapusSemuaDrafIsian();
             hapusSemuaKeadaanDaftar();
+            // Kata pencarian arsip yang disimpan tidak tertinggal di peramban.
+            hapusSemuaFilterArsip();
             // Keluar dengan sengaja: masuk berikutnya mulai dari Dashboard.
             lupakanHalamanKembali();
         }

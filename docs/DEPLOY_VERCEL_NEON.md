@@ -1,6 +1,6 @@
 # Kompatibilitas Vercel dan Neon
 
-Jalur ini memakai dua proyek Vercel yang sudah ada: `simsa-frontend` dengan Root Directory `frontend`, serta `simsa-backend` dengan Root Directory `backend`. Frontend meneruskan `/api`, `/health`, `/ready`, dan `/uploads` melalui origin yang sama. Root `vercel.json` tetap menerbitkan dokumentasi; jangan memilih root tersebut sebagai aplikasi SIMSA. Pilih revisi yang memuat perubahan ini, bukan Production lama, dan pertahankan proses verifikasi sebelum promosi domain.
+Jalur ini memakai dua proyek Vercel yang sudah ada: `simsa-frontend` dengan Root Directory `frontend`, serta `simsa-backend` dengan Root Directory `backend`. Frontend meneruskan `/api`, `/health`, dan `/ready` melalui origin yang sama. Root `vercel.json` tetap menerbitkan dokumentasi; jangan memilih root tersebut sebagai aplikasi SIMSA. Pilih revisi yang memuat perubahan ini, bukan Production lama, dan pertahankan proses verifikasi sebelum promosi domain.
 
 Halaman ini mencatat konfigurasi Vercel dan Neon untuk SIMSA. Produksi berjalan di Vercel paket Pro dan Neon; layanan yang aktif, jadwal, dan pemantauan saat ini dirangkum di [kondisi produksi](KONDISI_PRODUKSI.md). Kapasitas, pemantauan, backup/restore, penyimpanan privat, dan pemindai berkas tetap dibuktikan pada lingkungan tujuan setiap kali konfigurasinya berubah. Kuota dan riwayat pemulihan penyedia bukan SLA.
 

@@ -14,15 +14,15 @@ const recordAccessGrantService = {
     },
 
     approve(id, data) {
-        return api.post(`/api/record-access-grants/${id}/approve`, data);
+        return api.post(`/api/record-access-grants/${encodeURIComponent(id)}/approve`, data);
     },
 
     deny(id, data) {
-        return api.post(`/api/record-access-grants/${id}/deny`, data);
+        return api.post(`/api/record-access-grants/${encodeURIComponent(id)}/deny`, data);
     },
 
     revoke(id, data) {
-        return api.post(`/api/record-access-grants/${id}/revoke`, data);
+        return api.post(`/api/record-access-grants/${encodeURIComponent(id)}/revoke`, data);
     },
 };
 

@@ -7,56 +7,56 @@ const retentionGovernanceService = {
         return api.get(`${BASE}/appraisals`, params);
     },
     getAppraisal(id) {
-        return api.get(`${BASE}/appraisals/${id}`);
+        return api.get(`${BASE}/appraisals/${encodeURIComponent(id)}`);
     },
     createAppraisal(data) {
         return api.post(`${BASE}/appraisals`, data);
     },
     addEvidence(id, data) {
-        return api.post(`${BASE}/appraisals/${id}/evidence`, data);
+        return api.post(`${BASE}/appraisals/${encodeURIComponent(id)}/evidence`, data);
     },
     submitAppraisal(id) {
-        return api.post(`${BASE}/appraisals/${id}/submit`, {});
+        return api.post(`${BASE}/appraisals/${encodeURIComponent(id)}/submit`, {});
     },
     approveAppraisal(id, reason) {
-        return api.post(`${BASE}/appraisals/${id}/approve`, { reason });
+        return api.post(`${BASE}/appraisals/${encodeURIComponent(id)}/approve`, { reason });
     },
     rejectAppraisal(id, reason) {
-        return api.post(`${BASE}/appraisals/${id}/reject`, { reason });
+        return api.post(`${BASE}/appraisals/${encodeURIComponent(id)}/reject`, { reason });
     },
     listRetentionEvents(params = {}) {
         return api.get(`${BASE}/retention-events`, params);
     },
     listArchiveRetentionEvents(arsipId) {
-        return api.get(`${BASE}/archives/${arsipId}/retention-events`);
+        return api.get(`${BASE}/archives/${encodeURIComponent(arsipId)}/retention-events`);
     },
     createRetentionEvent(data) {
         return api.post(`${BASE}/retention-events`, data);
     },
     verifyRetentionEvent(id, data) {
-        return api.post(`${BASE}/retention-events/${id}/verify`, data);
+        return api.post(`${BASE}/retention-events/${encodeURIComponent(id)}/verify`, data);
     },
     listPermanentTransfers(params = {}) {
         return api.get(`${BASE}/permanent-transfers`, params);
     },
     getPermanentTransfer(id) {
-        return api.get(`${BASE}/permanent-transfers/${id}`);
+        return api.get(`${BASE}/permanent-transfers/${encodeURIComponent(id)}`);
     },
     createPermanentTransfer(data) {
         return api.post(`${BASE}/permanent-transfers`, data);
     },
     recordHandover(id, data) {
-        return api.post(`${BASE}/permanent-transfers/${id}/handover`, data);
+        return api.post(`${BASE}/permanent-transfers/${encodeURIComponent(id)}/handover`, data);
     },
     recordAcknowledgement(id, data) {
-        return api.post(`${BASE}/permanent-transfers/${id}/acknowledge`, data);
+        return api.post(`${BASE}/permanent-transfers/${encodeURIComponent(id)}/acknowledge`, data);
     },
     requestPermanentTransferCancellation(id, reason) {
-        return api.post(`${BASE}/permanent-transfers/${id}/cancellations`, { reason });
+        return api.post(`${BASE}/permanent-transfers/${encodeURIComponent(id)}/cancellations`, { reason });
     },
     reviewPermanentTransferCancellation(id, requestId, data) {
         return api.post(
-            `${BASE}/permanent-transfers/${id}/cancellations/${requestId}/review`,
+            `${BASE}/permanent-transfers/${encodeURIComponent(id)}/cancellations/${encodeURIComponent(requestId)}/review`,
             data,
         );
     },
