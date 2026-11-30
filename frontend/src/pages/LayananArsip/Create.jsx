@@ -20,6 +20,7 @@ import { useAuth } from '@/context/AuthContext';
 import { layananArsipService } from '@/services/layanan-arsip.service';
 import { arsipService } from '@/services/arsip.service';
 import { resolveEffectiveUnitKerjaId } from '@/lib/unit-kerja-scope';
+import { bacaBilanganBulat } from '@/lib/isian-angka';
 import {
     Dialog,
     DialogContent,
@@ -38,7 +39,8 @@ export default function LayananArsipCreate() {
     const [formData, setFormData] = useState({
         jenisLayanan: 'penggandaan', // 'penggandaan' | 'legalisasi'
         arsipId: '',
-        jumlahRangkap: 1,
+        // Teks mentah; diubah menjadi bilangan saat dikirim.
+        jumlahRangkap: '1',
         keperluan: '',
         keterangan: ''
     });
@@ -90,9 +92,19 @@ export default function LayananArsipCreate() {
             return;
         }
 
+        const jumlahRangkap = bacaBilanganBulat(formData.jumlahRangkap, { label: 'Jumlah rangkap', min: 1, max: 100 });
+        if (jumlahRangkap.kosong || jumlahRangkap.galat) {
+            toast({
+                title: "Gagal",
+                description: jumlahRangkap.galat || 'Jumlah rangkap wajib diisi (1 sampai 100).',
+                variant: "destructive"
+            });
+            return;
+        }
+
         setLoading(true);
         try {
-            await layananArsipService.create(formData);
+            await layananArsipService.create({ ...formData, jumlahRangkap: jumlahRangkap.nilai });
             toast({
                 title: "Sukses",
                 description: "Permohonan layanan berhasil diajukan",
@@ -208,13 +220,15 @@ export default function LayananArsipCreate() {
 
                         <div className="grid gap-4 sm:grid-cols-2">
                             <div className="space-y-2">
-                                <Label>Jumlah Rangkap</Label>
+                                <Label htmlFor="jumlah-rangkap">Jumlah Rangkap</Label>
                                 <Input
+                                    id="jumlah-rangkap"
                                     type="number"
+                                    inputMode="numeric"
                                     min="1"
                                     max="100"
                                     value={formData.jumlahRangkap}
-                                    onChange={(e) => setFormData({ ...formData, jumlahRangkap: parseInt(e.target.value) })}
+                                    onChange={(e) => setFormData({ ...formData, jumlahRangkap: e.target.value })}
                                 />
                             </div>
                         </div>

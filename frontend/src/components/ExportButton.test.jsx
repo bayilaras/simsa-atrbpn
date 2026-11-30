@@ -145,6 +145,7 @@ describe('ExportButton authenticated download', () => {
             credentials: 'include',
         })
         expect(createObjectURL).toHaveBeenCalledWith(blob)
-        expect(revokeObjectURL).toHaveBeenCalledWith('blob:local-export')
+        // Dilepas setelah jeda (lib/unduh-blob), bukan langsung setelah klik.
+        expect(revokeObjectURL).not.toHaveBeenCalled()
     })
 })

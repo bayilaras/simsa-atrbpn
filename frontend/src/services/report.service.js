@@ -1,5 +1,6 @@
 import api from './api';
 import { hariIniJakarta } from '@/lib/tindak-lanjut';
+import { unduhBlob } from '@/lib/unduh-blob';
 
 const API_BASE = '/api/reports';
 
@@ -34,15 +35,8 @@ export const reportService = {
         const blob = await api.get(`${API_BASE}/export/${type}/${format}`, scopedParams(params), {
             responseType: 'blob',
         });
-        const downloadUrl = window.URL.createObjectURL(blob);
-        const link = document.createElement('a');
-        link.href = downloadUrl;
         // Tanggal nama berkas menurut WIB, sama dengan tanggal cetak di dalam berkas.
-        link.download = `laporan-${type}-${hariIniJakarta()}.${format === 'excel' ? 'xlsx' : 'pdf'}`;
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
-        window.URL.revokeObjectURL(downloadUrl);
+        unduhBlob(blob, `laporan-${type}-${hariIniJakarta()}.${format === 'excel' ? 'xlsx' : 'pdf'}`);
     },
 };
 

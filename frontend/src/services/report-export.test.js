@@ -17,12 +17,19 @@ describe('report export authentication', () => {
             static revokeObjectURL = revokeObjectURL;
         });
         vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
-
-        await reportService.exportReport('surat-masuk', 'pdf', { unitKerjaId: 'unit/a', status: '' });
-        expect(fetchMock).toHaveBeenCalledWith('/api/reports/export/surat-masuk/pdf?unitKerjaId=unit%2Fa', expect.objectContaining({
-            credentials: 'include',
-        }));
-        expect(revokeObjectURL).toHaveBeenCalledWith('blob:report');
+        vi.useFakeTimers({ toFake: ['setTimeout'] });
+        try {
+            await reportService.exportReport('surat-masuk', 'pdf', { unitKerjaId: 'unit/a', status: '' });
+            expect(fetchMock).toHaveBeenCalledWith('/api/reports/export/surat-masuk/pdf?unitKerjaId=unit%2Fa', expect.objectContaining({
+                credentials: 'include',
+            }));
+            // Alamat objek dilepas setelah jeda supaya unduhan sempat dimulai.
+            expect(revokeObjectURL).not.toHaveBeenCalled();
+            vi.advanceTimersByTime(60_000);
+            expect(revokeObjectURL).toHaveBeenCalledWith('blob:report');
+        } finally {
+            vi.useRealTimers();
+        }
     });
 
     it('memberi nama berkas dengan tanggal WIB, bukan tanggal UTC', async () => {

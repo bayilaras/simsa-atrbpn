@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 import TambahSuratMasuk from './TambahSuratMasuk'
 import TambahSuratKeluar from './TambahSuratKeluar'
-import { bacaDrafIsian, hapusSemuaDrafIsian, kunciDrafIsian } from '@/lib/draf-isian'
+import { bacaDrafIsian, hapusSemuaDrafIsian, kunciDrafIsian, tulisDrafIsian } from '@/lib/draf-isian'
 import { adaPerubahanBelumDisimpan } from '@/lib/perubahan-belum-disimpan'
 
 // Isian formulir surat yang belum disimpan bertahan di sessionStorage tab ini
@@ -75,6 +75,7 @@ function tampil(entry) {
     const router = createMemoryRouter([
         { path: '/surat/masuk/tambah', element: <TambahSuratMasuk /> },
         { path: '/surat/keluar/edit/:id', element: <TambahSuratKeluar /> },
+        { path: '/surat/keluar/tambah', element: <TambahSuratKeluar /> },
         { path: '/surat/masuk', element: <h1>Daftar surat masuk</h1> },
         { path: '/surat/keluar', element: <h1>Daftar surat keluar</h1> },
     ], { initialEntries: [entry] })
@@ -228,5 +229,27 @@ describe('draf isian Edit Surat Keluar', () => {
             perihal: 'Perihal yang diperbaiki',
             expectedUpdatedAt: '2026-09-11T01:00:00.000Z',
         })
+    })
+})
+
+// F8: rujukan dari menu Tindak Lanjut lebih baru daripada rujukan di draf lama;
+// memulihkan draf tidak boleh menggantinya.
+describe('draf isian Tambah Surat Keluar dari menu Tindak Lanjut', () => {
+    afterEach(() => hapusSemuaDrafIsian())
+
+    it('memulihkan draf lama tetap memakai rujukan dari navigasi', async () => {
+        tulisDrafIsian(kunciDrafIsian({ userId: 'u-a', formulir: 'surat-keluar' }), {
+            formData: { perihal: 'Perihal dari draf lama' },
+            referensi: { jenis: 'surat_masuk', suratId: 'sm-lama', nomorSurat: 'LAMA-1/2026', perihal: 'Rujukan draf lama' },
+        })
+        tampil({
+            pathname: '/surat/keluar/tambah',
+            state: { tindakLanjut: { jenis: 'surat_masuk', suratId: 'sm-baru', nomorSurat: 'BARU-2/2026', perihal: 'Rujukan dari disposisi', jenisRelasi: 'balasan', terkunci: true } },
+        })
+        const dialog = await screen.findByRole('alertdialog', { name: 'Pulihkan isian yang belum disimpan?' })
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Pulihkan isian' }))
+        await waitFor(() => expect(screen.getByLabelText(/^Perihal/)).toHaveValue('Perihal dari draf lama'))
+        expect(screen.getByText('BARU-2/2026')).toBeInTheDocument()
+        expect(screen.queryByText('LAMA-1/2026')).toBeNull()
     })
 })

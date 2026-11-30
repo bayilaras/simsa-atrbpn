@@ -172,6 +172,9 @@ export default function TambahSuratKeluar({ mode: modeProp } = {}) {
 
     // Nomor Referensi (Lacak mode=referensi) atau chip terkunci dari menu Tindak Lanjut / Kotak Disposisi
     const [referensi, setReferensi] = useState(null);
+    // Rujukan yang dibawa navigasi (menu Tindak Lanjut / Kotak Disposisi) lebih
+    // baru daripada rujukan di draf lama, jadi tidak ditimpa saat draf dipulihkan.
+    const rujukanNavigasiRef = useRef(null);
 
     // Form state
     const [formData, setFormData] = useState({
@@ -218,6 +221,7 @@ export default function TambahSuratKeluar({ mode: modeProp } = {}) {
         } : null);
         if (!tindakLanjut) return;
         const preset = state?.preset ?? (state?.replyTo ? { perihal: `Balasan: ${state.replyTo.perihal || ''}`, kepada: state.replyTo.dari || '' } : {});
+        rujukanNavigasiRef.current = tindakLanjut;
         setReferensi(tindakLanjut);
         setFormData(prev => ({ ...prev, ...preset }));
         setDirty();
@@ -382,7 +386,7 @@ export default function TambahSuratKeluar({ mode: modeProp } = {}) {
         }
         if (data.formData && typeof data.formData === 'object') setFormData(prev => ({ ...prev, ...data.formData }));
         // Rujukan surat baru ikut dipulihkan; mode inisiatif tidak memakai rujukan.
-        if (!isEditMode && mode !== 'inisiatif') setReferensi(data.referensi ?? null);
+        if (!isEditMode && mode !== 'inisiatif') setReferensi(rujukanNavigasiRef.current ?? data.referensi ?? null);
         // Versi rekod saat isian mulai diubah: bila surat sudah diubah orang lain
         // sejak itu, server menolak penyimpanan alih-alih menimpanya diam-diam.
         if (isEditMode && data.dimuat && typeof data.dimuat === 'object') setDimuat(data.dimuat);

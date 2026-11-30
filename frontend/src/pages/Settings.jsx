@@ -38,7 +38,7 @@ function GagalMuat({ pesan, onCobaLagi }) {
 }
 
 export default function Settings() {
-    const { user, canWrite } = useAuth();
+    const { user, canWrite, refreshUser } = useAuth();
     const { toast } = useToast();
     const { setTheme } = useTheme();
     const isAdmin = canWrite();
@@ -176,6 +176,8 @@ export default function Settings() {
                 image,
             });
             setProfile((current) => ({ ...current, name, image }));
+            // Header membaca nama dan foto dari AuthContext.
+            refreshUser?.({ name, image: image || null });
             toast({
                 title: 'Berhasil',
                 description: 'Profil berhasil diperbarui',

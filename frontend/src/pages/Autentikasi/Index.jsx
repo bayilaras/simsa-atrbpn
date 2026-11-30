@@ -18,6 +18,7 @@ import { ResourcePagination } from '@/components/ResourcePagination';
 import { autentikasiService } from '@/services/autentikasi.service';
 import { useToast } from "@/hooks/use-toast";
 import { Badge } from '@/components/ui/badge';
+import { unduhBlob } from '@/lib/unduh-blob';
 
 const PAGE_SIZE = 20;
 
@@ -39,14 +40,7 @@ export default function AutentikasiIndex() {
     const handleDownload = async (id) => {
         try {
             const pdf = await autentikasiService.getPdf(id);
-            const url = URL.createObjectURL(pdf);
-            const link = document.createElement('a');
-            link.href = url;
-            link.download = `berita-acara-autentikasi-${id}.pdf`;
-            document.body.appendChild(link);
-            link.click();
-            link.remove();
-            URL.revokeObjectURL(url);
+            unduhBlob(pdf, `berita-acara-autentikasi-${id}.pdf`);
         } catch {
             toast({
                 title: "Gagal",

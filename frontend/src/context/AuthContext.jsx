@@ -339,6 +339,13 @@ export function AuthProvider({ children }) {
         }
     }
 
+    // Perbarui data pengguna yang tampil (nama dan foto di header) setelah
+    // profil disimpan, tanpa memeriksa ulang sesi ke server.
+    const refreshUser = useCallback((perubahan) => {
+        if (!perubahan) return;
+        setUser((lama) => (lama ? { ...lama, ...perubahan } : lama));
+    }, []);
+
     // Pengguna sudah dibawa ke halaman yang diingat (atau membuka halaman lain).
     const hapusHalamanKembali = useCallback(() => setHalamanKembali(null), []);
 
@@ -377,6 +384,7 @@ export function AuthProvider({ children }) {
         signUp,
         signOut,
         checkAuth,
+        refreshUser,
         hasRole,
         canWrite,
         dismissIdleWarning,
