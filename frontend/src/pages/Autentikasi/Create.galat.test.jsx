@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { MemoryRouter } from 'react-router-dom'
+import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 import AutentikasiCreate from './Create'
 
 // Penolakan server ditampilkan dengan pesannya sendiri, bukan teks umum.
@@ -20,10 +20,18 @@ beforeEach(() => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
     mocks.getAll.mockResolvedValue({ data: [{ id: 'ae-1', registrationCode: 'AE-2026-0001' }] })
 })
-afterEach(() => { cleanup(); vi.restoreAllMocks() })
+// useBlocker (dipakai useUnsavedChanges) membutuhkan data router.
+let routers = []
+function tampilkan() {
+    const router = createMemoryRouter([{ path: '/', element: <AutentikasiCreate /> }])
+    routers.push(router)
+    return render(<RouterProvider router={router} />)
+}
+
+afterEach(() => { cleanup(); routers.forEach(router => router.dispose()); routers = []; vi.restoreAllMocks() })
 
 async function kirim() {
-    const view = render(<MemoryRouter><AutentikasiCreate /></MemoryRouter>)
+    const view = tampilkan()
     await screen.findByText('AE-2026-0001')
     fireEvent.change(screen.getByLabelText('Nomor Berita Acara'), { target: { value: '01/BA-AUT/XI/2026' } })
     fireEvent.change(screen.getByLabelText('Nama Kegiatan'), { target: { value: 'Alih media uji' } })
@@ -56,7 +64,7 @@ it('menampilkan pesan penolakan server apa adanya', async () => {
 })
 
 it('membatasi panjang isian sesuai skema server', async () => {
-    render(<MemoryRouter><AutentikasiCreate /></MemoryRouter>)
+    tampilkan()
     await screen.findByText('AE-2026-0001')
 
     expect(screen.getByLabelText('Nomor Berita Acara')).toHaveAttribute('maxlength', '100')

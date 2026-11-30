@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { ArrowLeft, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
+import { FormField } from '@/components/ui/form-field';
 import { Textarea } from '@/components/ui/textarea';
 import {
     Select,
@@ -15,6 +15,7 @@ import {
 } from '@/components/ui/select';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { useToast } from '@/hooks/use-toast';
+import { useUnsavedChanges } from '@/hooks/useUnsavedChanges';
 import { pesanGalat } from '@/lib/pesan-galat';
 import { useAuth } from '@/context/AuthContext';
 import { layananArsipService } from '@/services/layanan-arsip.service';
@@ -33,6 +34,19 @@ export default function LayananArsipCreate() {
     const { toast } = useToast();
     const { user } = useAuth();
     const [loading, setLoading] = useState(false);
+    const { isDirty, setDirty, resetDirty, dialogTinggalkan } = useUnsavedChanges();
+    // Pindah halaman setelah simpan menunggu isDirty benar-benar false agar
+    // penghalang navigasi tidak menahan permohonan yang sudah terkirim.
+    const [tersimpan, setTersimpan] = useState(false);
+
+    useEffect(() => {
+        if (tersimpan && !isDirty) navigate('/layanan-arsip');
+    }, [isDirty, navigate, tersimpan]);
+
+    const ubahIsian = (field, value) => {
+        setFormData(lama => ({ ...lama, [field]: value }));
+        setDirty();
+    };
 
     // Form Data
     const [formData, setFormData] = useState({
@@ -74,7 +88,7 @@ export default function LayananArsipCreate() {
 
     const handleSelectArsip = (arsip) => {
         setSelectedArsip(arsip);
-        setFormData({ ...formData, arsipId: arsip.id });
+        ubahIsian('arsipId', arsip.id);
         setIsDialogOpen(false);
     };
 
@@ -97,7 +111,8 @@ export default function LayananArsipCreate() {
                 title: "Sukses",
                 description: "Permohonan layanan berhasil diajukan",
             });
-            navigate('/layanan-arsip');
+            resetDirty();
+            setTersimpan(true);
         } catch (error) {
             console.error(error);
             toast({
@@ -130,24 +145,25 @@ export default function LayananArsipCreate() {
                         <CardTitle>Formulir Permohonan</CardTitle>
                     </CardHeader>
                     <CardContent className="space-y-6">
-                        <div className="space-y-2">
-                            <Label>Jenis Layanan</Label>
-                            <Select
-                                value={formData.jenisLayanan}
-                                onValueChange={(val) => setFormData({ ...formData, jenisLayanan: val })}
-                            >
-                                <SelectTrigger>
-                                    <SelectValue placeholder="Pilih jenis layanan" />
-                                </SelectTrigger>
-                                <SelectContent>
-                                    <SelectItem value="penggandaan">Penggandaan (Fotokopi/Salinan digital)</SelectItem>
-                                    <SelectItem value="legalisasi">Legalisasi (Pengesahan sesuai asli)</SelectItem>
-                                </SelectContent>
-                            </Select>
-                        </div>
+                        <FormField label="Jenis Layanan" className="space-y-2">
+                            {({ id }) => (
+                                <Select
+                                    value={formData.jenisLayanan}
+                                    onValueChange={(val) => ubahIsian('jenisLayanan', val)}
+                                >
+                                    <SelectTrigger id={id}>
+                                        <SelectValue placeholder="Pilih jenis layanan" />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        <SelectItem value="penggandaan">Penggandaan (Fotokopi/Salinan digital)</SelectItem>
+                                        <SelectItem value="legalisasi">Legalisasi (Pengesahan sesuai asli)</SelectItem>
+                                    </SelectContent>
+                                </Select>
+                            )}
+                        </FormField>
 
                         <div className="space-y-2">
-                            <Label>Pilih Arsip</Label>
+                            <p className="text-sm font-medium leading-none">Pilih Arsip</p>
                             <div className="flex flex-wrap gap-2">
                                 <div className="flex-1 p-3 border rounded-md bg-muted/20">
                                     {selectedArsip ? (
@@ -170,6 +186,7 @@ export default function LayananArsipCreate() {
                                         </DialogHeader>
                                         <div className="space-y-4 py-4">
                                             <Input
+                                                aria-label="Cari arsip"
                                                 placeholder="Cari nomor berkas atau uraian..."
                                                 value={searchArsip}
                                                 onChange={(e) => setSearchArsip(e.target.value)}
@@ -207,38 +224,44 @@ export default function LayananArsipCreate() {
                         </div>
 
                         <div className="grid gap-4 sm:grid-cols-2">
-                            <div className="space-y-2">
-                                <Label>Jumlah Rangkap</Label>
-                                <Input
-                                    type="number"
-                                    min="1"
-                                    max="100"
-                                    value={formData.jumlahRangkap}
-                                    onChange={(e) => setFormData({ ...formData, jumlahRangkap: parseInt(e.target.value) })}
+                            <FormField label="Jumlah Rangkap" className="space-y-2">
+                                {({ id }) => (
+                                    <Input
+                                        id={id}
+                                        type="number"
+                                        min="1"
+                                        max="100"
+                                        value={formData.jumlahRangkap}
+                                        onChange={(e) => ubahIsian('jumlahRangkap', parseInt(e.target.value))}
+                                    />
+                                )}
+                            </FormField>
+                        </div>
+
+                        <FormField label="Keperluan" className="space-y-2">
+                            {({ id }) => (
+                                <Textarea
+                                    id={id}
+                                    placeholder="Jelaskan keperluan pengajuan layanan ini..."
+                                    maxLength={2000}
+                                    value={formData.keperluan}
+                                    onChange={(e) => ubahIsian('keperluan', e.target.value)}
+                                    required
                                 />
-                            </div>
-                        </div>
+                            )}
+                        </FormField>
 
-                        <div className="space-y-2">
-                            <Label>Keperluan</Label>
-                            <Textarea
-                                placeholder="Jelaskan keperluan pengajuan layanan ini..."
-                                maxLength={2000}
-                                value={formData.keperluan}
-                                onChange={(e) => setFormData({ ...formData, keperluan: e.target.value })}
-                                required
-                            />
-                        </div>
-
-                        <div className="space-y-2">
-                            <Label>Keterangan Tambahan (Opsional)</Label>
-                            <Textarea
-                                placeholder="Catatan tambahan..."
-                                maxLength={2000}
-                                value={formData.keterangan}
-                                onChange={(e) => setFormData({ ...formData, keterangan: e.target.value })}
-                            />
-                        </div>
+                        <FormField label="Keterangan Tambahan (Opsional)" className="space-y-2">
+                            {({ id }) => (
+                                <Textarea
+                                    id={id}
+                                    placeholder="Catatan tambahan..."
+                                    maxLength={2000}
+                                    value={formData.keterangan}
+                                    onChange={(e) => ubahIsian('keterangan', e.target.value)}
+                                />
+                            )}
+                        </FormField>
 
                         <div className="flex justify-end gap-2 pt-4">
                             <Button type="button" variant="ghost" onClick={() => navigate('/layanan-arsip')}>
@@ -252,6 +275,7 @@ export default function LayananArsipCreate() {
                     </CardContent>
                 </Card>
             </form>
+            {dialogTinggalkan}
         </div>
     );
 }

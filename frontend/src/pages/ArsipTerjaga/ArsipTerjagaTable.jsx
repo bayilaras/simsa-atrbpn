@@ -11,11 +11,12 @@ import {
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
+import { GagalMuatDaftar } from '@/components/GagalMuatDaftar'
 import { RefreshCw, Search, Eye, Trash2, Send } from 'lucide-react'
 import { KATEGORI_CONFIG, STATUS_PELAPORAN_CONFIG, STATUS_KEPATUHAN_CONFIG } from './constants'
 
 export default function ArsipTerjagaTable({
-    data, loading, page, totalPages, search, filterKategori, filterPelaporan,
+    data, loading, galatMuat = false, page, totalPages, search, filterKategori, filterPelaporan,
     onSearchChange, onFilterKategoriChange, onFilterPelaporanChange,
     onPageChange, onRefresh, onOpenDetail, onOpenReport, onDelete
 }) {
@@ -34,7 +35,7 @@ export default function ArsipTerjagaTable({
                     />
                 </div>
                 <Select value={filterKategori} onValueChange={v => onFilterKategoriChange(v === 'all' ? '' : v)}>
-                    <SelectTrigger className="w-full sm:w-[200px]"><SelectValue placeholder="Semua Kategori" /></SelectTrigger>
+                    <SelectTrigger aria-label="Saring kategori" className="w-full sm:w-[200px]"><SelectValue placeholder="Semua Kategori" /></SelectTrigger>
                     <SelectContent>
                         <SelectItem value="all">Semua Kategori</SelectItem>
                         {Object.entries(KATEGORI_CONFIG).map(([k, v]) => (
@@ -43,7 +44,7 @@ export default function ArsipTerjagaTable({
                     </SelectContent>
                 </Select>
                 <Select value={filterPelaporan} onValueChange={v => onFilterPelaporanChange(v === 'all' ? '' : v)}>
-                    <SelectTrigger className="w-full sm:w-[200px]"><SelectValue placeholder="Semua Status" /></SelectTrigger>
+                    <SelectTrigger aria-label="Saring status" className="w-full sm:w-[200px]"><SelectValue placeholder="Semua Status" /></SelectTrigger>
                     <SelectContent>
                         <SelectItem value="all">Semua Status</SelectItem>
                         {Object.entries(STATUS_PELAPORAN_CONFIG).map(([k, v]) => (
@@ -78,6 +79,12 @@ export default function ArsipTerjagaTable({
                                         <RefreshCw className="h-6 w-6 animate-spin" />
                                         <p>Memuat data...</p>
                                     </div>
+                                </TableCell>
+                            </TableRow>
+                        ) : galatMuat ? (
+                            <TableRow>
+                                <TableCell colSpan={7}>
+                                    <GagalMuatDaftar judul="Daftar arsip terjaga gagal dimuat" onCobaLagi={onRefresh} />
                                 </TableCell>
                             </TableRow>
                         ) : data.length === 0 ? (

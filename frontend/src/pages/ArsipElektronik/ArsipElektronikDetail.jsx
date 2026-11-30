@@ -60,8 +60,9 @@ export default function ArsipElektronikDetail({
                                     </div>
                                 )}
                                 <div>
-                                    <label className="text-sm font-medium">Catatan Verifikasi</label>
+                                    <label htmlFor="arsip-elektronik-catatan-verifikasi" className="text-sm font-medium">Catatan Verifikasi</label>
                                     <Textarea
+                                        id="arsip-elektronik-catatan-verifikasi"
                                         placeholder="Catatan opsional..."
                                         value={verifyNote}
                                         onChange={(e) => setVerifyNote(e.target.value)}

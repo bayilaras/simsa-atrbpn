@@ -325,7 +325,7 @@ export default function DosirDetail() {
                                                 <div className="grid gap-2">
                                                     <Label htmlFor="status">Status</Label>
                                                     <Select value={editForm.status} onValueChange={(v) => setEditForm(p => ({ ...p, status: v }))}>
-                                                        <SelectTrigger>
+                                                        <SelectTrigger id="status">
                                                             <SelectValue />
                                                         </SelectTrigger>
                                                         <SelectContent>

@@ -7,6 +7,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Checkbox } from '@/components/ui/checkbox';
 import { useToast } from "@/hooks/use-toast";
+import { useUnsavedChanges } from '@/hooks/useUnsavedChanges';
 import { pesanGalat } from '@/lib/pesan-galat';
 import { autentikasiService } from '@/services/autentikasi.service';
 import { arsipElektronikService } from '@/services/arsip-elektronik.service';
@@ -26,6 +27,19 @@ export default function AutentikasiCreate() {
     const [archives, setArchives] = useState([]);
     const [selectedArchives, setSelectedArchives] = useState([]);
     const [loadingArchives, setLoadingArchives] = useState(true);
+    const { isDirty, setDirty, resetDirty, dialogTinggalkan } = useUnsavedChanges();
+    // Pindah halaman setelah simpan menunggu isDirty benar-benar false agar
+    // penghalang navigasi tidak menahan berita acara yang sudah tersimpan.
+    const [tersimpan, setTersimpan] = useState(false);
+
+    useEffect(() => {
+        if (tersimpan && !isDirty) navigate('/autentikasi');
+    }, [isDirty, navigate, tersimpan]);
+
+    const ubahIsian = (field, value) => {
+        setFormData(lama => ({ ...lama, [field]: value }));
+        setDirty();
+    };
 
     const [formData, setFormData] = useState({
         nomorBeritaAcara: '',
@@ -65,16 +79,20 @@ export default function AutentikasiCreate() {
     const handleSelectArchive = (id, checked) => {
         if (checked) {
             setSelectedArchives([...selectedArchives, id]);
+            setDirty();
         } else {
             setSelectedArchives(selectedArchives.filter(docId => docId !== id));
+            setDirty();
         }
     };
 
     const handleSelectAll = (checked) => {
         if (checked) {
             setSelectedArchives(archives.map(a => a.id));
+            setDirty();
         } else {
             setSelectedArchives([]);
+            setDirty();
         }
     };
 
@@ -103,7 +121,8 @@ export default function AutentikasiCreate() {
                 variant: "default"
             });
 
-            navigate('/autentikasi');
+            resetDirty();
+            setTersimpan(true);
         } catch (error) {
             console.error(error);
             toast({
@@ -143,7 +162,7 @@ export default function AutentikasiCreate() {
                                 required
                                 maxLength={100}
                                 value={formData.nomorBeritaAcara}
-                                onChange={e => setFormData({ ...formData, nomorBeritaAcara: e.target.value })}
+                                onChange={e => ubahIsian('nomorBeritaAcara', e.target.value)}
                                 placeholder="Contoh: 01/BA-AUT/II/2026"
                             />
                         </div>
@@ -154,7 +173,7 @@ export default function AutentikasiCreate() {
                                 type="date"
                                 required
                                 value={formData.tanggalAutentikasi}
-                                onChange={e => setFormData({ ...formData, tanggalAutentikasi: e.target.value })}
+                                onChange={e => ubahIsian('tanggalAutentikasi', e.target.value)}
                             />
                         </div>
                         <div className="space-y-2">
@@ -164,7 +183,7 @@ export default function AutentikasiCreate() {
                                 required
                                 maxLength={255}
                                 value={formData.kegiatan}
-                                onChange={e => setFormData({ ...formData, kegiatan: e.target.value })}
+                                onChange={e => ubahIsian('kegiatan', e.target.value)}
                                 placeholder="Contoh: Alih Media Arsip Warkah Tahun 2024"
                             />
                         </div>
@@ -174,7 +193,7 @@ export default function AutentikasiCreate() {
                                 id="tempat"
                                 maxLength={150}
                                 value={formData.tempatDilakukan}
-                                onChange={e => setFormData({ ...formData, tempatDilakukan: e.target.value })}
+                                onChange={e => ubahIsian('tempatDilakukan', e.target.value)}
                             />
                         </div>
                         <div className="space-y-2">
@@ -183,7 +202,7 @@ export default function AutentikasiCreate() {
                                 id="jabatan"
                                 maxLength={100}
                                 value={formData.jabatanPenandaTangan}
-                                onChange={e => setFormData({ ...formData, jabatanPenandaTangan: e.target.value })}
+                                onChange={e => ubahIsian('jabatanPenandaTangan', e.target.value)}
                             />
                         </div>
                     </CardContent>
@@ -209,6 +228,7 @@ export default function AutentikasiCreate() {
                                         <TableRow>
                                             <TableHead className="w-12">
                                                 <Checkbox
+                                                    aria-label="Pilih semua arsip"
                                                     checked={selectedArchives.length === archives.length && archives.length > 0}
                                                     onCheckedChange={handleSelectAll}
                                                 />
@@ -231,6 +251,7 @@ export default function AutentikasiCreate() {
                                                 <TableRow key={archive.id}>
                                                     <TableCell>
                                                         <Checkbox
+                                                            aria-label={`Pilih arsip ${archive.registrationCode || archive.id}`}
                                                             checked={selectedArchives.includes(archive.id)}
                                                             onCheckedChange={(checked) => handleSelectArchive(archive.id, checked)}
                                                         />
@@ -263,6 +284,7 @@ export default function AutentikasiCreate() {
                     </Button>
                 </div>
             </form>
+            {dialogTinggalkan}
         </div>
     );
 }

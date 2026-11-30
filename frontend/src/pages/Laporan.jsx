@@ -343,9 +343,9 @@ export default function Laporan() {
                 <CardContent className="pt-6">
                     <div className="flex flex-wrap gap-4 items-end">
                         <div className="space-y-2">
-                            <Label className="text-foreground font-medium">Tahun</Label>
+                            <Label htmlFor="laporan-tahun" className="text-foreground font-medium">Tahun</Label>
                             <Select value={String(year)} onValueChange={(v) => setYear(Number(v))}>
-                                <SelectTrigger className="w-full sm:w-[120px] bg-card border-border focus:ring-ring/20">
+                                <SelectTrigger id="laporan-tahun" className="w-full sm:w-[120px] bg-card border-border focus:ring-ring/20">
                                     <SelectValue />
                                 </SelectTrigger>
                                 <SelectContent>
@@ -358,8 +358,9 @@ export default function Laporan() {
                             </Select>
                         </div>
                         <div className="space-y-2">
-                            <Label className="text-foreground font-medium">Dari Tanggal</Label>
+                            <Label htmlFor="laporan-dari-tanggal" className="text-foreground font-medium">Dari Tanggal</Label>
                             <Input
+                                id="laporan-dari-tanggal"
                                 type="date"
                                 value={tanggalDari}
                                 onChange={(e) => setTanggalDari(e.target.value)}
@@ -367,8 +368,9 @@ export default function Laporan() {
                             />
                         </div>
                         <div className="space-y-2">
-                            <Label className="text-foreground font-medium">Sampai Tanggal</Label>
+                            <Label htmlFor="laporan-sampai-tanggal" className="text-foreground font-medium">Sampai Tanggal</Label>
                             <Input
+                                id="laporan-sampai-tanggal"
                                 type="date"
                                 value={tanggalSampai}
                                 onChange={(e) => setTanggalSampai(e.target.value)}
@@ -700,7 +702,7 @@ export default function Laporan() {
                             </div>
                             <div className="flex gap-2 w-full sm:w-auto">
                                 <Select value={arsipType} onValueChange={setArsipType}>
-                                    <SelectTrigger className="w-full sm:w-[150px] bg-muted/50 border-border">
+                                    <SelectTrigger aria-label="Saring jenis arsip" className="w-full sm:w-[150px] bg-muted/50 border-border">
                                         <SelectValue placeholder="Filter" />
                                     </SelectTrigger>
                                     <SelectContent>
@@ -711,7 +713,7 @@ export default function Laporan() {
                                     </SelectContent>
                                 </Select>
                                 <Select value={mediaType} onValueChange={setMediaType}>
-                                    <SelectTrigger className="w-full sm:w-[150px] bg-muted/50 border-border">
+                                    <SelectTrigger aria-label="Saring media" className="w-full sm:w-[150px] bg-muted/50 border-border">
                                         <SelectValue placeholder="Media" />
                                     </SelectTrigger>
                                     <SelectContent>
@@ -862,7 +864,7 @@ export default function Laporan() {
                         </div>
                         <div className="flex flex-wrap gap-2 items-center justify-end">
                             <Select value={lendingStatus} onValueChange={setLendingStatus}>
-                                <SelectTrigger className="w-full sm:w-[150px] bg-muted/50 border-border">
+                                <SelectTrigger aria-label="Saring status peminjaman" className="w-full sm:w-[150px] bg-muted/50 border-border">
                                     <SelectValue placeholder="Status" />
                                 </SelectTrigger>
                                 <SelectContent>

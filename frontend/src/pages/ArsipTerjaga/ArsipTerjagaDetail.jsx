@@ -1,6 +1,7 @@
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { FormField } from '@/components/ui/form-field'
 import { Textarea } from '@/components/ui/textarea'
 import { Badge } from '@/components/ui/badge'
 import {
@@ -43,45 +44,42 @@ export default function ArsipTerjagaDetail({
 
                         {isEditing ? (
                             <div className="space-y-4">
-                                <div className="space-y-2">
-                                    <Label>Kategori Terjaga</Label>
+                                <FormField label="Kategori Terjaga" className="space-y-2">
+                                    {({ id }) => (
                                     <Select value={form.kategoriTerjaga} onValueChange={v => setForm(f => ({ ...f, kategoriTerjaga: v }))}>
-                                        <SelectTrigger><SelectValue /></SelectTrigger>
+                                        <SelectTrigger id={id}><SelectValue /></SelectTrigger>
                                         <SelectContent>
                                             {Object.entries(KATEGORI_CONFIG).filter(([k, v]) => !v.legacy || k === selectedItem.kategoriTerjaga).map(([k, v]) => (
                                                 <SelectItem key={k} value={k} disabled={v.legacy}>{v.label}</SelectItem>
                                             ))}
                                         </SelectContent>
                                     </Select>
-                                </div>
-                                <div className="space-y-2">
-                                    <Label>Dasar Hukum</Label>
-                                    <Textarea value={form.dasarHukum} onChange={e => setForm(f => ({ ...f, dasarHukum: e.target.value }))} rows={2} />
-                                </div>
-                                <div className="space-y-2">
-                                    <Label>Uraian Isi</Label>
-                                    <Textarea value={form.uraianIsi} onChange={e => setForm(f => ({ ...f, uraianIsi: e.target.value }))} rows={3} />
-                                </div>
+                                    )}
+                                </FormField>
+                                <FormField label="Dasar Hukum" className="space-y-2">
+                                    {({ id }) => <Textarea id={id} value={form.dasarHukum} onChange={e => setForm(f => ({ ...f, dasarHukum: e.target.value }))} rows={2} />}
+                                </FormField>
+                                <FormField label="Uraian Isi" className="space-y-2">
+                                    {({ id }) => <Textarea id={id} value={form.uraianIsi} onChange={e => setForm(f => ({ ...f, uraianIsi: e.target.value }))} rows={3} />}
+                                </FormField>
                                 <div className="grid gap-4 sm:grid-cols-2">
-                                    <div className="space-y-2">
-                                        <Label>Tgl. Review Berikutnya</Label>
-                                        <Input type="date" value={form.tanggalReviewSelanjutnya} onChange={e => setForm(f => ({ ...f, tanggalReviewSelanjutnya: e.target.value }))} />
-                                    </div>
+                                    <FormField label="Tgl. Review Berikutnya" className="space-y-2">
+                                        {({ id }) => <Input id={id} type="date" value={form.tanggalReviewSelanjutnya} onChange={e => setForm(f => ({ ...f, tanggalReviewSelanjutnya: e.target.value }))} />}
+                                    </FormField>
                                     <div className="space-y-2">
                                         <Label htmlFor="arsip-terjaga-ubah-periode">Periode Lapor (Hari)</Label>
                                         <Input id="arsip-terjaga-ubah-periode" type="number" inputMode="numeric" value={form.periodePelaporanHari} onChange={e => setForm(f => ({ ...f, periodePelaporanHari: e.target.value }))} min={PERIODE_MIN} max={PERIODE_MAKS} step={1} />
                                     </div>
                                 </div>
-                                <div className="space-y-2">
-                                    <Label>Catatan</Label>
-                                    <Textarea value={form.catatan} onChange={e => setForm(f => ({ ...f, catatan: e.target.value }))} rows={2} />
-                                </div>
+                                <FormField label="Catatan" className="space-y-2">
+                                    {({ id }) => <Textarea id={id} value={form.catatan} onChange={e => setForm(f => ({ ...f, catatan: e.target.value }))} rows={2} />}
+                                </FormField>
                             </div>
                         ) : (
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-6 text-sm">
                                 <div className="space-y-4">
                                     <div>
-                                        <Label className="text-muted-foreground text-xs">Status Pelaporan</Label>
+                                        <p className="text-muted-foreground text-xs font-medium leading-none">Status Pelaporan</p>
                                         <div className="mt-1">
                                             <Badge variant="outline" className={STATUS_PELAPORAN_CONFIG[selectedItem.statusPelaporan]?.color}>
                                                 {STATUS_PELAPORAN_CONFIG[selectedItem.statusPelaporan]?.label}
@@ -89,36 +87,36 @@ export default function ArsipTerjagaDetail({
                                         </div>
                                     </div>
                                     <div>
-                                        <Label className="text-muted-foreground text-xs">No. Laporan ANRI</Label>
+                                        <p className="text-muted-foreground text-xs font-medium leading-none">No. Laporan ANRI</p>
                                         <div className="font-medium mt-1">{selectedItem.nomorLaporanANRI || '-'}</div>
                                     </div>
                                     <div>
-                                        <Label className="text-muted-foreground text-xs">Tanggal Pelaporan Terakhir</Label>
+                                        <p className="text-muted-foreground text-xs font-medium leading-none">Tanggal Pelaporan Terakhir</p>
                                         <div className="font-medium mt-1">{selectedItem.tanggalPelaporan ? new Date(selectedItem.tanggalPelaporan).toLocaleDateString('id-ID') : '-'}</div>
                                     </div>
                                 </div>
                                 <div className="space-y-4">
                                     <div>
-                                        <Label className="text-muted-foreground text-xs">Dasar Hukum</Label>
+                                        <p className="text-muted-foreground text-xs font-medium leading-none">Dasar Hukum</p>
                                         <div className="mt-1">{selectedItem.dasarHukum || '-'}</div>
                                     </div>
                                     <div>
-                                        <Label className="text-muted-foreground text-xs">Uraian Isi</Label>
+                                        <p className="text-muted-foreground text-xs font-medium leading-none">Uraian Isi</p>
                                         <div className="mt-1">{selectedItem.uraianIsi || '-'}</div>
                                     </div>
                                     <div className="grid grid-cols-2 gap-4">
                                         <div>
-                                            <Label className="text-muted-foreground text-xs">Tgl. Penetapan</Label>
+                                            <p className="text-muted-foreground text-xs font-medium leading-none">Tgl. Penetapan</p>
                                             <div>{selectedItem.tanggalPenetapan ? new Date(selectedItem.tanggalPenetapan).toLocaleDateString('id-ID') : '-'}</div>
                                         </div>
                                         <div>
-                                            <Label className="text-muted-foreground text-xs">Periode Lapor</Label>
+                                            <p className="text-muted-foreground text-xs font-medium leading-none">Periode Lapor</p>
                                             <div>{selectedItem.periodePelaporanHari || 365} hari</div>
                                         </div>
                                     </div>
                                 </div>
                                 <div className="col-span-2">
-                                    <Label className="text-muted-foreground text-xs">Catatan</Label>
+                                    <p className="text-muted-foreground text-xs font-medium leading-none">Catatan</p>
                                     <div className="mt-1 p-2 bg-muted/20 rounded border">{selectedItem.catatan || '-'}</div>
                                 </div>
                             </div>

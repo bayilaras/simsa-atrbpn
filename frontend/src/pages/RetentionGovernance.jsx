@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useId, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -107,6 +107,7 @@ function EvidenceLocator({ uri }) {
 }
 
 function ArchivePicker({ value, onChange, onSelect, label = 'Arsip' }) {
+    const id = useId();
     const [query, setQuery] = useState('');
     const [results, setResults] = useState([]);
     const [searching, setSearching] = useState(false);
@@ -150,9 +151,10 @@ function ArchivePicker({ value, onChange, onSelect, label = 'Arsip' }) {
 
     return (
         <div className="space-y-2">
-            <Label>{label}</Label>
+            <Label htmlFor={id}>{label}</Label>
             <div className="relative">
                 <Input
+                    id={id}
                     value={query}
                     onChange={(event) => {
                         setQuery(event.target.value);
@@ -178,6 +180,7 @@ function ArchivePicker({ value, onChange, onSelect, label = 'Arsip' }) {
 }
 
 function PermanentDecisionPicker({ arsipId, value, onChange }) {
+    const id = useId();
     const [decisions, setDecisions] = useState([]);
     const [loadedFor, setLoadedFor] = useState(null);
 
@@ -204,9 +207,9 @@ function PermanentDecisionPicker({ arsipId, value, onChange }) {
 
     return (
         <div className="space-y-2">
-            <Label>Keputusan appraisal Permanen</Label>
+            <Label htmlFor={id}>Keputusan appraisal Permanen</Label>
             <Select value={value} onValueChange={onChange} disabled={!arsipId || loadedFor !== arsipId || decisions.length === 0}>
-                <SelectTrigger><SelectValue placeholder={loadedFor !== arsipId ? 'Memuat keputusan…' : decisions.length ? 'Pilih keputusan' : 'Belum ada keputusan Permanen'} /></SelectTrigger>
+                <SelectTrigger id={id}><SelectValue placeholder={loadedFor !== arsipId ? 'Memuat keputusan…' : decisions.length ? 'Pilih keputusan' : 'Belum ada keputusan Permanen'} /></SelectTrigger>
                 <SelectContent>{decisions.map((decision) => <SelectItem key={decision.appraisalDecisionId} value={decision.appraisalDecisionId}>{decision.nomorBerkas || shortId(decision.arsipId)} · keputusan {shortId(decision.appraisalDecisionId)}</SelectItem>)}</SelectContent>
             </Select>
         </div>
@@ -214,6 +217,7 @@ function PermanentDecisionPicker({ arsipId, value, onChange }) {
 }
 
 function VerifiedAttachmentPicker({ archiveIds, value, onChange, label }) {
+    const id = useId();
     const [attachments, setAttachments] = useState([]);
     const [loadedKey, setLoadedKey] = useState('');
     const idsKey = [...new Set((archiveIds || []).filter(Boolean))].sort().join(',');
@@ -244,7 +248,7 @@ function VerifiedAttachmentPicker({ archiveIds, value, onChange, label }) {
 
     return (
         <div className="space-y-2">
-            <Label>{label}</Label>
+            <Label htmlFor={id}>{label}</Label>
             <Select
                 value={value || ''}
                 disabled={!idsKey || loadingAttachments || visibleAttachments.length === 0}
@@ -257,7 +261,7 @@ function VerifiedAttachmentPicker({ archiveIds, value, onChange, label }) {
                     });
                 }}
             >
-                <SelectTrigger><SelectValue placeholder={loadingAttachments ? 'Memuat lampiran…' : visibleAttachments.length ? 'Pilih lampiran terverifikasi' : 'Belum ada lampiran yang lolos verifikasi'} /></SelectTrigger>
+                <SelectTrigger id={id}><SelectValue placeholder={loadingAttachments ? 'Memuat lampiran…' : visibleAttachments.length ? 'Pilih lampiran terverifikasi' : 'Belum ada lampiran yang lolos verifikasi'} /></SelectTrigger>
                 <SelectContent>{visibleAttachments.map((attachment) => (
                     <SelectItem key={attachment.id} value={attachment.id}>
                         {attachment.fileName || shortId(attachment.id)} · {shortId(attachment.sha256)}
@@ -572,7 +576,7 @@ export default function RetentionGovernance() {
                             <div><CardTitle>Kasus Dinilai Kembali</CardTitle><CardDescription>Assessor dan reviewer wajib berbeda.</CardDescription></div>
                             <div className="flex flex-wrap gap-2">
                                 <Select value={appraisalStatus} onValueChange={setAppraisalStatus}>
-                                    <SelectTrigger className="w-44"><SelectValue /></SelectTrigger>
+                                    <SelectTrigger aria-label="Saring status appraisal" className="w-44"><SelectValue /></SelectTrigger>
                                     <SelectContent><SelectItem value="all">Semua status</SelectItem><SelectItem value="open">Draft</SelectItem><SelectItem value="in_review">Menunggu telaah</SelectItem><SelectItem value="approved">Disetujui</SelectItem><SelectItem value="rejected">Ditolak</SelectItem></SelectContent>
                                 </Select>
                                 {canOperate && <Button onClick={() => setAppraisalOpen(true)}><Plus className="mr-2 h-4 w-4" />Buat appraisal</Button>}
@@ -588,7 +592,7 @@ export default function RetentionGovernance() {
                 </TabsContent>
 
                 <TabsContent value="events" className="space-y-4">
-                    <Card><CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between"><div><CardTitle>Verifikasi Peristiwa Retensi</CardTitle><CardDescription>Retensi baru dihitung setelah bukti peristiwa disahkan reviewer berbeda.</CardDescription></div><div className="flex flex-wrap gap-2"><Select value={eventStatus} onValueChange={setEventStatus}><SelectTrigger className="w-40"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="pending">Menunggu</SelectItem><SelectItem value="verified">Terverifikasi</SelectItem><SelectItem value="rejected">Ditolak</SelectItem></SelectContent></Select>{canOperate && <Button onClick={() => { setEventForm(EMPTY_EVENT); setEventOpen(true); }}><Plus className="mr-2 h-4 w-4" />Catat peristiwa</Button>}</div></CardHeader>
+                    <Card><CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between"><div><CardTitle>Verifikasi Peristiwa Retensi</CardTitle><CardDescription>Retensi baru dihitung setelah bukti peristiwa disahkan reviewer berbeda.</CardDescription></div><div className="flex flex-wrap gap-2"><Select value={eventStatus} onValueChange={setEventStatus}><SelectTrigger aria-label="Saring status peristiwa" className="w-40"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="pending">Menunggu</SelectItem><SelectItem value="verified">Terverifikasi</SelectItem><SelectItem value="rejected">Ditolak</SelectItem></SelectContent></Select>{canOperate && <Button onClick={() => { setEventForm(EMPTY_EVENT); setEventOpen(true); }}><Plus className="mr-2 h-4 w-4" />Catat peristiwa</Button>}</div></CardHeader>
                         <CardContent className="px-0 sm:px-6">
                             <Table responsive><TableHeader><TableRow><TableHead>Arsip</TableHead><TableHead>Peristiwa</TableHead><TableHead>Tanggal</TableHead><TableHead>Revisi</TableHead><TableHead className="text-right">Tindakan</TableHead></TableRow></TableHeader><TableBody>{events.map((entry) => { const event = entry.event || entry; const selfReview = event.actorId === user?.id; return <TableRow key={event.id}><TableCell data-label="Arsip"><Link className="font-mono text-xs text-primary hover:underline" to={`/arsip/detail/${event.arsipId}`}>{event.nomorBerkas || shortId(event.arsipId)}</Link></TableCell><TableCell data-label="Peristiwa">{event.label || event.eventType}{event.verdict && <Badge variant="outline" className="ml-2">{event.verdict === 'verified' ? 'Sah' : 'Ditolak'}</Badge>}</TableCell><TableCell data-label="Tanggal">{event.eventDate}</TableCell><TableCell data-label="Revisi">{event.revision}</TableCell><TableCell data-label="Tindakan" className="text-right"><div className="flex flex-wrap justify-end gap-2"><Button size="sm" variant="ghost" onClick={() => openEventHistory(entry)}><History className="mr-1 h-4 w-4" />Riwayat</Button>{canOperate && <Button size="sm" variant="outline" onClick={() => openEventCorrection(entry)}>Koreksi</Button>}{canOperate && !event.verdict && <Button size="sm" variant="outline" disabled={selfReview} title={selfReview ? 'Pencatat harus diverifikasi petugas lain' : 'Periksa bukti'} onClick={() => setVerifyEvent(entry)}>Verifikasi</Button>}</div></TableCell></TableRow>; })}</TableBody></Table>
                             <PaginationControls resource={eventList} />
@@ -620,7 +624,7 @@ export default function RetentionGovernance() {
                 <Label>Alasan<Textarea value={appraisalForm.reason} onChange={(e) => setAppraisalForm({ ...appraisalForm, reason: e.target.value })} /></Label>
                 <Label>Usulan hasil<Select value={appraisalForm.proposedOutcome} onValueChange={(value) => setAppraisalForm({ ...appraisalForm, proposedOutcome: value })}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="musnah">Musnah</SelectItem><SelectItem value="permanen">Permanen</SelectItem><SelectItem value="dinilai_kembali">Dinilai Kembali</SelectItem></SelectContent></Select></Label>
                 <Label>Pertimbangan<Textarea value={appraisalForm.proposedRationale} onChange={(e) => setAppraisalForm({ ...appraisalForm, proposedRationale: e.target.value })} /></Label>
-                <div className="space-y-2"><div className="flex items-center justify-between"><div><Label>Keputusan komponen (opsional)</Label><p className="text-xs text-muted-foreground">Gunakan hanya jika hasil komponen berbeda dari keputusan berkas.</p></div><Button type="button" size="sm" variant="outline" disabled={!appraisalForm.arsipId} onClick={() => setAppraisalForm({ ...appraisalForm, itemDecisions: [...appraisalForm.itemDecisions, { arsipItemId: '', outcome: 'permanen', basis: '' }] })}>Tambah komponen</Button></div>{appraisalForm.itemDecisions.map((item, index) => <div key={index} className="grid gap-2 rounded border p-3 sm:grid-cols-[1fr_150px_auto]">{appraisalArchive?.items?.length ? <Select value={item.arsipItemId} onValueChange={(value) => { const next = [...appraisalForm.itemDecisions]; next[index] = { ...item, arsipItemId: value }; setAppraisalForm({ ...appraisalForm, itemDecisions: next }); }}><SelectTrigger><SelectValue placeholder="Pilih komponen" /></SelectTrigger><SelectContent>{appraisalArchive.items.map((archiveItem) => <SelectItem key={archiveItem.id} value={archiveItem.id}>{archiveItem.nomorItem || 'Tanpa nomor'} — {archiveItem.uraianItem || 'Tanpa uraian'}</SelectItem>)}</SelectContent></Select> : <Input placeholder="UUID komponen" value={item.arsipItemId} onChange={(e) => { const next = [...appraisalForm.itemDecisions]; next[index] = { ...item, arsipItemId: e.target.value }; setAppraisalForm({ ...appraisalForm, itemDecisions: next }); }} />}<Select value={item.outcome} onValueChange={(value) => { const next = [...appraisalForm.itemDecisions]; next[index] = { ...item, outcome: value }; setAppraisalForm({ ...appraisalForm, itemDecisions: next }); }}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="musnah">Musnah</SelectItem><SelectItem value="permanen">Permanen</SelectItem><SelectItem value="dinilai_kembali">Dinilai Kembali</SelectItem></SelectContent></Select><Button type="button" size="icon" variant="ghost" onClick={() => setAppraisalForm({ ...appraisalForm, itemDecisions: appraisalForm.itemDecisions.filter((_, i) => i !== index) })}><Trash2 className="h-4 w-4" /></Button><Textarea className="sm:col-span-3" placeholder="Dasar keputusan komponen (minimal 10 karakter)" value={item.basis} onChange={(e) => { const next = [...appraisalForm.itemDecisions]; next[index] = { ...item, basis: e.target.value }; setAppraisalForm({ ...appraisalForm, itemDecisions: next }); }} /></div>)}</div>
+                <div className="space-y-2"><div className="flex items-center justify-between"><div><p className="text-sm font-medium leading-none">Keputusan komponen (opsional)</p><p className="text-xs text-muted-foreground">Gunakan hanya jika hasil komponen berbeda dari keputusan berkas.</p></div><Button type="button" size="sm" variant="outline" disabled={!appraisalForm.arsipId} onClick={() => setAppraisalForm({ ...appraisalForm, itemDecisions: [...appraisalForm.itemDecisions, { arsipItemId: '', outcome: 'permanen', basis: '' }] })}>Tambah komponen</Button></div>{appraisalForm.itemDecisions.map((item, index) => <div key={index} className="grid gap-2 rounded border p-3 sm:grid-cols-[1fr_150px_auto]">{appraisalArchive?.items?.length ? <Select value={item.arsipItemId} onValueChange={(value) => { const next = [...appraisalForm.itemDecisions]; next[index] = { ...item, arsipItemId: value }; setAppraisalForm({ ...appraisalForm, itemDecisions: next }); }}><SelectTrigger aria-label={`Komponen ${index + 1}`}><SelectValue placeholder="Pilih komponen" /></SelectTrigger><SelectContent>{appraisalArchive.items.map((archiveItem) => <SelectItem key={archiveItem.id} value={archiveItem.id}>{archiveItem.nomorItem || 'Tanpa nomor'} — {archiveItem.uraianItem || 'Tanpa uraian'}</SelectItem>)}</SelectContent></Select> : <Input aria-label={`UUID komponen ${index + 1}`} placeholder="UUID komponen" value={item.arsipItemId} onChange={(e) => { const next = [...appraisalForm.itemDecisions]; next[index] = { ...item, arsipItemId: e.target.value }; setAppraisalForm({ ...appraisalForm, itemDecisions: next }); }} />}<Select value={item.outcome} onValueChange={(value) => { const next = [...appraisalForm.itemDecisions]; next[index] = { ...item, outcome: value }; setAppraisalForm({ ...appraisalForm, itemDecisions: next }); }}><SelectTrigger aria-label={`Hasil komponen ${index + 1}`}><SelectValue /></SelectTrigger><SelectContent><SelectItem value="musnah">Musnah</SelectItem><SelectItem value="permanen">Permanen</SelectItem><SelectItem value="dinilai_kembali">Dinilai Kembali</SelectItem></SelectContent></Select><Button type="button" size="icon" variant="ghost" aria-label={`Hapus komponen ${index + 1}`} onClick={() => setAppraisalForm({ ...appraisalForm, itemDecisions: appraisalForm.itemDecisions.filter((_, i) => i !== index) })}><Trash2 className="h-4 w-4" aria-hidden="true" /></Button><Textarea aria-label={`Dasar keputusan komponen ${index + 1}`} className="sm:col-span-3" placeholder="Dasar keputusan komponen (minimal 10 karakter)" value={item.basis} onChange={(e) => { const next = [...appraisalForm.itemDecisions]; next[index] = { ...item, basis: e.target.value }; setAppraisalForm({ ...appraisalForm, itemDecisions: next }); }} /></div>)}</div>
             </div><DialogFooter sticky><Button variant="outline" onClick={() => setAppraisalOpen(false)}>Batal</Button><Button disabled={saving} onClick={createAppraisal}>Simpan kasus</Button></DialogFooter></DialogContent></Dialog>
 
             <Dialog open={Boolean(selectedAppraisal)} onOpenChange={(open) => !open && setSelectedAppraisal(null)}>
@@ -697,10 +701,10 @@ export default function RetentionGovernance() {
 
                             {selectedAppraisal.status === 'open' && selectedAppraisal.assessorId === user?.id && (
                                 <div className="grid gap-2 rounded border p-3">
-                                    <Label>Tambahkan bukti pendukung</Label>
-                                    <Input placeholder="Label bukti" value={evidenceForm.label} onChange={(e) => setEvidenceForm({ ...evidenceForm, label: e.target.value })} />
-                                    <Input placeholder="https://, urn:, atau attachment:" value={evidenceForm.evidenceUri} onChange={(e) => setEvidenceForm({ ...evidenceForm, evidenceUri: e.target.value })} />
-                                    <Input className="font-mono text-xs" placeholder="SHA-256" value={evidenceForm.evidenceSha256} onChange={(e) => setEvidenceForm({ ...evidenceForm, evidenceSha256: e.target.value })} />
+                                    <p className="text-sm font-medium leading-none">Tambahkan bukti pendukung</p>
+                                    <Input aria-label="Label bukti" placeholder="Label bukti" value={evidenceForm.label} onChange={(e) => setEvidenceForm({ ...evidenceForm, label: e.target.value })} />
+                                    <Input aria-label="Alamat bukti" placeholder="https://, urn:, atau attachment:" value={evidenceForm.evidenceUri} onChange={(e) => setEvidenceForm({ ...evidenceForm, evidenceUri: e.target.value })} />
+                                    <Input aria-label="SHA-256 bukti" className="font-mono text-xs" placeholder="SHA-256" value={evidenceForm.evidenceSha256} onChange={(e) => setEvidenceForm({ ...evidenceForm, evidenceSha256: e.target.value })} />
                                     <Button variant="outline" onClick={addEvidence}>Tambahkan bukti</Button>
                                 </div>
                             )}
@@ -713,8 +717,8 @@ export default function RetentionGovernance() {
                                     {selectedAppraisal.assessorId === user?.id && (
                                         <Alert variant="destructive"><AlertTitle>Pemisahan tugas</AlertTitle><AlertDescription>Assessor tidak boleh menelaah appraisal yang dibuatnya sendiri.</AlertDescription></Alert>
                                     )}
-                                    <Select value={reviewMode} onValueChange={setReviewMode}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="approve">Setujui</SelectItem><SelectItem value="reject">Tolak</SelectItem></SelectContent></Select>
-                                    <Textarea placeholder="Alasan keputusan reviewer (minimal 10 karakter)" value={reviewReason} onChange={(e) => setReviewReason(e.target.value)} />
+                                    <Select value={reviewMode} onValueChange={setReviewMode}><SelectTrigger aria-label="Keputusan reviewer"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="approve">Setujui</SelectItem><SelectItem value="reject">Tolak</SelectItem></SelectContent></Select>
+                                    <Textarea aria-label="Alasan keputusan reviewer" placeholder="Alasan keputusan reviewer (minimal 10 karakter)" value={reviewReason} onChange={(e) => setReviewReason(e.target.value)} />
                                     <Button onClick={finalizeAppraisal} disabled={saving || reviewReason.trim().length < 10 || selectedAppraisal.assessorId === user?.id}>{reviewMode === 'approve' ? 'Setujui appraisal' : 'Tolak appraisal'}</Button>
                                 </div>
                             )}
@@ -752,7 +756,7 @@ export default function RetentionGovernance() {
                         const event = verifyEvent.event || verifyEvent;
                         return <div className="space-y-3 rounded border p-3 text-sm"><p><b>{event.label}</b> · {event.eventDate} · revisi {event.revision}</p><p><EvidenceLocator uri={event.evidenceUri} /></p><p className="break-all font-mono text-[11px] text-muted-foreground">SHA-256: {event.evidenceSha256}</p><p className="text-xs text-muted-foreground">Pencatat: {event.actorId}</p>{event.correctionReason && <p><b>Alasan koreksi:</b> {event.correctionReason}</p>}</div>;
                     })()}
-                    <div className="grid gap-3 py-4"><Select value={verification.verdict} onValueChange={(value) => setVerification({ ...verification, verdict: value })}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="verified">Bukti sah</SelectItem><SelectItem value="rejected">Tolak bukti</SelectItem></SelectContent></Select><Textarea minLength={10} placeholder="Catatan verifikasi (minimal 10 karakter)" value={verification.note} onChange={(e) => setVerification({ ...verification, note: e.target.value })} /></div>
+                    <div className="grid gap-3 py-4"><Select value={verification.verdict} onValueChange={(value) => setVerification({ ...verification, verdict: value })}><SelectTrigger aria-label="Keputusan verifikasi"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="verified">Bukti sah</SelectItem><SelectItem value="rejected">Tolak bukti</SelectItem></SelectContent></Select><Textarea aria-label="Catatan verifikasi" minLength={10} placeholder="Catatan verifikasi (minimal 10 karakter)" value={verification.note} onChange={(e) => setVerification({ ...verification, note: e.target.value })} /></div>
                     <DialogFooter><Button disabled={saving || verification.note.trim().length < 10 || (verifyEvent?.event || verifyEvent)?.actorId === user?.id} onClick={verifySelectedEvent}><FileCheck2 className="mr-2 h-4 w-4" />Simpan verifikasi</Button></DialogFooter>
                 </DialogContent>
             </Dialog>
@@ -910,7 +914,7 @@ export default function RetentionGovernance() {
                             {canOperate && selectedTransfer.status === 'draft' && (
                                 <div className="grid gap-3 rounded border border-amber-300 p-3">
                                     <Alert><Trash2 className="h-4 w-4" /><AlertTitle>Ajukan pembatalan manifest</AlertTitle><AlertDescription>Pembatalan hanya tersedia sebelum serah terima dan harus disetujui pejabat berbeda. Riwayat manifest tetap dipertahankan.</AlertDescription></Alert>
-                                    <Textarea value={cancellationReason} onChange={(event) => setCancellationReason(event.target.value)} placeholder="Alasan pembatalan (minimal 20 karakter)" />
+                                    <Textarea aria-label="Alasan pembatalan" value={cancellationReason} onChange={(event) => setCancellationReason(event.target.value)} placeholder="Alasan pembatalan (minimal 20 karakter)" />
                                     <Button type="button" variant="outline" disabled={saving || cancellationReason.trim().length < 20} onClick={requestTransferCancellation}>Ajukan pembatalan</Button>
                                 </div>
                             )}
@@ -922,10 +926,10 @@ export default function RetentionGovernance() {
                                     ) : (
                                         <>
                                             <Select value={cancellationReview.verdict} onValueChange={(verdict) => setCancellationReview({ ...cancellationReview, verdict })}>
-                                                <SelectTrigger><SelectValue /></SelectTrigger>
+                                                <SelectTrigger aria-label="Keputusan pembatalan"><SelectValue /></SelectTrigger>
                                                 <SelectContent><SelectItem value="approved">Setujui pembatalan</SelectItem><SelectItem value="rejected">Tolak pembatalan</SelectItem></SelectContent>
                                             </Select>
-                                            <Textarea value={cancellationReview.note} onChange={(event) => setCancellationReview({ ...cancellationReview, note: event.target.value })} placeholder="Catatan penelaahan (minimal 10 karakter)" />
+                                            <Textarea aria-label="Catatan penelaahan pembatalan" value={cancellationReview.note} onChange={(event) => setCancellationReview({ ...cancellationReview, note: event.target.value })} placeholder="Catatan penelaahan (minimal 10 karakter)" />
                                             <Button type="button" disabled={saving || cancellationReview.note.trim().length < 10} onClick={() => reviewTransferCancellation(pendingCancellation.id)}>Simpan keputusan pembatalan</Button>
                                         </>
                                     )}
@@ -935,8 +939,8 @@ export default function RetentionGovernance() {
                                 <div className="grid gap-3 rounded border p-3">
                                     <Alert><ArchiveRestore className="h-4 w-4" /><AlertTitle>{transferEventMode === 'handover' ? 'Catat serah terima' : 'Catat bukti penerimaan'}</AlertTitle><AlertDescription>{transferEventMode === 'handover' ? 'Tahap berikutnya baru dapat dicatat setelah serah terima tersimpan.' : 'Penerimaan wajib dicatat pejabat berbeda dan akan memfinalkan arsip sebagai executed.'}</AlertDescription></Alert>
                                     <Label>Waktu<Input type="datetime-local" value={transferEvent.eventAt} onChange={(e) => setTransferEvent({ ...transferEvent, eventAt: e.target.value })} /></Label>
-                                    <Input placeholder="Nomor referensi" value={transferEvent.referenceNumber} onChange={(e) => setTransferEvent({ ...transferEvent, referenceNumber: e.target.value })} />
-                                    <Input placeholder="Pihak penerima" value={transferEvent.counterparty} onChange={(e) => setTransferEvent({ ...transferEvent, counterparty: e.target.value })} />
+                                    <Input aria-label="Nomor referensi" placeholder="Nomor referensi" value={transferEvent.referenceNumber} onChange={(e) => setTransferEvent({ ...transferEvent, referenceNumber: e.target.value })} />
+                                    <Input aria-label="Pihak penerima" placeholder="Pihak penerima" value={transferEvent.counterparty} onChange={(e) => setTransferEvent({ ...transferEvent, counterparty: e.target.value })} />
                                     <VerifiedAttachmentPicker
                                         archiveIds={selectedTransfer.items?.map((item) => item.arsipId) || []}
                                         value={transferEvent.documentAttachmentId}
@@ -949,7 +953,7 @@ export default function RetentionGovernance() {
                                         })}
                                     />
                                     {transferEvent.documentSha256 && <p className="break-all font-mono text-[11px] text-muted-foreground">SHA-256: {transferEvent.documentSha256}</p>}
-                                    <Textarea placeholder="Catatan" value={transferEvent.notes} onChange={(e) => setTransferEvent({ ...transferEvent, notes: e.target.value })} />
+                                    <Textarea aria-label="Catatan serah terima" placeholder="Catatan" value={transferEvent.notes} onChange={(e) => setTransferEvent({ ...transferEvent, notes: e.target.value })} />
                                 </div>
                             )}
                             {selectedTransfer.status === 'acknowledged' && <Alert><CheckCircle2 className="h-4 w-4 text-success" /><AlertTitle>Penyerahan selesai</AlertTitle><AlertDescription>Manifest, arsip, checksum, serah terima, dan bukti penerimaan telah lengkap dan bersifat append-only.</AlertDescription></Alert>}

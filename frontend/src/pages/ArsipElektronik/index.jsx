@@ -9,6 +9,7 @@ import {
     Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from '@/components/ui/table'
 import { useToast } from '@/hooks/use-toast'
+import { useKonfirmasi } from '@/hooks/use-konfirmasi'
 import { useKunciSimpan } from '@/hooks/use-kunci-simpan'
 import { arsipElektronikService } from '@/services/arsip-elektronik.service'
 import { STATUS_CONFIG, TABS, INITIAL_FORM, formatFileSize } from './constants'
@@ -33,6 +34,7 @@ export default function ArsipElektronik() {
     const [verifyNote, setVerifyNote] = useState('')
     const [addDialogOpen, setAddDialogOpen] = useState(false)
     const { toast } = useToast()
+    const [konfirmasi, dialogKonfirmasi] = useKonfirmasi()
 
     const [newForm, setNewForm] = useState(INITIAL_FORM)
     const [menyimpan, jalankanSimpan] = useKunciSimpan()
@@ -111,7 +113,14 @@ export default function ArsipElektronik() {
     }
 
     const handleDelete = async (id) => {
-        if (!confirm('Hapus metadata elektronik ini?')) return
+        const setuju = await konfirmasi({
+            judul: 'Hapus metadata elektronik?',
+            pesan: 'Registrasi metadata elektronik ini akan dihapus.',
+            aksi: 'Hapus',
+            batal: 'Batal',
+            berbahaya: true,
+        })
+        if (!setuju) return
         try {
             await arsipElektronikService.delete(id)
             toast({ title: 'Berhasil dihapus' }); fetchData()
@@ -305,6 +314,7 @@ export default function ArsipElektronik() {
                 selectedItem={selectedItem} verifyNote={verifyNote}
                 setVerifyNote={setVerifyNote} onVerify={handleVerify} menyimpan={menyimpan}
             />
+            {dialogKonfirmasi}
         </div>
     )
 }
