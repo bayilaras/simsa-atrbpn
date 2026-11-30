@@ -643,7 +643,7 @@ export default function TambahSuratKeluar({ mode: modeProp } = {}) {
     }
 
     return (
-        <div className="max-w-4xl mx-auto space-y-6 pb-24 relative">
+        <div className="max-w-4xl mx-auto space-y-6 relative">
             {/* Indikator gulir menyimpan keadaannya sendiri; menggulir tidak merender ulang formulir. */}
             <IndikatorGulir warna="emerald" />
 
@@ -1178,8 +1178,8 @@ export default function TambahSuratKeluar({ mode: modeProp } = {}) {
 
                 </fieldset>
 
-                {/* Floating Action Bar: di luar fieldset agar Batalkan unggah tetap dapat ditekan saat menyimpan. */}
-                <div className="fixed bottom-0 left-0 right-0 p-4 bg-card/80 backdrop-blur-md border-t border-border/50 z-40 flex items-center justify-between sm:justify-end gap-3 shadow-[0_-4px_6px_-1px_rgba(0,0,0,0.1)]">
+                {/* Bilah aksi lengket di kolom isi (tidak menimpa sidebar); di luar fieldset agar Batalkan unggah tetap dapat ditekan saat menyimpan. */}
+                <div className="sticky bottom-0 z-30 -mx-4 flex flex-wrap items-center justify-end gap-3 border-t border-border/50 bg-card/95 px-4 py-3 shadow-[0_-4px_6px_-1px_rgba(0,0,0,0.1)] backdrop-blur-md sm:mx-0 sm:rounded-t-xl sm:border-x">
                     <div className="mr-auto flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center">
                         <div className="hidden sm:block">
                             <StatusDrafIsian status={statusDraf} />

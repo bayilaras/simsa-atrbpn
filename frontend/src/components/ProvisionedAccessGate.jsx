@@ -21,7 +21,7 @@ export function ProvisionedAccessGate({ user, onRefresh, onSignOut, children }) 
                     <div className="mb-2 flex h-14 w-14 items-center justify-center rounded-full bg-amber-100 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300">
                         <ShieldAlert className="h-7 w-7" aria-hidden="true" />
                     </div>
-                    <CardTitle className="text-xl" role="heading" aria-level={1}>{deactivated ? 'Akun dinonaktifkan' : pending ? 'Menunggu persetujuan administrator' : 'Akses belum diaktifkan'}</CardTitle>
+                    <CardTitle as="h1" className="text-xl">{deactivated ? 'Akun dinonaktifkan' : pending ? 'Menunggu persetujuan administrator' : 'Akses belum diaktifkan'}</CardTitle>
                     <CardDescription className="max-w-md leading-6">
                         {deactivated
                             ? `Akses akun Anda ke ${appConfig.shortName} telah dinonaktifkan oleh administrator.`

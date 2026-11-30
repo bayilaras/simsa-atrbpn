@@ -86,7 +86,7 @@ export function Breadcrumbs() {
     }
 
     return (
-        <nav aria-label="Breadcrumb" className="flex items-center space-x-2 text-sm text-muted-foreground mb-4 overflow-x-auto whitespace-nowrap pb-1">
+        <nav aria-label="Breadcrumb" data-print-hidden="true" className="flex items-center space-x-2 text-sm text-muted-foreground mb-4 overflow-x-auto whitespace-nowrap pb-1">
             <Link to="/" className="hover:text-foreground transition-colors flex items-center gap-1">
                 <Home className="h-4 w-4" />
                 <span className="sr-only md:not-sr-only">Dashboard</span>

@@ -50,6 +50,8 @@ import appConfig from '@/lib/app-config';
 import { resolveEffectiveUnitKerjaId } from '@/lib/unit-kerja-scope';
 import { useNamaUnitKerja } from '@/hooks/use-nama-unit-kerja';
 import { kelompokSiklusArsip } from '@/lib/kelompok-siklus-arsip';
+import { useWarnaGrafik } from '@/hooks/use-warna-grafik';
+import { TabelDataGrafik } from '@/components/TabelDataGrafik';
 
 ChartJS.register(
     CategoryScale,
@@ -64,7 +66,8 @@ ChartJS.register(
     Filler
 )
 
-const baseChartOptions = {
+// Warna sumbu dan tooltip diambil dari token tema (lihat useWarnaGrafik).
+const buatOpsiGrafik = (warna) => ({
     responsive: true,
     maintainAspectRatio: false,
     plugins: {
@@ -73,14 +76,15 @@ const baseChartOptions = {
             labels: {
                 usePointStyle: true,
                 boxWidth: 8,
-                font: { size: 11, family: 'Inter Variable, sans-serif' }
+                color: warna.teks,
+                font: { size: 12, family: 'Inter Variable, sans-serif' }
             }
         },
         tooltip: {
-            backgroundColor: 'rgba(255, 255, 255, 0.9)',
-            titleColor: '#1e293b',
-            bodyColor: '#475569',
-            borderColor: '#e2e8f0',
+            backgroundColor: warna.latarTooltip,
+            titleColor: warna.teksTooltip,
+            bodyColor: warna.teksTooltip,
+            borderColor: warna.tepiTooltip,
             borderWidth: 1,
             padding: 10,
             cornerRadius: 8,
@@ -90,19 +94,19 @@ const baseChartOptions = {
     scales: {
         y: {
             beginAtZero: true,
-            grid: { color: 'rgba(0, 0, 0, 0.05)', borderDash: [4, 4] },
-            ticks: { font: { size: 10 }, color: '#94a3b8' }
+            grid: { color: warna.garis, borderDash: [4, 4] },
+            ticks: { font: { size: 12 }, color: warna.teks }
         },
         x: {
             grid: { display: false },
-            ticks: { font: { size: 10 }, color: '#94a3b8' }
+            ticks: { font: { size: 12 }, color: warna.teks }
         },
     },
     interaction: {
         mode: 'index',
         intersect: false,
     },
-}
+})
 
 // Switching back to the tab refreshes the dashboard silently at most once a
 // minute. Returning to the page by navigation and the retry buttons still
@@ -120,7 +124,8 @@ export default function Dashboard() {
     const persetujuanMenunggu = usePersetujuanMenungguCount({ enabled: isAdmin });
     const menungguKeputusan = useMenungguKeputusanCount({ enabled: user?.role === 'super_admin' });
     const reducedMotion = useReducedMotion();
-    const chartOptions = { ...baseChartOptions, animation: reducedMotion ? false : undefined };
+    const warnaGrafik = useWarnaGrafik();
+    const chartOptions = { ...buatOpsiGrafik(warnaGrafik), animation: reducedMotion ? false : undefined };
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
     const [widgetError, setWidgetError] = useState(null);
@@ -565,6 +570,14 @@ export default function Dashboard() {
                                             />
                                         )}
                                     </div>
+                                    {chartData && (
+                                        <TabelDataGrafik
+                                            judul="Jumlah surat masuk dan surat keluar per bulan, 12 bulan terakhir"
+                                            labelKolom="Bulan"
+                                            labels={chartData.labels}
+                                            datasets={chartData.datasets}
+                                        />
+                                    )}
                                 </CardContent>
                             </Card>
 
@@ -589,7 +602,7 @@ export default function Dashboard() {
                                                         ...chartOptions?.scales?.y,
                                                         ticks: {
                                                             ...chartOptions?.scales?.y?.ticks,
-                                                            font: { size: 11 },
+                                                            font: { size: 12 },
                                                             callback: function (value) {
                                                                 const label = this.getLabelForValue(value);
                                                                 return label.length > 20 ? label.substring(0, 20) + '...' : label;
@@ -600,6 +613,12 @@ export default function Dashboard() {
                                             }}
                                         />
                                     </div>
+                                    <TabelDataGrafik
+                                        judul={`Jumlah surat per unit kerja pada tahun ${unitKerjaYear}`}
+                                        labelKolom="Unit kerja"
+                                        labels={unitKerjaStats.map(u => u.name)}
+                                        datasets={unitKerjaChartData.datasets}
+                                    />
                                 </CardContent>
                             </Card>
                         </div>

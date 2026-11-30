@@ -565,8 +565,8 @@ export default function ArsipDetail() {
                 </div>
 
                 <div className="relative space-y-5">
-                    {/* Top row: back + actions */}
-                    <div className="flex flex-wrap items-center justify-between gap-3">
+                    {/* Top row: back + actions (tidak ikut dicetak) */}
+                    <div data-print-hidden="true" className="flex flex-wrap items-center justify-between gap-3">
                         <Button
                             variant="ghost"
                             size="sm"
@@ -654,7 +654,7 @@ export default function ArsipDetail() {
                 {/* ── Main Content (2/3) ─────────── */}
                 <div className="lg:col-span-2">
                     <Tabs defaultValue="identifikasi" className="w-full">
-                        <TabsList className="w-full justify-start bg-muted/50 h-auto p-1 rounded-xl flex-wrap">
+                        <TabsList data-print-hidden="true" className="w-full justify-start bg-muted/50 h-auto p-1 rounded-xl flex-wrap">
                             <TabsTrigger value="identifikasi" className="gap-1.5 data-[state=active]:bg-card data-[state=active]:shadow-sm rounded-lg px-3 py-2 text-xs sm:text-sm">
                                 <FileText className="h-4 w-4" /> Identifikasi
                             </TabsTrigger>
@@ -1070,6 +1070,7 @@ export default function ArsipDetail() {
                             <p className="text-xs leading-relaxed text-muted-foreground">{provenanceMeta.description}</p>
                             {isEditor && (
                                 <Button
+                                    data-print-hidden="true"
                                     variant="outline"
                                     size="sm"
                                     className="w-full justify-start gap-2"
@@ -1083,8 +1084,8 @@ export default function ArsipDetail() {
                         </CardContent>
                     </Card>
 
-                    {/* Quick Actions */}
-                    <Card className="shadow-sm">
+                    {/* Quick Actions (tidak ikut dicetak) */}
+                    <Card data-print-hidden="true" className="shadow-sm">
                         <CardHeader className="pb-3">
                             <CardTitle className="text-sm font-semibold">Aksi Cepat</CardTitle>
                         </CardHeader>

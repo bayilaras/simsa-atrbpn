@@ -160,7 +160,7 @@ function JRAGroupHeader({ item }) {
                 <Badge variant="outline" className="h-5 border-amber-300 bg-card/50 px-1 font-mono text-[9px] text-amber-800 dark:text-amber-300">
                     {item.kode}
                 </Badge>
-                <span className="text-[10px] font-semibold text-amber-800 dark:text-amber-300 line-clamp-1">{item.uraian}</span>
+                <span className="text-[10px] font-semibold text-amber-800 dark:text-amber-300">{item.uraian}</span>
             </div>
         </div>
     )
@@ -202,7 +202,7 @@ function JRAItem({ item, isSelected, onSelect }) {
                     <Badge variant="outline" className="h-5 bg-card/50 px-1 font-mono text-[9px]">
                         {item.kode}
                     </Badge>
-                    <p className="text-[11px] font-medium leading-tight line-clamp-1 flex-1">{item.uraian}</p>
+                    <p className="text-[11px] font-medium leading-tight flex-1 break-words">{item.uraian}</p>
                 </div>
 
                 <div className="flex flex-wrap gap-x-2 gap-y-0 text-[9px] text-muted-foreground">

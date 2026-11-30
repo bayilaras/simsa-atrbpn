@@ -28,9 +28,16 @@ function CardHeader({ className, ...props }: React.ComponentProps<"div">) {
   )
 }
 
-function CardTitle({ className, ...props }: React.ComponentProps<"div">) {
+// Judul kartu adalah heading (bawaan h2, di bawah h1 halaman). Pakai `as`
+// untuk tingkat lain, misalnya "h3" bagi kartu di dalam bagian ber-h2, atau
+// "div" bila judul berada di dalam elemen yang tidak boleh berisi heading.
+function CardTitle({
+  as: Comp = "h2",
+  className,
+  ...props
+}: React.HTMLAttributes<HTMLElement> & { as?: React.ElementType }) {
   return (
-    <div
+    <Comp
       data-slot="card-title"
       className={cn("leading-none font-semibold break-words", className)}
       {...props}

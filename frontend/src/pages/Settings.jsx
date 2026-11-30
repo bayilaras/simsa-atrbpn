@@ -679,7 +679,7 @@ export default function Settings() {
                                                         className="font-mono bg-card border-border focus:border-blue-400 focus:ring-ring/20"
                                                     />
                                                     <p className="text-xs text-muted-foreground flex items-center gap-2 mt-2">
-                                                        <span className="font-semibold text-muted-foreground">Preview:</span>
+                                                        <span className="font-semibold text-muted-foreground">Pratinjau:</span>
                                                         <span className="bg-muted px-2 py-0.5 rounded font-mono text-foreground">001/SM/2026</span>
                                                     </p>
                                                 </div>
@@ -697,7 +697,7 @@ export default function Settings() {
                                                         className="font-mono bg-card border-border focus:border-blue-400 focus:ring-ring/20"
                                                     />
                                                     <p className="text-xs text-muted-foreground flex items-center gap-2 mt-2">
-                                                        <span className="font-semibold text-muted-foreground">Preview:</span>
+                                                        <span className="font-semibold text-muted-foreground">Pratinjau:</span>
                                                         <span className="bg-muted px-2 py-0.5 rounded font-mono text-foreground">001/ND/02/2026</span>
                                                     </p>
                                                 </div>

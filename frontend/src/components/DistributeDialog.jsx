@@ -132,8 +132,8 @@ export function DistributeDialog({ open, onOpenChange, suratData, sourceUnitId, 
                         ) : (
                             <div className="grid gap-2 sm:grid-cols-2">
                                 {units.map((unit) => (
-                                    <label key={unit.id} className="flex items-center gap-2 rounded-md border p-2 text-sm">
-                                        <input type="checkbox" checked={targets.includes(unit.id)} onChange={() => toggleTarget(unit.id)} />
+                                    <label key={unit.id} className="flex min-h-11 cursor-pointer items-center gap-3 rounded-md border p-2 text-sm">
+                                        <input type="checkbox" className="h-5 w-5 shrink-0 accent-primary" checked={targets.includes(unit.id)} onChange={() => toggleTarget(unit.id)} />
                                         {unit.name}
                                     </label>
                                 ))}
@@ -145,8 +145,8 @@ export function DistributeDialog({ open, onOpenChange, suratData, sourceUnitId, 
                         <fieldset className="space-y-2" disabled={diblokir}>
                             <legend className="text-sm font-medium">Penanggung jawab (Unit Pengolah)</legend>
                             {targets.map((id) => (
-                                <label key={id} className="flex items-center gap-2 text-sm">
-                                    <input type="radio" name="penanggung-jawab" value={id} checked={penanggungJawab === id} onChange={() => setPenanggungJawab(id)} />
+                                <label key={id} className="flex min-h-11 cursor-pointer items-center gap-3 text-sm">
+                                    <input type="radio" className="h-5 w-5 shrink-0 accent-primary" name="penanggung-jawab" value={id} checked={penanggungJawab === id} onChange={() => setPenanggungJawab(id)} />
                                     {units.find((unit) => unit.id === id)?.name || id}
                                 </label>
                             ))}

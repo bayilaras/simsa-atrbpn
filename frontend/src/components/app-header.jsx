@@ -13,6 +13,7 @@ import {
     DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import {
     Tooltip,
     TooltipContent,
@@ -51,7 +52,7 @@ const NOTIFICATION_CATEGORY_LABELS = {
     'arsip-retensi': 'Retensi',
     distribusi: 'Distribusi',
     'verifikasi-retensi': 'Verifikasi',
-    appraisal: 'Appraisal',
+    appraisal: 'Penilaian',
     penyusutan: 'Penyusutan',
     'penyerahan-permanen': 'Penyerahan',
     peminjaman: 'Peminjaman',
@@ -77,6 +78,9 @@ export function AppHeader() {
     }
 
     const [searchOpen, setSearchOpen] = useState(false)
+    // Panel notifikasi memakai Popover, bukan menu: tombol kategori, filter unit,
+    // dan "tandai semua" harus terjangkau dengan Tab.
+    const [notifOpen, setNotifOpen] = useState(false)
     const [activeTab, setActiveTab] = useState('all') // 'all', 'surat-masuk', 'arsip-retensi'
     const { theme, setTheme, textSize, setTextSize } = useTheme()
 
@@ -116,6 +120,7 @@ export function AppHeader() {
     }
 
     const handleNotificationClick = (notif) => {
+        setNotifOpen(false)
         markAsRead(notif.id)
 
         navigate(notificationRoute(notif, capabilities))
@@ -230,8 +235,8 @@ export function AppHeader() {
                 </DropdownMenu>
 
                 {/* Notifications */}
-                <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
+                <Popover open={notifOpen} onOpenChange={setNotifOpen}>
+                    <PopoverTrigger asChild>
                         <Button
                             variant="ghost"
                             size="icon"
@@ -249,8 +254,8 @@ export function AppHeader() {
                                 </span>
                             )}
                         </Button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end" className="w-[min(24rem,calc(100vw-2rem))] p-0">
+                    </PopoverTrigger>
+                    <PopoverContent align="end" aria-label="Notifikasi" className="w-[min(24rem,calc(100vw-2rem))] p-0">
                         <div className="flex items-center justify-between p-4 pb-2">
                             <div className="flex items-center gap-2">
                                 <div className="p-1.5 rounded-full bg-primary/10 text-primary">
@@ -384,7 +389,7 @@ export function AppHeader() {
                             </div>
                         </div>
 
-                        <DropdownMenuSeparator className="my-0" />
+                        <Separator />
 
                         {loading ? (
                             <div className="flex items-center justify-center py-12">
@@ -424,16 +429,17 @@ export function AppHeader() {
                                 <p className="text-xs mt-1">
                                     {activeTab === 'surat-masuk' ? 'Tidak ada surat masuk yang perlu ditindaklanjuti.' :
                                         activeTab === 'arsip-retensi' ? 'Jadwal retensi arsip aman untuk saat ini.' :
-                                            activeTab === 'workflow' ? 'Distribusi, verifikasi, appraisal, penyusutan, penyerahan, dan peminjaman tidak memerlukan tindakan.' :
+                                            activeTab === 'workflow' ? 'Distribusi, verifikasi, penilaian, penyusutan, penyerahan, dan peminjaman tidak memerlukan tindakan.' :
                                             'Tidak ada notifikasi baru saat ini.'}
                                 </p>
                             </div>
                         ) : (
                             <div className="max-h-[350px] overflow-y-auto scrollbar-thin scrollbar-thumb-border scrollbar-track-transparent">
                                 {filteredNotifications.map((notif) => (
-                                    <DropdownMenuItem
+                                    <button
+                                        type="button"
                                         key={notif.id}
-                                        className="flex items-start gap-3 p-3 cursor-pointer focus:bg-accent/50 mx-2 my-1 rounded-lg border border-transparent hover:border-border/50 transition-colors"
+                                        className="mx-2 my-1 flex w-[calc(100%-1rem)] cursor-pointer items-start gap-3 rounded-lg border border-transparent p-3 text-left transition-colors hover:border-border/50 hover:bg-accent/50 focus-visible:bg-accent/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                                         onClick={() => handleNotificationClick(notif)}
                                     >
                                         <div className={`mt-0.5 flex h-8 w-8 items-center justify-center rounded-full flex-shrink-0 shadow-sm ring-1 ring-black/5 ${notif.type === 'urgent' ? 'bg-red-50 text-red-600 dark:bg-red-950/50 dark:text-red-400' :
@@ -473,20 +479,20 @@ export function AppHeader() {
                                                 </span>
                                             </div>
                                         </div>
-                                    </DropdownMenuItem>
+                                    </button>
                                 ))}
                             </div>
                         )}
 
-                        <DropdownMenuSeparator className="my-0" />
+                        <Separator />
                         <div className="p-2 bg-muted/20">
-                            <DropdownMenuItem className="justify-center text-primary cursor-pointer font-medium text-xs rounded-md hover:bg-primary/5 hover:text-primary transition-colors h-8" onClick={refresh}>
-                                <RefreshCw className="mr-2 h-3 w-3" />
+                            <Button type="button" variant="ghost" className="h-8 w-full justify-center rounded-md text-xs font-medium text-primary hover:bg-primary/5 hover:text-primary" onClick={() => refresh()}>
+                                <RefreshCw aria-hidden="true" className="mr-2 h-3 w-3" />
                                 Perbarui notifikasi
-                            </DropdownMenuItem>
+                            </Button>
                         </div>
-                    </DropdownMenuContent>
-                </DropdownMenu>
+                    </PopoverContent>
+                </Popover>
 
                 {/* User Menu */}
                 <DropdownMenu>

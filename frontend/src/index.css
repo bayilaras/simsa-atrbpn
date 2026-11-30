@@ -163,6 +163,31 @@
   --sidebar-ring: oklch(0.72 0.095 190);
 }
 
+/* Pratinjau cetak (formulir, lembar disposisi) selalu bertema terang: isinya
+   kertas putih, jadi warna tema gelap membuat teks hampir putih di atas putih. */
+.print-layout {
+  color-scheme: light;
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.145 0 0);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.145 0 0);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.145 0 0);
+  --primary: oklch(0.475 0.075 195);
+  --primary-foreground: oklch(0.995 0 0);
+  --secondary: oklch(0.955 0.005 195);
+  --secondary-foreground: oklch(0.285 0.02 210);
+  --muted: oklch(0.962 0.004 195);
+  --muted-foreground: oklch(0.45 0.016 210);
+  --accent: oklch(0.945 0.014 195);
+  --accent-foreground: oklch(0.36 0.055 195);
+  --border: oklch(0.88 0.006 195);
+  --input: oklch(0.88 0.007 195);
+  --ring: oklch(0.475 0.075 195);
+  background: #fff;
+  color: #000;
+}
+
 @layer base {
   html {
     min-width: min(320px, 100%);

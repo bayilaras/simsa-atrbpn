@@ -204,7 +204,7 @@ function PermanentDecisionPicker({ arsipId, value, onChange }) {
 
     return (
         <div className="space-y-2">
-            <Label>Keputusan appraisal Permanen</Label>
+            <Label>Keputusan penilaian Permanen</Label>
             <Select value={value} onValueChange={onChange} disabled={!arsipId || loadedFor !== arsipId || decisions.length === 0}>
                 <SelectTrigger><SelectValue placeholder={loadedFor !== arsipId ? 'Memuat keputusan…' : decisions.length ? 'Pilih keputusan' : 'Belum ada keputusan Permanen'} /></SelectTrigger>
                 <SelectContent>{decisions.map((decision) => <SelectItem key={decision.appraisalDecisionId} value={decision.appraisalDecisionId}>{decision.nomorBerkas || shortId(decision.arsipId)} · keputusan {shortId(decision.appraisalDecisionId)}</SelectItem>)}</SelectContent>
@@ -327,7 +327,7 @@ export default function RetentionGovernance() {
     const events = eventList.rows;
     const transfers = transferList.rows;
     const loadErrors = [
-        appraisalList.error && `Appraisal: ${appraisalList.error.message || 'gagal dimuat'}`,
+        appraisalList.error && `Penilaian: ${appraisalList.error.message || 'gagal dimuat'}`,
         eventList.error && `Peristiwa retensi: ${eventList.error.message || 'gagal dimuat'}`,
         transferList.error && `Penyerahan: ${transferList.error.message || 'gagal dimuat'}`,
     ].filter(Boolean);
@@ -366,7 +366,7 @@ export default function RetentionGovernance() {
     const createAppraisal = async () => {
         const ok = await run(
             () => retentionGovernanceService.createAppraisal(appraisalForm),
-            'Kasus appraisal dibuat',
+            'Kasus penilaian dibuat',
         );
         if (ok) { setAppraisalOpen(false); setAppraisalForm(EMPTY_APPRAISAL); setAppraisalArchive(null); }
     };
@@ -376,12 +376,12 @@ export default function RetentionGovernance() {
             const response = await retentionGovernanceService.getAppraisal(id);
             setSelectedAppraisal(response.data || response);
         } catch (error) {
-            toast({ title: 'Detail appraisal tidak dapat dimuat', description: error.message, variant: 'destructive' });
+            toast({ title: 'Detail penilaian tidak dapat dimuat', description: error.message, variant: 'destructive' });
         }
     };
 
     const submitAppraisal = async () => {
-        const ok = await run(() => retentionGovernanceService.submitAppraisal(selectedAppraisal.id), 'Appraisal diajukan');
+        const ok = await run(() => retentionGovernanceService.submitAppraisal(selectedAppraisal.id), 'Penilaian diajukan');
         if (ok) setSelectedAppraisal(null);
     };
 
@@ -389,12 +389,12 @@ export default function RetentionGovernance() {
         const action = reviewMode === 'approve'
             ? retentionGovernanceService.approveAppraisal
             : retentionGovernanceService.rejectAppraisal;
-        const ok = await run(() => action(selectedAppraisal.id, reviewReason), reviewMode === 'approve' ? 'Appraisal disetujui' : 'Appraisal ditolak');
+        const ok = await run(() => action(selectedAppraisal.id, reviewReason), reviewMode === 'approve' ? 'Penilaian disetujui' : 'Penilaian ditolak');
         if (ok) { setSelectedAppraisal(null); setReviewReason(''); }
     };
 
     const addEvidence = async () => {
-        const ok = await run(() => retentionGovernanceService.addEvidence(selectedAppraisal.id, evidenceForm), 'Bukti appraisal ditambahkan');
+        const ok = await run(() => retentionGovernanceService.addEvidence(selectedAppraisal.id, evidenceForm), 'Bukti penilaian ditambahkan');
         if (ok) {
             setEvidenceForm({ label: '', evidenceUri: '', evidenceSha256: '', mediaType: 'application/pdf' });
             await openAppraisal(selectedAppraisal.id);
@@ -543,7 +543,7 @@ export default function RetentionGovernance() {
         <div className="space-y-6">
             <div>
                 <h1 className="flex items-center gap-2 text-2xl font-bold"><Scale className="h-6 w-6 text-violet-600" /> Tata Kelola Retensi</h1>
-                <p className="text-sm text-muted-foreground">Appraisal manusia, verifikasi pemicu retensi, keputusan per komponen, dan penyerahan arsip permanen.</p>
+                <p className="text-sm text-muted-foreground">Penilaian oleh petugas, verifikasi pemicu retensi, keputusan per komponen, dan penyerahan arsip permanen.</p>
             </div>
 
             <Alert>
@@ -561,7 +561,7 @@ export default function RetentionGovernance() {
 
             <Tabs value={tab} onValueChange={setTab}>
                 <TabsList className="grid w-full grid-cols-3">
-                    <TabsTrigger value="appraisals">Appraisal ({counters.appraisal})</TabsTrigger>
+                    <TabsTrigger value="appraisals">Penilaian ({counters.appraisal})</TabsTrigger>
                     <TabsTrigger value="events">Pemicu Retensi ({counters.events})</TabsTrigger>
                     <TabsTrigger value="transfers">Penyerahan Permanen ({counters.transfers})</TabsTrigger>
                 </TabsList>
@@ -575,7 +575,7 @@ export default function RetentionGovernance() {
                                     <SelectTrigger className="w-44"><SelectValue /></SelectTrigger>
                                     <SelectContent><SelectItem value="all">Semua status</SelectItem><SelectItem value="open">Draft</SelectItem><SelectItem value="in_review">Menunggu telaah</SelectItem><SelectItem value="approved">Disetujui</SelectItem><SelectItem value="rejected">Ditolak</SelectItem></SelectContent>
                                 </Select>
-                                {canOperate && <Button onClick={() => setAppraisalOpen(true)}><Plus className="mr-2 h-4 w-4" />Buat appraisal</Button>}
+                                {canOperate && <Button onClick={() => setAppraisalOpen(true)}><Plus className="mr-2 h-4 w-4" />Buat penilaian</Button>}
                             </div>
                         </CardHeader>
                         <CardContent className="px-0 sm:px-6">
@@ -606,7 +606,7 @@ export default function RetentionGovernance() {
                 </TabsContent>
             </Tabs>
 
-            <Dialog open={appraisalOpen} onOpenChange={setAppraisalOpen}><DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl"><DialogHeader><DialogTitle>Buat kasus appraisal</DialogTitle><DialogDescription>Gunakan untuk JRA manual, Dinilai Kembali, atau pengecualian komponen.</DialogDescription></DialogHeader><div className="grid gap-4 py-4">
+            <Dialog open={appraisalOpen} onOpenChange={setAppraisalOpen}><DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl"><DialogHeader><DialogTitle>Buat kasus penilaian</DialogTitle><DialogDescription>Gunakan untuk JRA manual, Dinilai Kembali, atau pengecualian komponen.</DialogDescription></DialogHeader><div className="grid gap-4 py-4">
                 <ArchivePicker
                     value={appraisalForm.arsipId}
                     onChange={(arsipId) => {
@@ -705,17 +705,17 @@ export default function RetentionGovernance() {
                                 </div>
                             )}
                             {selectedAppraisal.status === 'open' && selectedAppraisal.assessorId !== user?.id && (
-                                <Alert><AlertTitle>Mode baca</AlertTitle><AlertDescription>Hanya assessor pembuat kasus yang dapat menambah bukti dan mengajukan appraisal ini.</AlertDescription></Alert>
+                                <Alert><AlertTitle>Mode baca</AlertTitle><AlertDescription>Hanya assessor pembuat kasus yang dapat menambah bukti dan mengajukan penilaian ini.</AlertDescription></Alert>
                             )}
 
                             {selectedAppraisal.status === 'in_review' && canOperate && (
                                 <div className="grid gap-2 rounded border p-3">
                                     {selectedAppraisal.assessorId === user?.id && (
-                                        <Alert variant="destructive"><AlertTitle>Pemisahan tugas</AlertTitle><AlertDescription>Assessor tidak boleh menelaah appraisal yang dibuatnya sendiri.</AlertDescription></Alert>
+                                        <Alert variant="destructive"><AlertTitle>Pemisahan tugas</AlertTitle><AlertDescription>Assessor tidak boleh menelaah penilaian yang dibuatnya sendiri.</AlertDescription></Alert>
                                     )}
                                     <Select value={reviewMode} onValueChange={setReviewMode}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="approve">Setujui</SelectItem><SelectItem value="reject">Tolak</SelectItem></SelectContent></Select>
                                     <Textarea placeholder="Alasan keputusan reviewer (minimal 10 karakter)" value={reviewReason} onChange={(e) => setReviewReason(e.target.value)} />
-                                    <Button onClick={finalizeAppraisal} disabled={saving || reviewReason.trim().length < 10 || selectedAppraisal.assessorId === user?.id}>{reviewMode === 'approve' ? 'Setujui appraisal' : 'Tolak appraisal'}</Button>
+                                    <Button onClick={finalizeAppraisal} disabled={saving || reviewReason.trim().length < 10 || selectedAppraisal.assessorId === user?.id}>{reviewMode === 'approve' ? 'Setujui penilaian' : 'Tolak penilaian'}</Button>
                                 </div>
                             )}
                         </div>
@@ -818,7 +818,7 @@ export default function RetentionGovernance() {
                 <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
                     <DialogHeader>
                         <DialogTitle>Buat manifest penyerahan</DialogTitle>
-                        <DialogDescription>Hanya arsip dengan keputusan appraisal Permanen efektif dan objek digital yang sudah bersih serta lolos fixity.</DialogDescription>
+                        <DialogDescription>Hanya arsip dengan keputusan penilaian Permanen efektif dan objek digital yang sudah bersih serta lolos fixity.</DialogDescription>
                     </DialogHeader>
                     <div className="grid gap-3 py-4">
                         {transferForm.supersedesManifestId && (
