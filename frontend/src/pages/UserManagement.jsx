@@ -51,6 +51,7 @@ import { useAuth } from '@/context/AuthContext';
 import userManagementService from '@/services/user-management.service';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { getRoleMandatedUnitKerjaId, resolveManagedUserUnitKerjaId } from '@/lib/unit-kerja-scope';
+import { dataSudahBerubah, PESAN_DATA_SUDAH_BERUBAH, versiDimuat } from '@/lib/data-sudah-berubah';
 
 const ROLE_COLORS = {
     'admin_unit': 'bg-blue-100 dark:bg-blue-500/15 text-blue-800 dark:text-blue-300 border-blue-200',
@@ -241,6 +242,8 @@ export default function UserManagement() {
                 isActive: editData.isActive,
                 jabatan: editData.jabatan || null,
                 nip: editData.nip || null,
+                // Perubahan admin lain sejak lembar dibuka tidak ditimpa.
+                ...versiDimuat(editingUser.updatedAt),
             });
             setEditOpen(false);
             toast({ title: 'Data pengguna berhasil diperbarui' });
@@ -250,7 +253,9 @@ export default function UserManagement() {
             toast({
                 variant: 'destructive',
                 title: 'Gagal memperbarui pengguna',
-                description: pesanGalat(err, 'Perubahan belum tersimpan. Coba lagi.'),
+                description: dataSudahBerubah(err)
+                    ? PESAN_DATA_SUDAH_BERUBAH
+                    : pesanGalat(err, 'Perubahan belum tersimpan. Coba lagi.'),
             });
         } finally {
             setSaving(false);

@@ -444,6 +444,23 @@ describe('updateStorageLocationSchema', () => {
         const result = updateStorageLocationSchema.safeParse({ name: 'New Name' });
         expect(result.success).toBe(true);
     });
+
+    it('accepts null to clear a box capacity, and still coerces a number', () => {
+        expect(updateStorageLocationSchema.parse({ capacity: null })).toEqual({ capacity: null });
+        expect(updateStorageLocationSchema.parse({ capacity: '40' })).toEqual({ capacity: 40 });
+        expect(updateStorageLocationSchema.parse({})).toEqual({});
+    });
+
+    it('still rejects zero and negative capacity', () => {
+        expect(updateStorageLocationSchema.safeParse({ capacity: 0 }).success).toBe(false);
+        expect(updateStorageLocationSchema.safeParse({ capacity: -3 }).success).toBe(false);
+    });
+
+    it('create still does not accept null capacity', () => {
+        expect(createStorageLocationSchema.safeParse({
+            unitKerjaId: 'unit-a', code: 'B1', name: 'Box', level: 'box', parentId: validUUID, capacity: null,
+        }).success).toBe(false);
+    });
 });
 
 // ==================== Archive Lending Schemas ====================

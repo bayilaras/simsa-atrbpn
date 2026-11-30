@@ -167,7 +167,7 @@ describe('ArsipDetail - Ubah Metadata', () => {
         expect(tombolUbah().length).toBeGreaterThan(0)
         tombolUbah().forEach(button => expect(button).toBeDisabled())
         const alasan = document.getElementById('alasan-metadata-dikunci')
-        expect(alasan).toHaveTextContent('Persetujuan Akses Rekod')
+        expect(alasan).toHaveTextContent('Persetujuan Akses Arsip')
         expect(alasan).toHaveTextContent('"Tayang saja"')
         expect(tombolRekonsiliasiSamping()).toBeDisabled()
         expect(tombolRekonsiliasiSamping()).toHaveAttribute('title', expect.stringContaining('Tayang dan kelola'))

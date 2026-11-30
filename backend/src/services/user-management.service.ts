@@ -13,6 +13,7 @@ import {
 } from '../utils/errors.js';
 import { lockAuthorizationMandatesExclusive } from '../utils/authorization-mandate-lock.js';
 import { ASSIGNABLE_ROLES, KNOWN_ROLES } from '../config/permissions.js';
+import { pastikanBelumBerubah } from '../utils/versi-rekaman.js';
 
 export interface UserFilters {
     search?: string;
@@ -31,6 +32,8 @@ export interface UpdateUserData {
     nip?: string | null;
     /** Sent only by the approval dialog after the owner of the email was confirmed. */
     ownerConfirmed?: boolean;
+    /** updatedAt the edit form loaded; a change by someone else since then is refused (409). */
+    expectedUpdatedAt?: Date;
 }
 
 export const PENDING_APPROVAL_CONFIRMATION_MESSAGE =
@@ -366,6 +369,9 @@ export const userManagementService = {
                 .limit(1)
                 .for('update'))[0];
         if (!existingUser) return null;
+        // The row is locked: a change by another administrator since the form
+        // was opened is not overwritten.
+        pastikanBelumBerubah(existingUser.updatedAt, data.expectedUpdatedAt);
 
         // Approving a pending identity is an explicit mandate decision. Never
         // infer the role from a supplied unit or reuse a legacy pending unit.

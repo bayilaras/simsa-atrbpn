@@ -164,15 +164,13 @@ describe('kapasitas box', () => {
         await waitFor(() => expect(mocks.update).toHaveBeenCalledWith('box-a', expect.objectContaining({ capacity: 40 }), 'ditjen'))
     })
 
-    it('kapasitas yang dikosongkan diberitahukan, bukan diam-diam tidak tersimpan', async () => {
+    it('kapasitas yang dikosongkan dikirim sebagai null (tanpa batas)', async () => {
+        mocks.update.mockResolvedValue({})
         await bukaEditBox()
         fireEvent.change(screen.getByLabelText('Kapasitas'), { target: { value: '' } })
         fireEvent.click(screen.getByRole('button', { name: 'Simpan Perubahan' }))
-        await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith(expect.objectContaining({
-            variant: 'destructive', title: 'Kapasitas belum dapat dikosongkan',
-        })))
-        expect(mocks.update).not.toHaveBeenCalled()
-        expect(screen.getByRole('button', { name: 'Simpan Perubahan' })).toBeInTheDocument()
+        await waitFor(() => expect(mocks.update).toHaveBeenCalledWith('box-a', expect.objectContaining({ capacity: null }), 'ditjen'))
+        expect(mocks.toast).not.toHaveBeenCalledWith(expect.objectContaining({ variant: 'destructive' }))
     })
 
     it('kapasitas nol ditolak sebelum dikirim', async () => {

@@ -291,23 +291,15 @@ export default function StorageLocations() {
             toast({ variant: 'destructive', title: 'Kapasitas tidak valid', description: kapasitas.galat })
             return
         }
-        // Server belum dapat mengosongkan kapasitas yang sudah terisi. Daripada
-        // diam-diam tidak tersimpan, pengguna diberi tahu.
-        if (kapasitas.kosong && editMode && currentItem?.capacity != null && formData.level === 'box') {
-            toast({
-                variant: 'destructive',
-                title: 'Kapasitas belum dapat dikosongkan',
-                description: `Kapasitas box ini ${currentItem.capacity}. Isi jumlah maksimum arsip (minimal 1), atau biarkan nilai lama.`,
-            })
-            return
-        }
+        // Mengosongkan kapasitas box yang pernah diisi mengirim null (tanpa batas).
+        // Untuk lokasi baru, isian kosong cukup tidak dikirim.
+        const kosongkanKapasitas = kapasitas.kosong && editMode && currentItem?.capacity != null && formData.level === 'box'
         setSaving(true)
         try {
             const data = {
                 ...formData,
                 unitKerjaId,
-                // Kapasitas kosong tidak dikirim (server menolak null).
-                capacity: kapasitas.kosong ? undefined : kapasitas.nilai,
+                capacity: kosongkanKapasitas ? null : (kapasitas.kosong ? undefined : kapasitas.nilai),
             }
 
             if (editMode && currentItem) {

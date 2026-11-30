@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MemoryRouter } from 'react-router-dom'
 import UserManagement from './UserManagement'
+import { PESAN_DATA_SUDAH_BERUBAH } from '@/lib/data-sudah-berubah'
 
 const state = vi.hoisted(() => ({
     user: { id: 'sa', role: 'super_admin' },
@@ -70,6 +71,18 @@ describe('pesan galat pengelolaan pengguna', () => {
         fireEvent.click(await screen.findByRole('button', { name: /Simpan Perubahan/ }))
         await waitFor(() => expect(state.toast).toHaveBeenCalledWith({
             variant: 'destructive', title: 'Gagal memperbarui pengguna', description: 'Unit kerja wajib untuk admin unit.',
+        }))
+    })
+
+    it('Ubah Peran/Unit mengirim versi yang dimuat; perubahan admin lain memakai pesan versi', async () => {
+        const dimuat = '2026-09-14T03:04:05.678Z'
+        state.listUsers.mockResolvedValue({ data: users.map(u => (u.id === 'off-1' ? { ...u, updatedAt: dimuat } : u)), pagination: { total: users.length, totalPages: 1 } })
+        state.updateUser.mockRejectedValue(galatApi(409, { success: false, error: 'DataSudahBerubahError', message: 'Konflik', code: 'DATA_SUDAH_BERUBAH' }))
+        await menu('off@example.test', /Ubah Peran\/Unit/)
+        fireEvent.click(await screen.findByRole('button', { name: /Simpan Perubahan/ }))
+        await waitFor(() => expect(state.updateUser).toHaveBeenCalledWith('off-1', expect.objectContaining({ expectedUpdatedAt: dimuat })))
+        await waitFor(() => expect(state.toast).toHaveBeenCalledWith({
+            variant: 'destructive', title: 'Gagal memperbarui pengguna', description: PESAN_DATA_SUDAH_BERUBAH,
         }))
     })
 

@@ -393,6 +393,42 @@ describe('userManagementService', () => {
             expect(mockDb.execute).toHaveBeenCalledOnce();
         });
 
+        it('refuses with DATA_SUDAH_BERUBAH when another administrator changed the user since the form loaded', async () => {
+            enqueue(
+                [activeSuperAdmin],
+                [{ id: 'u1', role: 'admin_unit', unitKerjaId: 'unit-a', isActive: true, updatedAt: new Date('2026-03-02T10:00:01.000Z') }],
+            );
+
+            await expect(userManagementService.updateUser(
+                'u1',
+                { jabatan: 'Arsiparis', expectedUpdatedAt: new Date('2026-03-02T10:00:00.123Z') },
+                actorContext,
+            )).rejects.toMatchObject({ statusCode: 409, code: 'DATA_SUDAH_BERUBAH' });
+
+            expect(transactionRollbacks).toBe(1);
+            expect(mockDb.update).not.toHaveBeenCalled();
+            expect(auditMocks.logActionOrThrow).not.toHaveBeenCalled();
+        });
+
+        it('saves when the loaded version is unchanged and never writes the version as a column', async () => {
+            const dimuat = new Date('2026-03-02T10:00:00.123Z');
+            const updated = { id: 'u1', role: 'admin_unit', unitKerjaId: 'unit-a', isActive: true, jabatan: 'Arsiparis' };
+            enqueue(
+                [activeSuperAdmin],
+                [{ id: 'u1', role: 'admin_unit', unitKerjaId: 'unit-a', isActive: true, updatedAt: new Date(dimuat) }],
+                [updated],
+                [],
+                [updated],
+            );
+
+            await expect(userManagementService.updateUser('u1', { jabatan: 'Arsiparis', expectedUpdatedAt: dimuat }, actorContext))
+                .resolves.toBeTruthy();
+
+            const set = chainCalls.find(call => call.method === 'set')?.args[0];
+            expect(set).toMatchObject({ jabatan: 'Arsiparis' });
+            expect(set).not.toHaveProperty('expectedUpdatedAt');
+        });
+
         it('rejects a role change while the user is the current approver of a pending letter', async () => {
             enqueue(
                 [activeSuperAdmin],

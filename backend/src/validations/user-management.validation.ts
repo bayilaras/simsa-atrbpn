@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { ASSIGNABLE_ROLES, KNOWN_ROLES } from '../config/permissions.js';
 import { newPasswordProblem } from '../config/password-policy.js';
 import { BATAS_BARIS_HALAMAN, queryInteger } from '../validators/daftar-query.schemas.js';
+import { updatedAtDimuatSchema } from '../validators/schemas.js';
 
 // Valid roles
 const roles = KNOWN_ROLES;
@@ -34,6 +35,8 @@ export const updateUserSchema = z.object({
     // The approval dialog's "Saya sudah memastikan langsung kepada pemilik
     // email ini." Required to give a pending account a role.
     ownerConfirmed: z.boolean().optional(),
+    // The updatedAt the edit form loaded (optimistic concurrency, optional).
+    expectedUpdatedAt: updatedAtDimuatSchema,
 });
 
 // Params with userId. uuid() also accepts upper-case hex; Postgres returns

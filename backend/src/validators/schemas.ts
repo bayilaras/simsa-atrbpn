@@ -46,7 +46,7 @@ const nomorUrutManualSchema = (label: string) => z.preprocess(
  * The updatedAt an edit form loaded (optimistic concurrency). Optional, so a
  * browser still running the previous release saves as before.
  */
-const updatedAtDimuatSchema = z.preprocess(
+export const updatedAtDimuatSchema = z.preprocess(
     value => value === null || value === '' ? undefined : value,
     z.coerce.date('Versi data tidak dikenali. Muat ulang halaman, lalu ulangi perubahan Anda.').optional(),
 );
@@ -696,6 +696,7 @@ export const updateDosirSchema = z.object({
     kategori: z.string().max(100).optional().nullable(),
     tanggalMulai: dateSchema.optional().nullable(),
     tanggalSelesai: dateSchema.optional().nullable(),
+    expectedUpdatedAt: updatedAtDimuatSchema,
 }).refine(data => !data.tanggalMulai || !data.tanggalSelesai || data.tanggalSelesai >= data.tanggalMulai, {
     path: ['tanggalSelesai'],
     message: 'Tanggal selesai tidak boleh sebelum tanggal mulai.',
@@ -856,7 +857,11 @@ export const createStorageLocationSchema = z.object({
 
 export const updateStorageLocationSchema = createStorageLocationSchema
     .partial()
-    .omit({ unitKerjaId: true });
+    .omit({ unitKerjaId: true })
+    .extend({
+        // null mengosongkan kapasitas yang pernah diisi (kolomnya boleh NULL).
+        capacity: z.union([z.null(), z.coerce.number().int().positive()]).optional(),
+    });
 
 export type CreateStorageLocation = z.infer<typeof createStorageLocationSchema>;
 export type UpdateStorageLocation = z.infer<typeof updateStorageLocationSchema>;

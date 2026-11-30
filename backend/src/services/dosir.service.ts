@@ -10,6 +10,7 @@ import {
 import auditLogService, { type CriticalAuditContext } from './audit-log.service.js';
 import { ConflictError, ValidationError } from '../utils/errors';
 import { jakartaYearMonth } from '../utils/jakarta-date.js';
+import { pastikanBelumBerubah } from '../utils/versi-rekaman.js';
 
 interface CreateDosirInput {
     unitKerjaId: string;
@@ -29,6 +30,8 @@ interface UpdateDosirInput {
     kategori?: string;
     tanggalMulai?: string | null;
     tanggalSelesai?: string | null;
+    /** updatedAt yang dimuat formulir; perubahan orang lain sejak itu ditolak 409. */
+    expectedUpdatedAt?: Date;
 }
 
 interface DosirFilters {
@@ -189,14 +192,17 @@ export const dosirService = {
         // Serialize partial edits so validation uses the latest committed pair.
         const before = await findAccessibleDosir(id, unitScope, tx, true);
         if (!before) return undefined;
-        const start = data.tanggalMulai === undefined ? before.tanggalMulai : data.tanggalMulai;
-        const end = data.tanggalSelesai === undefined ? before.tanggalSelesai : data.tanggalSelesai;
+        const { expectedUpdatedAt, ...perubahan } = data;
+        // Baris sudah dikunci: perubahan orang lain sejak formulir dibuka tidak ditimpa.
+        pastikanBelumBerubah(before.updatedAt, expectedUpdatedAt);
+        const start = perubahan.tanggalMulai === undefined ? before.tanggalMulai : perubahan.tanggalMulai;
+        const end = perubahan.tanggalSelesai === undefined ? before.tanggalSelesai : perubahan.tanggalSelesai;
         if (start && end && end < start) {
             throw new ValidationError('Tanggal selesai tidak boleh sebelum tanggal mulai.');
         }
         const [updated] = await tx.update(dosir)
             .set({
-                ...data,
+                ...perubahan,
                 updatedAt: new Date(),
             })
             .where(scopedRecordByIdWhere(
@@ -212,7 +218,7 @@ export const dosirService = {
                 action: 'update',
                 entityType: 'dosir',
                 entityId: id,
-                changes: { before, after: updated, fields: Object.keys(data) },
+                changes: { before, after: updated, fields: Object.keys(perubahan) },
             }, tx);
         }
         return updated;
