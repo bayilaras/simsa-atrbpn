@@ -183,3 +183,21 @@ describe('kapasitas box', () => {
         expect(mocks.update).not.toHaveBeenCalled()
     })
 })
+
+describe('subjudul dialog lokasi', () => {
+    it('dialog edit menyebut lokasi yang diubah, bukan "Buat lokasi penyimpanan baru"', async () => {
+        render(<MemoryRouter><StorageLocations /></MemoryRouter>)
+        await screen.findByText(location.name)
+        fireEvent.click(screen.getByTitle('Edit'))
+        const dialog = await screen.findByRole('dialog')
+        expect(within(dialog).getByText('Ubah data lokasi G1')).toBeInTheDocument()
+        expect(within(dialog).queryByText('Buat lokasi penyimpanan baru')).not.toBeInTheDocument()
+    })
+
+    it('dialog tambah lokasi tanpa induk tetap memakai subjudul lama', async () => {
+        render(<MemoryRouter><StorageLocations /></MemoryRouter>)
+        await screen.findByText(location.name)
+        fireEvent.click(screen.getByRole('button', { name: 'Tambah Lokasi' }))
+        expect(await screen.findByText('Buat lokasi penyimpanan baru')).toBeInTheDocument()
+    })
+})
