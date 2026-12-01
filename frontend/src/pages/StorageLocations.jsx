@@ -563,7 +563,9 @@ export default function StorageLocations() {
                             {editMode ? 'Edit Lokasi' : parentItem ? `Tambah ${LEVEL_CONFIG[formData.level]?.label}` : 'Tambah Lokasi Baru'}
                         </DialogTitle>
                         <DialogDescription>
-                            {parentItem ? `Di dalam: ${parentItem.code} - ${parentItem.name}` : 'Buat lokasi penyimpanan baru'}
+                            {editMode
+                                ? `Ubah data lokasi ${currentItem?.code ?? ''}`.trim()
+                                : parentItem ? `Di dalam: ${parentItem.code} - ${parentItem.name}` : 'Buat lokasi penyimpanan baru'}
                         </DialogDescription>
                     </DialogHeader>
 
