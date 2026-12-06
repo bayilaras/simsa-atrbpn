@@ -9,7 +9,7 @@ Panduan lengkap cara mengelola surat keluar di SIMSA.
 ### Langkah 1: Buka Menu Surat Keluar
 
 1. Di sidebar, klik menu **Surat** (ada ikon ▼).
-2. Sub-menu akan terbuka, klik **Surat Keluar**. Angka di samping menu ini menunjukkan jumlah surat yang menunggu keputusan kamu sebagai penyetuju.
+2. Sub-menu akan terbuka, klik **Surat Keluar**. Angka di samping menu ini menunjukkan jumlah surat yang menunggu keputusan Anda sebagai penyetuju.
 
 ### Langkah 2: Lihat Daftar Surat
 
@@ -36,7 +36,7 @@ Tabel daftar surat keluar mirip dengan surat masuk, dengan perbedaan:
 Di pojok kanan atas, pilih salah satu:
 
 - **Buat Surat Inisiatif** untuk surat tanpa surat masuk induk. Panah di sampingnya membuka pilihan jenis naskah (Nota Dinas, Surat Edaran, Surat Undangan, Keputusan, Surat Tugas, **Lainnya…**).
-- **Tindak Lanjut Surat Masuk…** (di menu panah yang sama) untuk membalas atau menindaklanjuti surat yang sudah tercatat. Formulir baru terbuka dan langsung meminta kamu memilih surat yang ditindaklanjuti.
+- **Tindak Lanjut Surat Masuk…** (di menu panah yang sama) untuk membalas atau menindaklanjuti surat yang sudah tercatat. Formulir baru terbuka dan langsung meminta Anda memilih surat yang ditindaklanjuti.
 
 Kolom ekspor **Asal Naskah** mencatat pilihan ini.
 
@@ -63,14 +63,16 @@ Kolom ekspor **Asal Naskah** mencatat pilihan ini.
 
 Di bagian lampiran tertulis *Catatan: Link dokumen dan berkas tidak wajib diisi.* Selama keduanya kosong, tampil petunjuk *Surat dapat disimpan tanpa lampiran; hasil pindai dapat ditambahkan lewat menu Edit Surat selama surat masih draf atau ditolak (sebelum diajukan untuk persetujuan).* Link dokumen yang bukan alamat lengkap ditolak dengan pesan *Link dokumen harus berupa alamat lengkap, misalnya https://contoh.go.id/berkas*.
 
-Bila operator mengaktifkan pengisian dari berkas, di atas form tampil kotak **Punya PDF suratnya?**. Klik **Pilih berkas PDF**, tunggu **Isian terbaca dari berkas** tampil, periksa, lalu klik **Isi formulir** untuk mengisi Naskah Dinas, Nomor Surat, Tanggal Surat, Perihal, dan Kepada yang masih kosong. Isian yang sudah diketik tidak diubah, Sifat Surat dan Klasifikasi Keamanan tidak pernah diisi dari berkas, dan PDF hasil pindai tanpa teks tidak dapat dibaca. Cara kerjanya sama dengan [surat masuk](surat-masuk.md#mengisi-form-dari-berkas-pdf-bila-tersedia).
+Bila operator mengaktifkan pengisian dari berkas, di atas form tampil kotak **Punya PDF suratnya?**. Klik **Pilih berkas PDF**, tunggu **Isian terbaca dari berkas** tampil, periksa, lalu klik **Isi formulir** untuk mengisi Naskah Dinas, Nomor Surat, Tanggal Surat, Perihal, dan Kepada yang masih kosong. Isian yang sudah diketik tidak diubah, Sifat Surat dan Klasifikasi Keamanan tidak pernah diisi dari berkas, dan PDF hasil pindai tanpa teks akan menampilkan tips mengaktifkan **Searchable PDF / OCR** di pengaturan scanner kantor. Cara kerjanya sama dengan [surat masuk](surat-masuk.md#mengisi-form-dari-berkas-pdf-bila-tersedia).
 
-### Langkah 3: Simpan
+### Langkah 3: Simpan (atau Simpan & Ajukan Persetujuan dalam 1 Langkah)
 
-1. Periksa kembali data.
-2. Klik tombol **"Simpan"**. Bila ada berkas PDF, kemajuan unggah tampil di bilah tombol, misalnya *Mengunggah berkas: 45%*.
-3. Bila **No. Urut** yang diisi lebih dari 100 di atas nomor otomatis berikutnya, SIMSA bertanya **Simpan dengan nomor ini?**; pilih **Ubah nomor** bila salah ketik.
-4. Surat keluar baru akan muncul di daftar dengan status **Draft**.
+1. Periksa kembali data dan pastikan berkas PDF (jika ada) sudah dilampirkan.
+2. Pilih tombol simpan sesuai kebutuhan:
+   - **Simpan** — menyimpan surat keluar sebagai **Draft** lalu kembali ke daftar surat.
+   - **Simpan & Ajukan Persetujuan** *(hemat klik)* — menyimpan surat keluar sebagai Draft lalu **langsung membuka halaman detail beserta dialog Ajukan Persetujuan** agar Anda bisa langsung memilih penyetuju dalam satu alur.
+3. Bila ada berkas PDF, kemajuan unggah tampil di bilah tombol, misalnya *Mengunggah berkas: 45%*.
+4. Bila **No. Urut** yang diisi lebih dari 100 di atas nomor otomatis berikutnya, SIMSA bertanya **Simpan dengan nomor ini?**; pilih **Ubah nomor** bila salah ketik.
 
 Selama formulir belum disimpan, isiannya disimpan sementara di tab peramban ini. Bila sesi berakhir atau halaman dimuat ulang, buka lagi formulir di tab yang sama dan pilih **Pulihkan isian**; berkas PDF perlu dipilih ulang. Isian boleh memuat tanda kurung sudut, misalnya `<e-Office>`; teks disimpan seperti diketik.
 
@@ -94,17 +96,17 @@ Pembuat tidak boleh menjadi penyetuju suratnya sendiri, juga bila surat itu diaj
 
 Bila belum ada administrator aktif lain pada unit surat, tampil keterangan *Belum ada administrator aktif lain yang dapat menjadi penyetuju pada unit ini.* Minta Super Admin menyiapkan akun penyetuju.
 
-### Menemukan Surat yang Menunggu Keputusan Kamu
+### Menemukan Surat yang Menunggu Keputusan Anda
 
 - **Dashboard** (admin) menampilkan baris *N surat keluar menunggu keputusan Anda* dengan tombol **Tinjau surat yang menunggu**.
 - Halaman Surat Keluar menampilkan kartu kuning *N surat menunggu keputusan Anda* berisi tombol menuju surat tersebut dan tombol **Tampilkan semua di daftar**.
-- Bila kartu itu menyebut ada surat yang tidak tampil di daftar, tingkat keamanan surat itu di atas kewenangan kamu. Surat itu baru dapat dibuka, disetujui, atau ditolak setelah kamu memperoleh persetujuan akses dari Super Admin.
-- Surat berkelas Terbatas yang menunggu keputusan kamu juga hanya dapat disetujui atau ditolak bila kamu dapat membukanya. Bila halaman surat menampilkan *Perlu persetujuan akses*, klik **Minta Akses** lebih dulu; tanpa itu, **Setujui (N)** pada daftar menolak surat tersebut dengan alasannya.
+- Bila kartu itu menyebut ada surat yang tidak tampil di daftar, tingkat keamanan surat itu di atas kewenangan Anda. Surat itu baru dapat dibuka, disetujui, atau ditolak setelah Anda memperoleh persetujuan akses dari Super Admin.
+- Surat berkelas Terbatas yang menunggu keputusan Anda juga hanya dapat disetujui atau ditolak bila Anda dapat membukanya. Bila halaman surat menampilkan *Perlu persetujuan akses*, klik **Minta Akses** lebih dulu; tanpa itu, **Setujui (N)** pada daftar menolak surat tersebut dengan alasannya.
 
 ### Mengajukan atau Menyetujui Beberapa Surat Sekaligus
 
 1. Di daftar Surat Keluar, centang kotak pilih pada baris surat, atau **Pilih semua di halaman ini**.
-2. Pada bilah **Tindakan untuk surat terpilih**, klik **Ajukan Persetujuan (N)** untuk surat Draft atau Perlu Perbaikan buatan kamu (satu penyetuju untuk semuanya), atau **Setujui (N)** untuk surat yang menunggu keputusan kamu.
+2. Pada bilah **Tindakan untuk surat terpilih**, klik **Ajukan Persetujuan (N)** untuk surat Draft atau Perlu Perbaikan buatan Anda (satu penyetuju untuk semuanya), atau **Setujui (N)** untuk surat yang menunggu keputusan Anda.
 3. Baca hasilnya: jumlah yang berhasil dan alasan penolakan untuk tiap surat yang gagal.
 
 Satu kali tindakan paling banyak 100 surat. **Batalkan pilihan** mengosongkan centang.
@@ -122,7 +124,7 @@ Alur ini adalah persetujuan proses internal. SIMSA tidak membuat tanda tangan el
 ## Membuat Surat Keluar sebagai Balasan
 
 :::tip Balasan langsung dari surat masuk
-Selain membuat surat keluar baru, kamu bisa langsung **membalas surat masuk** dari halaman detailnya. Data form akan otomatis terisi!
+Selain membuat surat keluar baru, Anda bisa langsung **membalas surat masuk** dari halaman detailnya. Data form akan otomatis terisi!
 :::
 
 ### Cara Cepat (dari Detail Surat Masuk):
@@ -146,9 +148,9 @@ Untuk panduan lengkap, lihat bagian [Membalas Surat Masuk](surat-masuk.md#membal
 2. Lihat informasi lengkap surat, berkas, panel **Alur Surat**, dan kartu **Tunjuk Silang**.
 3. Lihat status serta riwayat persetujuan pada kartu **Status** dan **Alur Persetujuan**.
 4. Gunakan aksi yang tersedia sesuai role dan status: **Edit Surat** untuk Draft atau Perlu Perbaikan, **Setujui/Tolak** untuk penyetuju yang ditunjuk, dan **Arsipkan** setelah Disetujui.
-5. Tombol **Tindak Lanjut** membuka menu yang sama seperti pada detail surat masuk; pilihan yang tampil mengikuti kewenangan kamu atas surat itu. **Saya Balas** dan **Buat Nota Dinas** membuka form **Tambah Surat Keluar** dengan **Nomor Referensi** surat ini sudah terisi. **Buat ND Penjelas** hanya tampil pada surat keluar berjenis Keputusan. **Tautkan ke Rangkaian** dijelaskan di [Rangkaian Surat](rangkaian-surat.md#menautkan-surat-ke-rangkaian).
+5. Tombol **Tindak Lanjut** membuka menu yang sama seperti pada detail surat masuk; pilihan yang tampil mengikuti kewenangan Anda atas surat itu. **Saya Balas** dan **Buat Nota Dinas** membuka form **Tambah Surat Keluar** dengan **Nomor Referensi** surat ini sudah terisi. **Buat ND Penjelas** hanya tampil pada surat keluar berjenis Keputusan. **Tautkan ke Rangkaian** dijelaskan di [Rangkaian Surat](rangkaian-surat.md#menautkan-surat-ke-rangkaian).
 
-Surat berkelas Terbatas atau lebih tinggi yang belum boleh kamu buka menampilkan halaman **Perlu persetujuan akses** dengan tombol **Minta Akses**. Caranya sama seperti pada [Surat Masuk](surat-masuk.md#jika-tampil-perlu-persetujuan-akses).
+Surat berkelas Terbatas atau lebih tinggi yang belum boleh Anda buka menampilkan halaman **Perlu persetujuan akses** dengan tombol **Minta Akses**. Caranya sama seperti pada [Surat Masuk](surat-masuk.md#jika-tampil-perlu-persetujuan-akses).
 
 ---
 
@@ -158,7 +160,7 @@ Edit dan hapus hanya tersedia bagi admin berwenang ketika surat masih **Draft** 
 
 Untuk menghapus, pilih **Hapus Surat** dari menu tiga titik (⋯). Dialog **Hapus Surat Keluar?** menjelaskan *Surat akan hilang dari semua daftar. Hanya Super Admin yang dapat memulihkannya.* Isi **Alasan penghapusan** (minimal 10 karakter), lalu klik **Hapus**. Super Admin dapat memulihkan surat dari tab **Surat Terhapus** dengan nomor urut dan nomor surat semula; caranya sama seperti [Memulihkan Surat yang Terhapus](surat-masuk.md#memulihkan-surat-yang-terhapus) pada Surat Masuk.
 
-Bila tanggal surat diubah ke tahun lain, surat mendapat nomor urut baru di tahun itu dan nomor surat yang dibuat otomatis ikut diperbarui. Bila surat sudah diubah orang lain sejak kamu membukanya, penyimpanan ditolak dengan pesan *Data ini sudah diubah pengguna lain sejak Anda membukanya…*; klik **Muat ulang**, lalu ulangi perubahan.
+Bila tanggal surat diubah ke tahun lain, surat mendapat nomor urut baru di tahun itu dan nomor surat yang dibuat otomatis ikut diperbarui. Bila surat sudah diubah orang lain sejak Anda membukanya, penyimpanan ditolak dengan pesan *Data ini sudah diubah pengguna lain sejak Anda membukanya…*; klik **Muat ulang**, lalu ulangi perubahan.
 
 Klasifikasi keamanan Rahasia atau Sangat Rahasia yang sudah tersimpan boleh dipertahankan saat mengedit. Bila diganti lalu disimpan, kelas itu hanya dapat dipilih kembali oleh Super Admin.
 

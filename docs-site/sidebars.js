@@ -2,10 +2,11 @@
 const sidebars = {
   panduanSidebar: [
     'index',
+    'mulai-cepat',
     'mulai-inventaris-internal',
-    'profil-aplikasi-internal',
-    'panduan-pengguna',
-    'perubahan-november-2026',
+    'pemecahan-masalah',
+    'glosarium',
+    'perubahan-desember-2026',
     {
       type: 'category',
       label: '🔐 Akses SIMSA',
@@ -82,7 +83,16 @@ const sidebars = {
         'administrasi/privasi-backup-google-drive',
       ],
     },
+    {
+      type: 'category',
+      label: '📚 Referensi Lengkap & Arsip',
+      items: [
+        'panduan-pengguna',
+        'profil-aplikasi-internal',
+        'perubahan-november-2026',
+      ],
+    },
   ],
 };
 
-export default sidebars;
+module.exports = sidebars;

@@ -78,7 +78,7 @@ Bila belum ada arsip inaktif untuk filter yang dipilih, Formulir 6 tidak diunduh
 
 ### Langkah 1: Buka Arsip
 
-Pada baris arsip, klik menu tiga titik (⋯) lalu pilih **Detail Arsip**. Kamu juga dapat mengeklik uraian berkas untuk melihat pratinjau, lalu membuka detailnya dari sana.
+Pada baris arsip, klik menu tiga titik (⋯) lalu pilih **Detail Arsip**. Anda juga dapat mengeklik uraian berkas untuk melihat pratinjau, lalu membuka detailnya dari sana.
 
 ### Langkah 2: Lihat Halaman Detail
 
@@ -115,7 +115,7 @@ Bagian **Kemajuan Masa Aktif** pada tab **Retensi & Lokasi** baru tampil setelah
 
 ### Jika Tampil "Perlu persetujuan akses"
 
-Arsip berkelas Terbatas atau lebih tinggi yang belum boleh kamu buka menampilkan halaman **Perlu persetujuan akses**. Klik **Minta Akses** untuk mengajukan permohonan yang sudah terisi untuk arsip itu, lalu pantau statusnya di menu **Persetujuan Akses Arsip**. Bila tampil **Arsip Tidak Ditemukan**, arsip itu milik unit lain, di atas kewenangan kelas peran kamu, atau memang tidak ada.
+Arsip berkelas Terbatas atau lebih tinggi yang belum boleh Anda buka menampilkan halaman **Perlu persetujuan akses**. Klik **Minta Akses** untuk mengajukan permohonan yang sudah terisi untuk arsip itu, lalu pantau statusnya di menu **Persetujuan Akses Arsip**. Bila tampil **Arsip Tidak Ditemukan**, arsip itu milik unit lain, di atas kewenangan kelas peran Anda, atau memang tidak ada.
 
 ---
 
@@ -188,7 +188,7 @@ Admin Unit Kerja hanya dapat memilih klasifikasi keamanan Biasa/Terbuka atau Ter
 
 *Contoh tampilan: dialog Arsipkan Surat. Centang pernyataan di bagian bawah sebelum menekan Simpan Arsip.*
 
-Kamu bisa mengarsipkan surat dari daftar surat (menu tiga titik ⋯, lalu **Arsipkan**) atau dari halaman detail surat masuk/keluar. Surat keluar baru dapat diarsipkan setelah [disetujui admin lain](../manajemen-surat/surat-keluar.md#persetujuan-internal-surat-keluar).
+Anda bisa mengarsipkan surat dari daftar surat (menu tiga titik ⋯, lalu **Arsipkan**), dari halaman detail surat masuk/keluar, atau langsung dari tombol **Simpan & Arsipkan** saat menambah surat masuk baru. Surat keluar baru dapat diarsipkan setelah [disetujui admin lain](../manajemen-surat/surat-keluar.md#persetujuan-internal-surat-keluar).
 
 1. Klik **"Arsipkan"**. Dialog **Arsipkan Surat** terbuka.
 2. Isi **Identifikasi Berkas**: Nomor Berkas, **Klasifikasi Arsip & Jadwal Retensi**, Uraian Informasi Berkas, Unit Pengolah, dan Kurun Waktu.
@@ -204,7 +204,7 @@ Bila kotak pernyataan belum dicentang, tampil pesan *Centang pernyataan di atas 
 
 Isian dialog **Arsipkan Surat** yang belum disimpan disimpan sementara di tab peramban yang sama. Bila sesi berakhir atau halaman dimuat ulang, buka lagi dialog untuk surat yang sama lalu pilih **Pulihkan isian**. Tombol **Batal**, tombol tutup, atau tombol Esc membuang isian dialog.
 
-Hal yang sama berlaku untuk **Impor CSV** arsip: dialognya menampilkan *Impor arsip bersifat permanen.* dan tombol **Impor data valid** baru aktif setelah kamu mencentang *Saya sudah memeriksa pratinjau dan memahami bahwa impor ini permanen.*
+Hal yang sama berlaku untuk **Impor CSV** arsip: dialognya menyediakan tombol **Unduh Template CSV** untuk contoh format, menampilkan *Impor arsip bersifat permanen.*, dan tombol **Impor data valid** baru aktif setelah Anda mencentang *Saya sudah memeriksa pratinjau dan memahami bahwa impor ini permanen.*
 
 Ketentuan berkas **Impor CSV** arsip:
 

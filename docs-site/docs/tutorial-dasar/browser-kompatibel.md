@@ -30,9 +30,9 @@ Untuk melihat versi peramban, buka menu peramban lalu pilih **Bantuan** dan **Te
 
 ## 💡 Tips
 
-1. **Selalu gunakan versi terbaru** dari browser kamu untuk pengalaman terbaik.
+1. **Selalu gunakan versi terbaru** dari browser Anda untuk pengalaman terbaik.
 2. **Aktifkan JavaScript** — SIMSA membutuhkan JavaScript untuk berjalan.
-3. **Izinkan cookie dan pengalihan halaman** untuk `simsa-frontend.vercel.app` jika kamu menggunakan Login Google. Login Google membuka halaman Google lalu kembali ke SIMSA, tanpa jendela pop-up.
+3. **Izinkan cookie dan pengalihan halaman** untuk `simsa-frontend.vercel.app` jika Anda menggunakan Login Google. Login Google membuka halaman Google lalu kembali ke SIMSA, tanpa jendela pop-up.
 4. **Resolusi layar** yang direkomendasikan minimal **1024 × 768 piksel** (1920 × 1080 lebih ideal).
 5. **Koneksi internet** stabil minimal **1 Mbps**.
 

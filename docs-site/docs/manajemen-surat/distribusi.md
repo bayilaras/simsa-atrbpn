@@ -68,8 +68,8 @@ Surat akan muncul di **Kotak Masuk** halaman Distribusi unit kerja tujuan. Dispo
 
 *Contoh tampilan: Kotak Keluar unit pengirim memperlihatkan status tiap disposisi yang dikirim.*
 
-- **Kotak Masuk** — surat yang didistribusikan kepada unit kamu dan perlu ditindaklanjuti. Centang **Lewat batas waktu** untuk hanya menampilkan yang terlambat.
-- **Kotak Keluar** — surat yang kamu distribusikan ke unit lain.
+- **Kotak Masuk** — surat yang didistribusikan kepada unit Anda dan perlu ditindaklanjuti. Centang **Lewat batas waktu** untuk hanya menampilkan yang terlambat.
+- **Kotak Keluar** — surat yang Anda distribusikan ke unit lain.
 
 Kotak cari di halaman ini hanya menyaring halaman yang sedang ditampilkan.
 
@@ -93,7 +93,7 @@ Gunakan tombol ikon di kolom **Aksi** pada Kotak Masuk:
 | **Selesai** | Sudah diselesaikan |
 | **Ditolak** | Dikembalikan ke pengirim |
 
-Surat yang isinya belum boleh kamu baca tampil sebagai **Dikecualikan**.
+Surat yang isinya belum boleh Anda baca tampil sebagai **Dikecualikan**.
 
 ### Mengekspor Rekap Disposisi
 

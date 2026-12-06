@@ -51,11 +51,11 @@ Di sidebar, klik **Tunjuk Silang** di bawah **Media & Autentikasi**.
 
 | Tanda | Arti |
 |-------|------|
-| **Perlu persetujuan akses** | Dokumen berkelas Terbatas atau lebih tinggi. Dokumen tetap dapat dipilih, tetapi hanya dapat ditelusuri atau ditautkan selama kamu memegang persetujuan akses yang masih berlaku |
+| **Perlu persetujuan akses** | Dokumen berkelas Terbatas atau lebih tinggi. Dokumen tetap dapat dipilih, tetapi hanya dapat ditelusuri atau ditautkan selama Anda memegang persetujuan akses yang masih berlaku |
 | **Tidak dapat ditautkan** | Dokumen tidak dapat dipilih pada dialog tambah |
 | **Dokumen sumber** | Dokumen yang sudah dipilih sebagai sumber, sehingga tidak dapat dipilih lagi sebagai tujuan |
 
-Bila tidak ada hasil, tertulis bahwa tidak ada dokumen yang cocok atau belum ada dokumen dalam jangkauan kamu. Bila pencarian gagal, klik **Coba lagi**.
+Bila tidak ada hasil, tertulis bahwa tidak ada dokumen yang cocok atau belum ada dokumen dalam jangkauan Anda. Bila pencarian gagal, klik **Coba lagi**.
 
 Bila penyimpanan ditolak untuk dokumen berkelas Terbatas atau lebih tinggi, ajukan dahulu persetujuan akses untuk mengelola dokumen itu melalui [Persetujuan Akses](../administrasi/persetujuan-akses.md).
 
@@ -66,10 +66,10 @@ Bila penyimpanan ditolak untuk dokumen berkelas Terbatas atau lebih tinggi, ajuk
 ### Dari Halaman Tunjuk Silang
 
 - Daftar di halaman ini menampilkan setiap hubungan beserta judul atau perihal dokumen, jenisnya, dan nomornya. Klik nama dokumen untuk membuka halaman rincinya.
-- Pada tab **Cari & Telusuri**, pilih jenis dokumen, cari, lalu klik dokumennya. Hasil menampilkan jumlah tunjuk silang yang dapat kamu lihat, dengan arah **Menunjuk Ke** atau **Ditunjuk Oleh**.
-- Dokumen yang tidak boleh kamu baca tampil sebagai *Dokumen lain (tidak dalam jangkauan Anda)* tanpa tautan.
+- Pada tab **Cari & Telusuri**, pilih jenis dokumen, cari, lalu klik dokumennya. Hasil menampilkan jumlah tunjuk silang yang dapat Anda lihat, dengan arah **Menunjuk Ke** atau **Ditunjuk Oleh**.
+- Dokumen yang tidak boleh Anda baca tampil sebagai *Dokumen lain (tidak dalam jangkauan Anda)* tanpa tautan.
 
-Bila tidak ada yang dapat ditampilkan, tertulis **Tidak Ada yang Dapat Ditampilkan**. Untuk dokumen berkelas Terbatas atau lebih tinggi, tunjuk silangnya hanya dapat ditelusuri selama kamu memegang persetujuan akses yang masih berlaku.
+Bila tidak ada yang dapat ditampilkan, tertulis **Tidak Ada yang Dapat Ditampilkan**. Untuk dokumen berkelas Terbatas atau lebih tinggi, tunjuk silangnya hanya dapat ditelusuri selama Anda memegang persetujuan akses yang masih berlaku.
 
 ### Dari Halaman Rinci Surat atau Arsip
 

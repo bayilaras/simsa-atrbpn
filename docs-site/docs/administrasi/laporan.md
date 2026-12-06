@@ -66,11 +66,11 @@ Berkas peminjaman mengikuti penyaring tab Peminjaman: **status** (Semua, Dipinja
 | **Status** | Dipinjam, Terlambat, atau Dikembalikan |
 | **Hari Terlambat** | Jumlah hari lewat jatuh tempo: dihitung sampai hari ini bila belum kembali, sampai tanggal kembali bila sudah kembali; 0 bila tidak terlambat |
 
-Peminjaman arsip yang klasifikasi keamanannya tidak boleh kamu baca tidak tampil di tabel dan tidak ikut ke berkas.
+Peminjaman arsip yang klasifikasi keamanannya tidak boleh Anda baca tidak tampil di tabel dan tidak ikut ke berkas.
 
 #### Aturan umum ekspor
 
-Tombol ekspor hanya tampil bagi pengguna yang berwenang mengekspor. Setiap ekspor dicatat di Audit Log beserta penyaring yang dipakai. Ekspor dibatasi 10.000 baris; bila hasil penyaring lebih banyak, berkas tidak dibuat dan kamu diminta mempersempit penyaring.
+Tombol ekspor hanya tampil bagi pengguna yang berwenang mengekspor. Setiap ekspor dicatat di Audit Log beserta penyaring yang dipakai. Ekspor dibatasi 10.000 baris; bila hasil penyaring lebih banyak, berkas tidak dibuat dan Anda diminta mempersempit penyaring.
 
 Rekap lain yang dapat diekspor: [rekap disposisi](../manajemen-surat/distribusi.md#mengekspor-rekap-disposisi) di halaman Distribusi dan, khusus Super Admin, [Audit Log](audit-log.md#mengekspor-audit-log).
 

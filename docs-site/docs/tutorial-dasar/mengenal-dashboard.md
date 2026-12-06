@@ -1,6 +1,6 @@
 # 📋 Mengenal Dashboard
 
-Setelah berhasil login, halaman pertama yang kamu lihat adalah **Dashboard**. Ini adalah pusat informasi SIMSA yang menampilkan ringkasan semua data.
+Setelah berhasil login, halaman pertama yang Anda lihat adalah **Dashboard (Beranda)**. Ini adalah pusat informasi SIMSA yang menampilkan langkah mulai cepat, tombol pintasan harian, dan ringkasan data unit Anda.
 
 ---
 
@@ -14,18 +14,19 @@ Setelah berhasil login, halaman pertama yang kamu lihat adalah **Dashboard**. In
 Dashboard SIMSA terdiri dari beberapa bagian utama (dari atas ke bawah):
 
 1. **👋 Bagian Salam** — Bagian paling atas, menampilkan salam, tanggal, dan unit kerja. Super Admin bisa memilih unit kerja melalui dropdown.
-2. **📊 Kartu Statistik** — 7 kartu berisi angka ringkasan: Surat Masuk, Surat Keluar, Total Arsip, Arsip Masuk, Arsip Keluar, Arsip Lainnya, dan Perlu Telaah Retensi.
-3. **📈 Grafik Trend** — Grafik garis membandingkan volume surat masuk & keluar selama 12 bulan terakhir.
-4. **📊 Perbandingan Unit Kerja** — Grafik batang horizontal menampilkan volume surat per unit kerja.
-5. **⚡ Tindakan Utama** — Deretan tombol di bawah salam: Catat Surat Masuk, Catat Surat Keluar, Buat Surat Inisiatif, Cari Arsip, Laporan, dan Unggah Massal.
-6. **⚠️ Masa Retensi** — Daftar arsip yang mendekati batas retensi dalam 90 hari (🔴 kritis, 🟡 peringatan, 🔵 informasi).
-7. **📋 Aktivitas Terbaru** — Surat masuk dan keluar terbaru yang dicatat ke sistem.
-8. **🍩 Status Siklus Arsip** *(baru v1.1)* — Donut chart distribusi arsip: Aktif, Inaktif, Kadaluarsa, Belum Ditentukan.
-9. **💿 Jenis Media Arsip** *(baru v1.1)* — Progress bar distribusi per jenis media (kertas, foto, video, audio, elektronik).
-10. **📖 Peminjaman Arsip** *(baru v1.1)* — Jumlah arsip dipinjam dan yang terlambat dikembalikan.
-11. **📋 Pipeline Penyusutan** *(baru v1.1)* — Status 5 tahap alur penyusutan arsip. Hanya tampil bila modul Penyusutan diaktifkan operator.
-12. **🏢 Kapasitas Penyimpanan** *(baru v1.1)* — Utilisasi ruang arsip per gedung.
-13. **🛡️ Arsip Vital & Terjaga** *(baru v1.1)* — Alert arsip belum diproteksi/dilaporkan ke ANRI.
+2. **⚡ Tindakan Utama** — Deretan tombol akses cepat: Catat Surat Masuk, Catat Surat Keluar, Buat Surat Inisiatif, **Disposisi Masuk**, **Lacak Surat**, Cari Arsip, Laporan, dan Unggah Massal (bila aktif).
+3. **🚀 Kartu Mulai Cepat (4 Langkah Harian)** — Ringkasan 4 alur harian tata usaha dengan tombol langsung menuju menunya; bisa disembunyikan setelah Anda terbiasa.
+4. **📊 Kartu Statistik** — 7 kartu berisi angka ringkasan: Surat Masuk, Surat Keluar, Total Arsip, Arsip Masuk, Arsip Keluar, Arsip Lainnya, dan Perlu Telaah Retensi.
+5. **📈 Grafik Trend** — Grafik garis membandingkan volume surat masuk & keluar selama 12 bulan terakhir.
+6. **📊 Perbandingan Unit Kerja** — Grafik batang horizontal menampilkan volume surat per unit kerja.
+7. **⚠️ Masa Retensi** — Daftar arsip yang mendekati batas retensi dalam 90 hari (🔴 kritis, 🟡 peringatan, 🔵 informasi).
+8. **📋 Aktivitas Terbaru** — Surat masuk dan keluar terbaru yang dicatat ke sistem.
+9. **🍩 Status Siklus Arsip** — Donut chart distribusi arsip: Aktif, Inaktif, Kadaluarsa, Belum Ditentukan.
+10. **💿 Jenis Media Arsip** — Progress bar distribusi per jenis media (kertas, foto, video, audio, elektronik).
+11. **📖 Peminjaman Arsip** — Jumlah arsip dipinjam dan yang terlambat dikembalikan.
+12. **📋 Pipeline Penyusutan** — Status 5 tahap alur penyusutan arsip. Hanya tampil bila modul Penyusutan diaktifkan operator.
+13. **🏢 Kapasitas Penyimpanan** — Utilisasi ruang arsip per gedung.
+14. **🛡️ Arsip Vital & Terjaga** — Alert arsip belum diproteksi/dilaporkan ke ANRI.
 :::
 
 ---
@@ -35,9 +36,9 @@ Dashboard SIMSA terdiri dari beberapa bagian utama (dari atas ke bawah):
 ### 1. Bagian Salam
 
 Bagian paling atas halaman:
-- Menampilkan **salam** "Halo, [nama kamu]"
+- Menampilkan **salam** "Halo, [nama Anda]"
 - Menampilkan **tanggal hari ini**
-- Menampilkan **nama unit kerja** kamu (bukan kodenya)
+- Menampilkan **nama unit kerja** Anda (bukan kodenya)
 - Untuk **Super Admin**: ada dropdown untuk memilih unit kerja yang datanya ingin dilihat
 
 ### 2. Kartu Statistik (7 Kartu)
@@ -71,13 +72,19 @@ Deretan tombol di bawah salam untuk akses cepat:
 | 📨 Catat Surat Masuk | Langsung ke form tambah surat masuk (admin) |
 | 📤 Catat Surat Keluar | Langsung ke form tambah surat keluar (admin) |
 | ➕ Buat Surat Inisiatif | Langsung ke form surat keluar tanpa surat masuk induk (admin) |
+| 🔄 Disposisi Masuk | Langsung membuka Kotak Masuk di halaman Distribusi untuk mengecek disposisi ke unit Anda |
+| 🔍 Lacak Surat | Langsung membuka halaman Lacak Surat untuk mencari nomor surat dan rangkaian tindak lanjutnya |
 | 🗂️ Cari Arsip | Langsung ke daftar arsip |
 | 📊 Laporan | Langsung ke halaman laporan |
 | 📁 Unggah Massal | Langsung ke halaman Unggah Massal & OCR. Hanya muncul bila modul Unggah Massal & OCR diaktifkan operator dan unggah file tersedia |
 
 Pengguna yang hanya dapat membaca melihat **Lihat Surat Masuk** dan **Lihat Surat Keluar** sebagai pengganti tombol catat.
 
-Di bawah deretan tombol ini ada bagian **Perlu ditindaklanjuti**. Bagi admin, bagian ini memuat baris *N surat keluar menunggu keputusan Anda* dengan tombol **Tinjau surat yang menunggu** bila ada surat keluar yang diajukan kepada kamu sebagai penyetuju, serta pengingat peminjaman yang terlambat.
+### Kartu Mulai Cepat (4 Langkah Harian)
+
+Bagi admin dan pengguna baru, Beranda menampilkan kartu **Mulai Cepat** berisi 4 langkah ringkas pekerjaan harian (catat surat masuk, kelola disposisi, buat/ajukan surat keluar, dan lacak/arsipkan) beserta tombol langsung menuju tiap halaman. Jika sudah terbiasa, Anda dapat mengeklik tombol sembunyikan pada kartu ini—pilihan tersimpan di peramban dan dapat dibuka kembali kapan saja lewat tombol **Tampilkan Mulai Cepat**.
+
+Di bawah deretan tombol ini ada bagian **Perlu ditindaklanjuti**. Bagi admin, bagian ini memuat baris *N surat keluar menunggu keputusan Anda* dengan tombol **Tinjau surat yang menunggu** bila ada surat keluar yang diajukan kepada Anda sebagai penyetuju, serta pengingat peminjaman yang terlambat.
 
 ### 6. Masa Retensi
 
@@ -97,9 +104,9 @@ Menampilkan surat masuk dan surat keluar terbaru yang dicatat ke sistem. Klik un
 
 ---
 
-## 🆕 Widget Tambahan (v1.1)
+## Widget Ringkasan Kearsipan
 
-Mulai versi 1.1, dashboard menampilkan **6 widget tambahan** di bawah Aktivitas Terbaru:
+Di bawah Aktivitas Terbaru, dashboard menampilkan **6 widget ringkasan kearsipan**:
 
 ### 8. Status Siklus Arsip (Donut Chart)
 
@@ -176,9 +183,9 @@ Semua widget otomatis menyesuaikan dengan **unit kerja yang dipilih** oleh Super
 ## ⚡ Dashboard Update Otomatis
 
 Dashboard SIMSA akan **otomatis refresh data** ketika:
-- Kamu **kembali dari halaman lain** ke Dashboard
-- Kamu **berpindah tab browser** dan kembali ke SIMSA
-- Kamu baru saja **menambah surat/arsip baru**
+- Anda **kembali dari halaman lain** ke Dashboard
+- Anda **berpindah tab browser** dan kembali ke SIMSA
+- Anda baru saja **menambah surat/arsip baru**
 
 Tidak perlu refresh browser secara manual!
 
@@ -190,7 +197,7 @@ Tidak perlu refresh browser secara manual!
 
 *Contoh tampilan: Dashboard Super Admin memiliki pilihan unit kerja dan tab Pengawasan di samping Ringkasan.*
 
-Dashboard memiliki tab **Ringkasan**. Jika kamu **Super Admin**, ada tab tambahan **"Pengawasan"** yang menampilkan ringkasan khusus untuk mengawasi aktivitas seluruh unit kerja.
+Dashboard memiliki tab **Ringkasan**. Jika Anda **Super Admin**, ada tab tambahan **"Pengawasan"** yang menampilkan ringkasan khusus untuk mengawasi aktivitas seluruh unit kerja.
 
 ---
 
