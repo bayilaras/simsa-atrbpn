@@ -29,19 +29,26 @@ export function AppConfigProvider({ children }) {
             // Keep mounted forms and their unsaved input during later checks.
             setState(previous => ({ ...previous, checking: true }))
             checkTimeout = window.setTimeout(() => controller.abort(), 5000)
-            const read = async path => {
+            const read = async (path, { accept503Application = false } = {}) => {
                 const response = await fetch(`${API_BASE_URL}${path}`, {
                     credentials: 'include', signal: controller.signal,
                 })
-                if (!response.ok) throw new Error('configuration check failed')
+                if (!response.ok && !(accept503Application && response.status === 503)) {
+                    throw new Error('configuration check failed')
+                }
                 const payload = await response.json()
                 if (controller.signal.aborted) throw new Error('configuration check expired')
+                if (!response.ok && (!payload || typeof payload.application !== 'object')) {
+                    throw new Error('configuration check failed')
+                }
                 return payload
             }
             try {
                 const [payload, health] = await Promise.all([
                     read('/api/capabilities'),
-                    appConfig.features.srikandi ? read('/api/health').catch(() => null) : Promise.resolve(null),
+                    appConfig.features.srikandi
+                        ? read('/api/health', { accept503Application: true }).catch(() => null)
+                        : Promise.resolve(null),
                 ])
                 if (!active) return
                 const runtime = resolveRuntimeCapabilities(appConfig, payload)

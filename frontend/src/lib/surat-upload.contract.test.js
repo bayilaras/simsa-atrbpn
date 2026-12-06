@@ -10,10 +10,15 @@ vi.mock('../services/api', () => ({ default: { post: mocked.post, put: mocked.pu
 describe('surat upload picker contract', () => {
     it.each(['TambahSuratMasuk', 'TambahSuratKeluar'])('%s advertises only the supported file formats', (page) => {
         const sourcePath = `../pages/${page}.jsx`;
-        const source = readFileSync(new URL(sourcePath, import.meta.url), 'utf8');
-        expect(source).toContain('accept=".pdf,application/pdf"');
-        expect(source).toContain('PDF (maks. 10 MiB)');
-        expect(source).not.toContain('PNG, ZIP, RAR');
+        const sectionPath = '../components/surat/LampiranDokumenSection.jsx';
+        const pageSource = readFileSync(new URL(sourcePath, import.meta.url), 'utf8');
+        const sectionSource = readFileSync(new URL(sectionPath, import.meta.url), 'utf8');
+        expect(pageSource).toContain("import { LampiranDokumenSection } from '@/components/surat/LampiranDokumenSection'");
+        expect(pageSource).toContain('<LampiranDokumenSection');
+        expect(pageSource).not.toContain('PNG, ZIP, RAR');
+        expect(sectionSource).toContain('accept=".pdf,application/pdf"');
+        expect(sectionSource).toContain('PDF (maks. 10 MiB)');
+        expect(sectionSource).not.toContain('PNG, ZIP, RAR');
     });
 });
 

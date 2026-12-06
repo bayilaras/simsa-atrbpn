@@ -18,8 +18,8 @@ const WARNA = {
     emerald: {
         bilah: 'bg-emerald-600',
         lingkaran: 'bg-emerald-500/10',
-        ikon: 'h-4 w-4 text-emerald-600',
-        langkah: 'text-xs border-emerald-200 text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-500/15',
+        ikon: 'h-4 w-4 text-emerald-600 dark:text-emerald-400',
+        langkah: 'text-xs border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-500/15',
     },
 };
 
@@ -32,7 +32,7 @@ export function IndikatorGulir({ warna = 'primary' }) {
     }, []);
 
     return (
-        <div aria-hidden="true" className="fixed top-0 left-0 right-0 h-1 bg-muted z-50">
+        <div aria-hidden="true" className="pointer-events-none fixed top-0 left-0 right-0 h-1 bg-muted z-50">
             <div
                 data-indikator-gulir=""
                 className={`h-full ${(WARNA[warna] || WARNA.primary).bilah} transition-all duration-150`}
@@ -46,13 +46,13 @@ export function KepalaBagian({ icon, title, description, step, warna = 'primary'
     const kelas = WARNA[warna] || WARNA.primary;
     return (
         <div className="flex items-start gap-3 pb-4 border-b border-border/50">
-            <div className={`flex-shrink-0 w-8 h-8 rounded-full ${kelas.lingkaran} flex items-center justify-center`}>
+            <div className={`shrink-0 w-8 h-8 rounded-full ${kelas.lingkaran} flex items-center justify-center`}>
                 {createElement(icon, { className: kelas.ikon, 'aria-hidden': true })}
             </div>
 
-            <div className="flex-1">
-                <div className="flex items-center gap-2">
-                    <h3 className="font-semibold text-foreground">{title}</h3>
+            <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2">
+                    <h2 className="font-semibold text-foreground">{title}</h2>
                     {step && (
                         <Badge variant="outline" className={kelas.langkah}>
                             Langkah {step}

@@ -84,7 +84,7 @@ it('links the owner to the archive detail page when the response carries arsipId
 it('shows a multi-line perihal with its line breaks', async () => {
     mocks.getById.mockResolvedValue({ id: 'surat-id', nomorSurat: '007/2026', perihal: 'Undangan\nRapat Koordinasi', unitKerjaId: 'unit-a', aksesMelalui: 'owner' })
     render(<MemoryRouter initialEntries={['/surat/keluar/surat-id']}><Routes><Route path="/surat/keluar/:id" element={<SuratKeluarDetail />} /></Routes></MemoryRouter>)
-    const label = await screen.findByText('Perihal', { selector: 'label' })
+    const label = await screen.findByText('Perihal', { selector: 'p' })
     expect(within(label.parentElement).getByText(/Rapat Koordinasi/)).toHaveClass('whitespace-pre-line')
 })
 

@@ -91,10 +91,10 @@ function formatTanggal(nilai) {
 function NasibAkhir({ arsip }) {
     const keterangan = arsip.hasilAkhir ? null : keteranganRetensiKosong(arsip)
     if (keterangan) {
-        return <span className="text-[11px] italic leading-tight text-muted-foreground" title={keterangan}>{keteranganRetensiSingkat(keterangan)}</span>
+        return <span className="text-xs italic leading-tight text-muted-foreground" title={keterangan}>{keteranganRetensiSingkat(keterangan)}</span>
     }
     return (
-        <Badge variant={arsip.hasilAkhir === 'Permanen' ? 'default' : arsip.hasilAkhir === 'Musnah' ? 'destructive' : 'secondary'} className="text-[10px] px-2">
+        <Badge variant={arsip.hasilAkhir === 'Permanen' ? 'default' : arsip.hasilAkhir === 'Musnah' ? 'destructive' : 'secondary'} className="text-xs px-2">
             {arsip.hasilAkhir || '-'}
         </Badge>
     )
@@ -218,7 +218,12 @@ export default function Arsip() {
     }
     const applySavedFilters = filters => navigate({
         pathname: `/arsip/${filters.tab}`,
-        search: writeArchiveListQuery({ ...filters, unitKerjaId: isSuperAdmin ? filters.unitKerjaId : 'all', page: 1 }).toString(),
+        search: writeArchiveListQuery({
+            ...filters,
+            lokasi: filters.lokasi || '',
+            unitKerjaId: isSuperAdmin ? filters.unitKerjaId : 'all',
+            page: 1,
+        }).toString(),
     })
 
     // Action handlers
@@ -347,9 +352,9 @@ export default function Arsip() {
                     <CardContent className="p-4 flex items-center justify-between">
                         <div className="space-y-0.5">
                             <p className="text-xs text-muted-foreground font-medium uppercase tracking-wider">Arsip Keluar</p>
-                            <p className="text-2xl font-bold text-yellow-600 dark:text-yellow-400">{arsipStats?.arsipKeluar ?? '—'}</p>
+                            <p className="text-2xl font-bold text-warning">{arsipStats?.arsipKeluar ?? '—'}</p>
                         </div>
-                        <div className="p-2.5 bg-yellow-100 dark:bg-yellow-500/15 rounded-full text-yellow-600 dark:text-yellow-400">
+                        <div className="p-2.5 bg-warning/15 rounded-full text-warning">
                             <Upload className="h-5 w-5" />
                         </div>
                     </CardContent>
@@ -377,7 +382,7 @@ export default function Arsip() {
             {/* Main Content with Tabs */}
             <Tabs value={activeTab} onValueChange={handleTabChange} className="space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-3">
-                    <TabsList className="grid w-full grid-cols-4 bg-muted/50 p-1 sm:flex sm:w-fit">
+                    <TabsList className="flex w-full bg-muted/50 p-1 sm:w-fit">
                         <TabsTrigger value="keluar" className="gap-2">
                             <Upload className="h-4 w-4" /><span className="sm:hidden">Keluar</span><span className="hidden sm:inline">Arsip Surat Keluar</span>
                         </TabsTrigger>
@@ -426,7 +431,7 @@ export default function Arsip() {
                                         </div>
                                     </div>
                                     <div className="flex items-start gap-3">
-                                        <Badge className="mt-0.5 w-20 justify-center bg-primary hover:bg-primary">Permanen</Badge>
+                                        <Badge className="mt-0.5 w-20 justify-center">Permanen</Badge>
                                         <div className="space-y-1">
                                             <p className="font-medium text-xs">Nasib Akhir: Permanen</p>
                                             <p className="text-xs text-muted-foreground">Memiliki nilai guna berkelanjutan, diserahkan ke ANRI.</p>
@@ -473,13 +478,13 @@ export default function Arsip() {
                                         </div>
                                         <Collapsible open={isAdvancedOpen} onOpenChange={setIsAdvancedOpen} className="flex-none">
                                             <CollapsibleTrigger asChild>
-                                                <Button variant="outline" className={`gap-2 w-full md:w-auto ${isAdvancedOpen ? 'bg-muted' : ''}`}>
-                                                    <Filter className="h-4 w-4" />
-                                                    <span className="sr-only sm:not-sr-only">Filter</span>
+                                                <Button variant="outline" aria-controls="arsip-filter-lanjutan" aria-expanded={isAdvancedOpen} className={`gap-2 w-full md:w-auto ${isAdvancedOpen ? 'bg-muted' : ''}`}>
+                                                    <Filter aria-hidden="true" className="h-4 w-4" />
+                                                    <span>Filter</span>
                                                     {tahunFilter !== 'all' && (
                                                         <Badge variant="secondary" className="ml-0.5 h-5 w-5 p-0 justify-center bg-primary/10 text-primary">!</Badge>
                                                     )}
-                                                    {isAdvancedOpen ? <ChevronUp className="h-3 w-3 opacity-50" /> : <ChevronDown className="h-3 w-3 opacity-50" />}
+                                                    {isAdvancedOpen ? <ChevronUp aria-hidden="true" className="h-3 w-3 opacity-50" /> : <ChevronDown aria-hidden="true" className="h-3 w-3 opacity-50" />}
                                                 </Button>
                                             </CollapsibleTrigger>
                                         </Collapsible>
@@ -507,11 +512,11 @@ export default function Arsip() {
                                     </p>)}
 
                                     <Collapsible open={isAdvancedOpen}>
-                                        <CollapsibleContent className="pt-2">
+                                        <CollapsibleContent id="arsip-filter-lanjutan" className="pt-2">
                                             <div className="bg-muted/30 p-4 rounded-lg border border-border/50 flex flex-col md:flex-row gap-4 items-start md:items-end">
                                                 <div className="space-y-1.5 w-full md:w-[200px]">
                                                     <label htmlFor="arsip-tahun" className="text-xs font-semibold text-muted-foreground uppercase">Tahun Arsip</label>
-                                                    <select id="arsip-tahun" value={tahunFilter} onChange={event => setTahunFilter(event.target.value)} className="min-h-10 w-full rounded-md border border-input bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                                                    <select id="arsip-tahun" data-slot="select-trigger" value={tahunFilter} onChange={event => setTahunFilter(event.target.value)} className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground shadow-xs transition-[color,box-shadow] outline-none focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px]">
                                                         <option value="all">Semua Tahun</option>
                                                         {Array.from({ length: 101 }, (_, index) => String(2100 - index)).map(year => <option key={year} value={year}>{year}</option>)}
                                                     </select>
@@ -583,7 +588,7 @@ export default function Arsip() {
                                                             <TableCell data-label="Klasifikasi">
                                                                 <div className="flex flex-col">
                                                                     <span className="font-mono text-xs font-semibold">{row.kodeKlasifikasi || '-'}</span>
-                                                                    <span className="text-[10px] text-muted-foreground truncate max-w-[180px]" title={row.klasifikasiArsip || row.klasifikasi || ''}>{row.klasifikasiArsip || row.klasifikasi || ''}</span>
+                                                                    <span className="text-xs text-muted-foreground truncate max-w-[180px]" title={row.klasifikasiArsip || row.klasifikasi || ''}>{row.klasifikasiArsip || row.klasifikasi || ''}</span>
                                                                 </div>
                                                             </TableCell>
                                                             <TableCell data-label="Uraian Berkas">
@@ -596,7 +601,7 @@ export default function Arsip() {
                                                                     </button>
                                                                     {row.nomorSuratOriginal && <span className="text-xs text-muted-foreground">{row.nomorSuratOriginal}</span>}
                                                                     {row.jumlahBerkas && (
-                                                                        <span className="text-[10px] text-muted-foreground">{row.jumlahBerkas} berkas</span>
+                                                                        <span className="text-xs text-muted-foreground">{row.jumlahBerkas} berkas</span>
                                                                     )}
                                                                 </div>
                                                             </TableCell>
@@ -615,11 +620,11 @@ export default function Arsip() {
                                                             <TableCell data-label="Retensi">
                                                                 <div className="flex flex-col gap-1">
                                                                     <div className="flex items-center gap-1.5 text-xs">
-                                                                        <span className="text-[10px] w-8 text-muted-foreground">Aktif:</span>
+                                                                        <span className="min-w-12 shrink-0 text-muted-foreground">Aktif:</span>
                                                                         <span className="font-mono">{row.retensiAktif || '-'}</span>
                                                                     </div>
                                                                     <div className="flex items-center gap-1.5 text-xs">
-                                                                        <span className="text-[10px] w-8 text-muted-foreground">Inaktif:</span>
+                                                                        <span className="min-w-12 shrink-0 text-muted-foreground">Inaktif:</span>
                                                                         <span className="font-mono">{row.retensiInaktif || '-'}</span>
                                                                     </div>
                                                                 </div>
@@ -627,11 +632,11 @@ export default function Arsip() {
                                                             <TableCell data-label="Nasib Akhir">
                                                                 <NasibAkhir arsip={row} />
                                                             </TableCell>
-                                                            <TableCell className="text-right">
+                                                            <TableCell data-label="Aksi" className="text-right">
                                                                 <DropdownMenu>
                                                                     <DropdownMenuTrigger asChild>
-                                                                        <Button variant="ghost" size="icon" className="h-8 w-8 hover:bg-muted" aria-label="Buka menu tindakan arsip">
-                                                                            <MoreHorizontal className="h-4 w-4" />
+                                                                        <Button variant="ghost" size="icon" className="h-8 w-8 hover:bg-muted" aria-label={row.nomorBerkas ? `Buka menu tindakan arsip ${row.nomorBerkas}` : 'Buka menu tindakan arsip'}>
+                                                                            <MoreHorizontal aria-hidden="true" className="h-4 w-4" />
                                                                         </Button>
                                                                     </DropdownMenuTrigger>
                                                                     <DropdownMenuContent align="end">
@@ -655,7 +660,7 @@ export default function Arsip() {
                                         <div className="flex flex-wrap items-center gap-3">
                                             <div className="flex items-center gap-2">
                                                 <label htmlFor="arsip-page-size" className="text-xs text-muted-foreground">Baris</label>
-                                                <select id="arsip-page-size" value={pageSize} onChange={event => updateQuery({ pageSize: Number(event.target.value), page: 1 })} className="min-h-10 rounded-md border border-input bg-background px-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                                                <select id="arsip-page-size" data-slot="select-trigger" value={pageSize} onChange={event => updateQuery({ pageSize: Number(event.target.value), page: 1 })} className="h-10 rounded-md border border-input bg-background px-2 text-sm text-foreground shadow-xs transition-[color,box-shadow] outline-none focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px]">
                                                     {[10, 25, 50].map(size => <option key={size} value={size}>{size}</option>)}
                                                 </select>
                                             </div>

@@ -54,11 +54,13 @@ function CsvImportForm({ type, unitKerjaId, onImportComplete, onBusyChange }) {
     // Records processed so far by a resumable import, of the previewed total.
     const [progress, setProgress] = useState(null)
     const [waiting, setWaiting] = useState(false)
+    const busyRef = useRef(false)
     const requestVersion = useRef(0)
-    useEffect(() => () => { requestVersion.current++; onBusyChange(false) }, [onBusyChange])
+    useEffect(() => () => { requestVersion.current++; busyRef.current = false; onBusyChange(false) }, [onBusyChange])
 
     const chooseFile = event => {
         requestVersion.current++
+        busyRef.current = false
         const chosen = event.target.files?.[0] || null
         const problem = chosen ? fileProblem(chosen) : ''
         setFile(problem ? null : chosen)
@@ -68,12 +70,14 @@ function CsvImportForm({ type, unitKerjaId, onImportComplete, onBusyChange }) {
     }
     const canImport = result?.dryRun === true && result.success && result.valid > 0
     const run = async dryRun => {
+        if (busyRef.current || busy) return
         if (!file || !unitKerjaId || unitKerjaId === 'all' || (!dryRun && (!canImport || (perluPernyataan && !paham)))) return
         const problem = fileProblem(file)
         if (problem) {
             setError(problem)
             return
         }
+        busyRef.current = true
         const version = ++requestVersion.current
         const previewed = result?.rows?.length || 0
         setBusy(true)
@@ -115,6 +119,7 @@ function CsvImportForm({ type, unitKerjaId, onImportComplete, onBusyChange }) {
             if (version === requestVersion.current) setError(failure.message || 'Impor gagal. Periksa koneksi dan coba kembali.')
         } finally {
             if (version === requestVersion.current) {
+                busyRef.current = false
                 setBusy(false)
                 setWaiting(false)
                 onBusyChange(false)
@@ -138,7 +143,7 @@ function CsvImportForm({ type, unitKerjaId, onImportComplete, onBusyChange }) {
         <div className="space-y-2">
             <label htmlFor={inputId} className="text-sm font-medium">Berkas CSV</label>
             <input id={inputId} type="file" accept=".csv,text/csv" disabled={busy} onChange={chooseFile}
-                className="block min-w-0 w-full rounded-md border p-2 text-sm" />
+                className="block min-w-0 w-full rounded-md border border-input bg-background p-2 text-sm text-foreground file:mr-3 file:rounded-md file:border-0 file:bg-muted file:px-2.5 file:py-1 file:text-xs file:font-medium file:text-foreground" />
         </div>
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
         {result && <div className="space-y-3" aria-live="polite">
@@ -164,7 +169,7 @@ function CsvImportForm({ type, unitKerjaId, onImportComplete, onBusyChange }) {
         {perluPernyataan && <div role="note" className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200">
             <p><strong>Impor arsip bersifat permanen.</strong> {PESAN_IMPOR_ARSIP_PERMANEN}</p>
             <label htmlFor={pernyataanId} className="mt-2 flex items-start gap-2 font-medium">
-                <input id={pernyataanId} type="checkbox" className="mt-0.5 h-4 w-4 shrink-0" checked={paham} disabled={busy}
+                <input id={pernyataanId} type="checkbox" className="mt-0.5 h-4 w-4 shrink-0 rounded border-input accent-primary" checked={paham} disabled={busy}
                     aria-required="true" onChange={event => setPaham(event.target.checked)} />
                 <span>{PERNYATAAN_IMPOR_ARSIP}</span>
             </label>
@@ -186,7 +191,7 @@ export default function ImportCsvDialog({ type, unitKerjaId, onImportComplete })
     if (!labels[type] || !unitKerjaId || unitKerjaId === 'all') return null
     return <Dialog open={open} onOpenChange={value => { if (!busy) setOpen(value) }}>
         <Button variant="outline" size="sm" className="h-9" onClick={() => setOpen(true)}><Upload aria-hidden="true" className="mr-2 h-3.5 w-3.5" />Impor CSV</Button>
-        <DialogContent className="sm:max-w-3xl" showCloseButton={!busy}>
+        <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-3xl" showCloseButton={!busy}>
             <DialogHeader><DialogTitle>Impor CSV {labels[type]}</DialogTitle>
                 <DialogDescription>Periksa data sumber sebelum menyimpannya pada unit kerja yang dipilih.</DialogDescription>
             </DialogHeader>

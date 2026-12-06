@@ -6,12 +6,12 @@ function withUnit(path, unitKerjaId) {
 }
 
 const srikandiService = {
-    status() {
-        return api.get('/api/integrations/srikandi/status');
+    status(options = {}) {
+        return api.get('/api/integrations/srikandi/status', {}, options);
     },
 
-    list(params = {}) {
-        return api.get('/api/integrations/srikandi/outbox', params);
+    list(params = {}, options = {}) {
+        return api.get('/api/integrations/srikandi/outbox', params, options);
     },
 
     dispatch(id, unitKerjaId) {
@@ -22,8 +22,12 @@ const srikandiService = {
         return api.post(withUnit(`/api/integrations/srikandi/outbox/${encodeURIComponent(id)}/retry`, unitKerjaId), { reason });
     },
 
-    dispatchDue(unitKerjaId, limit = 10) {
-        return api.post('/api/integrations/srikandi/dispatch-due', { unitKerjaId, limit });
+    dispatchDue(unitKerjaId, limit = 1) {
+        const trimmedUnit = typeof unitKerjaId === 'string' ? unitKerjaId.trim() : '';
+        return api.post('/api/integrations/srikandi/dispatch-due', {
+            ...(trimmedUnit ? { unitKerjaId: trimmedUnit } : {}),
+            limit,
+        });
     },
 };
 

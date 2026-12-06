@@ -5,7 +5,7 @@ const PRODUCTION_BACKEND_ORIGIN = 'https://simsa-backend.vercel.app'
 const PROTECTION_BYPASS_ENV = 'BACKEND_VERCEL_PROTECTION_BYPASS'
 const DEPLOYMENT_BUILD = Object.freeze({
   framework: 'vite',
-  installCommand: 'npm ci',
+  installCommand: 'npm ci --include=dev',
   buildCommand: 'npm run build',
   outputDirectory: 'dist',
   // Production is staged explicitly with `vercel --prod --skip-domain`,
@@ -32,6 +32,11 @@ const FRONTEND_ROUTE = '^' + FRONTEND_PATH + '$'
 const IMMUTABLE_ASSET_PATH = '/assets/(.*)'
 const IMMUTABLE_ASSET_ROUTE = '^/assets/(.*)$'
 const IMMUTABLE_CACHE_CONTROL = 'public, max-age=31536000, immutable'
+const SW_CACHE_CONTROL = 'no-cache, no-store, must-revalidate'
+const REVALIDATE_CACHE_CONTROL = 'public, max-age=0, must-revalidate'
+const REVALIDATE_SHELL_PATH = '/(index\\.html|registerSW\\.js|simsa-build\\.json|manifest\\.json)'
+const REVALIDATE_SHELL_ROUTE = '^/(?:index\\.html|registerSW\\.js|simsa-build\\.json|manifest\\.json)$'
+const STATIC_ASSET_EXCLUSION = 'api(?:/|$)|index\\.html$|assets(?:/|$)|icons(?:/|$)|logo-simsa(?:-96)?\\.png$|manifest\\.json$|simsa-build\\.json$|favicon\\.ico$|robots\\.txt$|registerSW\\.js$|sw\\.js$|workbox-[^/]+\\.js$'
 const PREVIEW_SCRIPT_HASH = "'sha256-UJuKwoqlC+F7kA0boK+uzhdPCF/csE9eCe8rJ3SZQhs='"
 
 function frontendSecurityHeaders(unavailable = false) {
@@ -67,15 +72,16 @@ function frontendSecurityHeaders(unavailable = false) {
     // Unchanged on purpose: the PDF viewer and print views open same-origin
     // about:blank/blob: windows from the SPA.
     'Cross-Origin-Opener-Policy': 'same-origin-allow-popups',
+    'Cross-Origin-Resource-Policy': 'same-origin',
     'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=(), usb=()',
-    'Strict-Transport-Security': 'max-age=31536000',
+    'Strict-Transport-Security': 'max-age=31536000; includeSubDomains',
   }
 }
 const PROTECTED_SPA_FALLBACK = Object.freeze({
   // Low-level routes run before filesystem lookup. Exclude the rewrite
   // destination and every static path emitted/copied by Vite/PWA so assets are
-  // served normally and /index.html cannot loop back through this rule.
-  src: '^/(?!index\\.html$|assets(?:/|$)|icons(?:/|$)|logo-simsa(?:-96)?\\.png$|manifest\\.json$|favicon\\.ico$|robots\\.txt$|registerSW\\.js$|sw\\.js$|workbox-[^/]+\\.js$)(.*)$',
+  // served normally (or return 404 when missing) and /index.html cannot loop.
+  src: `^/(?!${STATIC_ASSET_EXCLUSION})(.*)$`,
   dest: '/index.html',
 })
 
@@ -255,11 +261,11 @@ export function createVercelConfig({
   }
 
   const proxyRules = [
-    proxyRewrite('/api/:path*', `${apiOrigin}/api/:path*`, useProtectionBypass),
+    proxyRewrite('/api/:path((?!internal-malware-scan(?:\\.js)?(?:/|$)).*)', `${apiOrigin}/api/:path`, useProtectionBypass),
     proxyRewrite('/health', `${apiOrigin}/health`, useProtectionBypass),
     proxyRewrite('/ready', `${apiOrigin}/ready`, useProtectionBypass),
   ]
-  const spaFallback = routes.rewrite('/(.*)', '/index.html')
+  const spaFallback = routes.rewrite(`/((?!${STATIC_ASSET_EXCLUSION}).*)`, '/index.html')
   const securityHeaders = frontendSecurityHeaders()
 
   if (useProtectionBypass) {
@@ -270,8 +276,11 @@ export function createVercelConfig({
       ...deploymentBuild,
       routes: [
         ...proxyRules,
+        { src: '^/api/internal-malware-scan(?:\\.js)?(?:/.*)?$', status: 404 },
         { src: FRONTEND_ROUTE, headers: securityHeaders, continue: true },
         { src: IMMUTABLE_ASSET_ROUTE, headers: { 'Cache-Control': IMMUTABLE_CACHE_CONTROL }, continue: true },
+        { src: '^/sw\\.js$', headers: { 'Cache-Control': SW_CACHE_CONTROL }, continue: true },
+        { src: REVALIDATE_SHELL_ROUTE, headers: { 'Cache-Control': REVALIDATE_CACHE_CONTROL }, continue: true },
         PROTECTED_SPA_FALLBACK,
       ],
     }
@@ -282,6 +291,8 @@ export function createVercelConfig({
     headers: [
       routes.header(FRONTEND_PATH, Object.entries(securityHeaders).map(([key, value]) => ({ key, value }))),
       routes.header(IMMUTABLE_ASSET_PATH, [{ key: 'Cache-Control', value: IMMUTABLE_CACHE_CONTROL }]),
+      routes.header('/sw.js', [{ key: 'Cache-Control', value: SW_CACHE_CONTROL }]),
+      routes.header(REVALIDATE_SHELL_PATH, [{ key: 'Cache-Control', value: REVALIDATE_CACHE_CONTROL }]),
     ],
     rewrites: [...proxyRules, spaFallback],
   }

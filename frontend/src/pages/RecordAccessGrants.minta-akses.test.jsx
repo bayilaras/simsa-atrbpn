@@ -86,4 +86,22 @@ describe('permohonan akses dari halaman detail', () => {
         await waitFor(() => expect(mocks.mine).toHaveBeenCalled())
         expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     })
+
+    it('menahan penutupan dialog dan tombol Batal selama pengiriman berlangsung', async () => {
+        let selesaikan
+        mocks.request.mockImplementation(() => new Promise((resolve) => { selesaikan = resolve }))
+        renderHalaman({ mintaAkses: { entityType: 'surat_masuk', entityId: ID, nomor: 'SM-2/RHS/2026', perihal: 'Perihal terbatas' } })
+
+        const dialog = await screen.findByRole('dialog', { name: 'Minta akses rekod terkendali' })
+        fireEvent.change(within(dialog).getByLabelText('Tujuan kedinasan'), { target: { value: TUJUAN } })
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Kirim permohonan' }))
+
+        await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Batal' })).toBeDisabled())
+        fireEvent.keyDown(dialog, { key: 'Escape' })
+        expect(screen.getByRole('dialog', { name: 'Minta akses rekod terkendali' })).toBeInTheDocument()
+        expect(mocks.request).toHaveBeenCalledTimes(1)
+
+        selesaikan({ success: true })
+        await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    })
 })

@@ -60,8 +60,7 @@ export const storageLocationService = {
      * Delete storage location
      */
     delete: async (id, unitKerjaId) => {
-        const response = await api.delete(scopedPath(`${BASE_URL}/${encodeURIComponent(id)}`, unitKerjaId));
-        return response.data;
+        return api.delete(scopedPath(`${BASE_URL}/${encodeURIComponent(id)}`, unitKerjaId));
     },
 
     /**

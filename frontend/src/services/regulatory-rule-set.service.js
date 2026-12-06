@@ -24,7 +24,7 @@ const regulatoryRuleSetService = {
     },
 
     importItems(id, items) {
-        return api.post(`${API_BASE}/${encodeURIComponent(id)}/items/import`, { items });
+        return api.post(`${API_BASE}/${encodeURIComponent(id)}/items/import`, { items }, { timeoutMs: 120_000 });
     },
 
     activate(id) {

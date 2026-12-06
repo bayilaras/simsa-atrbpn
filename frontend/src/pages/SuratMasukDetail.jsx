@@ -99,7 +99,10 @@ export default function SuratMasukDetail() {
     }, [id, toast])
 
     useEffect(() => {
-        void fetchSurat()
+        async function loadSurat() {
+            await fetchSurat()
+        }
+        void loadSurat()
     }, [fetchSurat])
 
     const handleArchive = async (metadata) => {
@@ -182,9 +185,9 @@ export default function SuratMasukDetail() {
 
     if (loading) {
         return (
-            <div className="flex items-center justify-center min-h-[400px]">
+            <div role="status" className="flex items-center justify-center min-h-[400px]">
                 <div className="flex flex-col items-center gap-4">
-                    <div className="relative">
+                    <div className="relative" aria-hidden="true">
                         <div className="absolute inset-0 bg-gradient-to-r from-emerald-500 to-teal-500 rounded-full blur-xl opacity-30 animate-pulse" />
                         <Loader2 className="h-12 w-12 animate-spin text-emerald-600 dark:text-emerald-400 relative" />
                     </div>
@@ -260,6 +263,7 @@ export default function SuratMasukDetail() {
                         onArchive={() => setArchiveDialogOpen(true)}
                         onTerima={handleTerima}
                         onPenyelesaian={handlePenyelesaian}
+                        onTautkan={() => setTautkanOpen(true)}
                         isAdmin={isAdmin}
                     />
                     <KartuTunjukSilang tipe="surat_masuk" id={surat.id} />

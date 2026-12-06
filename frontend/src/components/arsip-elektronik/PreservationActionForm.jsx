@@ -20,13 +20,14 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { useToast } from '@/hooks/use-toast';
+import { useKunciSimpan } from '@/hooks/use-kunci-simpan';
 import { api } from '@/services/api';
-import { Save, PlusCircle } from 'lucide-react';
+import { Loader2, Save, PlusCircle } from 'lucide-react';
 import ExternalPreservationFields from './ExternalPreservationFields';
 
 export default function PreservationActionForm({ arsipId, onSuccess }) {
     const [open, setOpen] = useState(false);
-    const [loading, setLoading] = useState(false);
+    const [loading, jalankanSimpan] = useKunciSimpan();
     const [error, setError] = useState('');
     const { toast } = useToast();
 
@@ -47,45 +48,49 @@ export default function PreservationActionForm({ arsipId, onSuccess }) {
 
     const handleSubmit = async (e) => {
         e.preventDefault();
-        setLoading(true);
-        setError('');
+        await jalankanSimpan(async () => {
+            setError('');
+            try {
+                const { action, details, notes } = formData;
+                const payload = { action, details, notes };
+                if (action !== 'integrity_check') {
+                    const parsedActivityAt = formData.activityAt ? new Date(formData.activityAt) : null;
+                    if (!parsedActivityAt || Number.isNaN(parsedActivityAt.getTime())) {
+                        throw new Error('Waktu pelaksanaan tindakan eksternal wajib diisi dengan format tanggal yang valid.');
+                    }
+                    Object.assign(payload, {
+                        outputAttachmentId: formData.outputAttachmentId, evidenceAttachmentId: formData.evidenceAttachmentId,
+                        toolName: formData.toolName, toolVersion: formData.toolVersion,
+                        activityAt: parsedActivityAt.toISOString(),
+                    });
+                }
+                const result = await api.post(`/api/arsip-elektronik/${arsipId}/preservasi`, payload);
+                const mismatch = result.evidenceSnapshot?.result === 'mismatch';
 
-        try {
-            const { action, details, notes } = formData;
-            const payload = { action, details, notes };
-            if (action !== 'integrity_check') Object.assign(payload, {
-                outputAttachmentId: formData.outputAttachmentId, evidenceAttachmentId: formData.evidenceAttachmentId,
-                toolName: formData.toolName, toolVersion: formData.toolVersion,
-                activityAt: new Date(formData.activityAt).toISOString(),
-            });
-            const result = await api.post(`/api/arsip-elektronik/${arsipId}/preservasi`, payload);
-            const mismatch = result.evidenceSnapshot?.result === 'mismatch';
+                toast({
+                    title: mismatch ? 'Integritas tidak cocok' : 'Pencatatan selesai',
+                    description: mismatch ? 'Hash sumber tidak cocok. Periksa berkas dan tindak lanjuti kerusakan.'
+                        : action === 'integrity_check' ? 'Hash bitstream sesuai baseline.' : 'Bukti tindakan eksternal tersimpan; SIMSA tidak menjalankan konversi.',
+                    ...(mismatch ? { variant: 'destructive' } : {}),
+                });
 
-            toast({
-                title: mismatch ? 'Integritas tidak cocok' : 'Pencatatan selesai',
-                description: mismatch ? 'Hash sumber tidak cocok. Periksa berkas dan tindak lanjuti kerusakan.'
-                    : action === 'integrity_check' ? 'Hash bitstream sesuai baseline.' : 'Bukti tindakan eksternal tersimpan; SIMSA tidak menjalankan konversi.',
-                ...(mismatch ? { variant: 'destructive' } : {}),
-            });
-
-            setOpen(false);
-            setFormData({ action: '', details: '', notes: '' });
-            if (onSuccess) onSuccess();
-        } catch (error) {
-            setError(error.message || 'Pencatatan gagal');
-            console.error('Error recording preservation action:', error);
-            toast({
-                title: 'Gagal',
-                description: error.message || 'Gagal mencatat tindakan preservasi',
-                variant: 'destructive',
-            });
-        } finally {
-            setLoading(false);
-        }
+                setOpen(false);
+                setFormData({ action: '', details: '', notes: '' });
+                if (onSuccess) onSuccess();
+            } catch (err) {
+                setError(err.message || 'Pencatatan gagal');
+                console.error('Error recording preservation action:', err);
+                toast({
+                    title: 'Gagal',
+                    description: err.message || 'Gagal mencatat tindakan preservasi',
+                    variant: 'destructive',
+                });
+            }
+        });
     };
 
     return (
-        <Dialog open={open} onOpenChange={setOpen}>
+        <Dialog open={open} onOpenChange={(next) => { if (!loading) setOpen(next); }}>
             <DialogTrigger asChild>
                 <Button variant="outline" size="sm" className="gap-2">
                     <PlusCircle className="h-4 w-4" />
@@ -151,35 +156,16 @@ export default function PreservationActionForm({ arsipId, onSuccess }) {
                     </div>
 
                     <DialogFooter sticky>
-                        <Button type="button" variant="outline" onClick={() => setOpen(false)}>
+                        <Button type="button" variant="outline" disabled={loading} onClick={() => setOpen(false)}>
                             Batal
                         </Button>
                         <Button type="submit" disabled={loading || !formData.action}>
-                            {loading ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : <Save className="h-4 w-4 mr-2" />}
+                            {loading ? <Loader2 className="h-4 w-4 animate-spin mr-2" aria-hidden="true" /> : <Save className="h-4 w-4 mr-2" aria-hidden="true" />}
                             {formData.action === 'integrity_check' ? 'Jalankan cek integritas' : 'Simpan bukti tindakan eksternal'}
                         </Button>
                     </DialogFooter>
                 </form>
             </DialogContent>
         </Dialog>
-    );
-}
-
-function Loader2({ className }) {
-    return (
-        <svg
-            xmlns="http://www.w3.org/2000/svg"
-            width="24"
-            height="24"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            className={className}
-        >
-            <path d="M21 12a9 9 0 1 1-6.219-8.56" />
-        </svg>
     );
 }

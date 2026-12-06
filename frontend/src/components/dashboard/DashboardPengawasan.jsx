@@ -1,15 +1,28 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { useReducedMotion } from '@/hooks/use-reduced-motion';
+import { useWarnaGrafik } from '@/hooks/use-warna-grafik';
+import { buatOpsiGrafikDasar } from '@/lib/opsi-grafik';
 import { Link } from 'react-router-dom';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { api } from '@/services/api';
+import {
+    Chart as ChartJS,
+    CategoryScale,
+    LinearScale,
+    PointElement,
+    LineElement,
+    BarElement,
+    Tooltip,
+    Legend,
+} from 'chart.js';
 import { Line, Bar } from 'react-chartjs-2';
-import { AlertTriangle, CheckCircle2, Clock, FileWarning, GitCompareArrows, Scale, ShieldAlert } from 'lucide-react';
-import { Loader2 } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Clock, FileWarning, GitCompareArrows, Scale, ShieldAlert, Loader2 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+
+ChartJS.register(CategoryScale, LinearScale, PointElement, LineElement, BarElement, Tooltip, Legend);
 
 const ISSUE_LABELS = {
     legacy_unverified: 'Legacy belum diverifikasi',
@@ -19,51 +32,20 @@ const ISSUE_LABELS = {
     legal_hold: 'Legal hold',
     stale_rule_version: 'Versi aturan lama',
     due_within_90_days: 'Jatuh tempo ≤90 hari',
-};
-
-const baseChartOptions = {
-    responsive: true,
-    maintainAspectRatio: false,
-    plugins: {
-        legend: {
-            position: 'top',
-            labels: {
-                usePointStyle: true,
-                boxWidth: 8,
-                font: { size: 11, family: 'Inter Variable, sans-serif' }
-            }
-        },
-        tooltip: {
-            backgroundColor: 'rgba(255, 255, 255, 0.9)',
-            titleColor: '#1e293b',
-            bodyColor: '#475569',
-            borderColor: '#e2e8f0',
-            borderWidth: 1,
-            padding: 10,
-            cornerRadius: 8,
-            displayColors: false,
-        }
-    },
-    scales: {
-        y: {
-            beginAtZero: true,
-            grid: { color: 'rgba(0, 0, 0, 0.05)', borderDash: [4, 4] },
-            ticks: { font: { size: 10 }, color: '#94a3b8' }
-        },
-        x: {
-            grid: { display: false },
-            ticks: { font: { size: 10 }, color: '#94a3b8' }
-        },
-    },
-    interaction: {
-        mode: 'index',
-        intersect: false,
-    },
+    invalid_retention_governance: 'Tata kelola retensi tidak valid',
 };
 
 export default function DashboardPengawasan() {
     const reducedMotion = useReducedMotion();
-    const chartOptions = { ...baseChartOptions, animation: reducedMotion ? false : undefined };
+    const warnaGrafik = useWarnaGrafik();
+    const chartOptions = useMemo(
+        () => buatOpsiGrafikDasar(warnaGrafik, { reducedMotion, ukuranTeksSumbu: 11 }),
+        [warnaGrafik, reducedMotion],
+    );
+    const horizontalChartOptions = useMemo(
+        () => buatOpsiGrafikDasar(warnaGrafik, { reducedMotion, ukuranTeksSumbu: 11, indexAxis: 'y' }),
+        [warnaGrafik, reducedMotion],
+    );
     const [loading, setLoading] = useState(true);
     const [loadError, setLoadError] = useState(null);
     const [lastLoadedRange, setLastLoadedRange] = useState(null);
@@ -111,21 +93,14 @@ export default function DashboardPengawasan() {
     }, [daysRange]);
 
     useEffect(() => {
-        loadData();
+        async function fetchInitial() {
+            await loadData();
+        }
+        void fetchInitial();
         return () => { requestId.current += 1; };
     }, [loadData]);
 
-    if (loading && !lastLoadedRange) {
-        return (
-            <div role="status" className="flex justify-center items-center h-64 gap-2">
-                <Loader2 aria-hidden="true" className="h-8 w-8 animate-spin motion-reduce:animate-none text-primary" />
-                <span>Memuat data pengawasan…</span>
-            </div>
-        );
-    }
-
-    // Prepare Chart Data
-    const activityChartData = {
+    const activityChartData = useMemo(() => ({
         labels: activityStats.map(s => s.date),
         datasets: [
             {
@@ -156,9 +131,9 @@ export default function DashboardPengawasan() {
                 pointBorderColor: '#ef4444',
             },
         ]
-    };
+    }), [activityStats]);
 
-    const userChartData = {
+    const userChartData = useMemo(() => ({
         labels: userStats.map(u => u.userName),
         datasets: [{
             label: 'Total Aksi',
@@ -166,9 +141,9 @@ export default function DashboardPengawasan() {
             backgroundColor: '#8b5cf6', // violet-500
             borderRadius: 4,
         }]
-    };
+    }), [userStats]);
 
-    const qualityCards = [
+    const qualityCards = useMemo(() => [
         {
             label: 'Kandidat Lewat Retensi',
             value: complianceStats?.overdueRetention ?? '—',
@@ -241,7 +216,16 @@ export default function DashboardPengawasan() {
             icon: 'text-emerald-600 dark:text-emerald-400',
             iconBg: 'bg-emerald-100/50 dark:bg-emerald-500/10',
         },
-    ];
+    ], [complianceStats]);
+
+    if (loading && !lastLoadedRange) {
+        return (
+            <div role="status" className="flex justify-center items-center h-64 gap-2">
+                <Loader2 aria-hidden="true" className="h-8 w-8 animate-spin motion-reduce:animate-none text-primary" />
+                <span>Memuat data pengawasan…</span>
+            </div>
+        );
+    }
 
     return (
         <div className="min-w-0 space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500 motion-reduce:animate-none">
@@ -287,7 +271,7 @@ export default function DashboardPengawasan() {
                     return (
                     <Card key={card.label} className={`min-w-0 card-hover border-l-4 shadow-sm ${card.border}`}>
                         <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                            <CardTitle className="text-sm font-medium">{card.label}</CardTitle>
+                            <CardTitle as="h3" className="text-sm font-medium">{card.label}</CardTitle>
                             <div className={`rounded-full p-2 ${card.iconBg}`}>
                                 <IconComponent className={`h-4 w-4 ${card.icon}`} />
                             </div>
@@ -303,7 +287,7 @@ export default function DashboardPengawasan() {
 
             <Card className="min-w-0 shadow-sm">
                 <CardHeader>
-                    <CardTitle className="text-base">Antrean Kualitas Klasifikasi dan JRA</CardTitle>
+                    <CardTitle as="h3" className="text-base">Antrean Kualitas Klasifikasi dan JRA</CardTitle>
                     <CardDescription>Daftar kerja prioritas; keputusan penyusutan tetap memerlukan telaah petugas.</CardDescription>
                 </CardHeader>
                 <CardContent className="px-0 sm:px-6">
@@ -334,7 +318,7 @@ export default function DashboardPengawasan() {
                                         <TableCell data-label="Masalah">
                                             <div className="flex max-w-[420px] flex-wrap gap-1">
                                                 {(item.issues || []).map((issue) => (
-                                                    <Badge key={issue} variant="outline" className="text-[10px]">{ISSUE_LABELS[issue] || issue}</Badge>
+                                                    <Badge key={issue} variant="outline" className="text-xs">{ISSUE_LABELS[issue] || issue}</Badge>
                                                 ))}
                                             </div>
                                         </TableCell>
@@ -355,7 +339,7 @@ export default function DashboardPengawasan() {
             <div className="grid gap-6 md:grid-cols-2">
                 <Card className="min-w-0 shadow-sm">
                     <CardHeader>
-                        <CardTitle className="text-base">Tren Aktivitas Sistem</CardTitle>
+                        <CardTitle as="h3" className="text-base">Tren Aktivitas Sistem</CardTitle>
                         <CardDescription>Frekuensi pencatatan, perubahan, dan penghapusan per hari</CardDescription>
                     </CardHeader>
                     <CardContent>
@@ -367,7 +351,7 @@ export default function DashboardPengawasan() {
 
                 <Card className="min-w-0 shadow-sm">
                     <CardHeader>
-                        <CardTitle className="text-base">Pengguna Paling Aktif</CardTitle>
+                        <CardTitle as="h3" className="text-base">Pengguna Paling Aktif</CardTitle>
                         <CardDescription>Lima pengguna dengan aktivitas terbanyak</CardDescription>
                     </CardHeader>
                     <CardContent>
@@ -376,10 +360,7 @@ export default function DashboardPengawasan() {
                                 role="img"
                                 aria-label="Grafik perbandingan aktivitas pengguna"
                                 data={userChartData}
-                                options={{
-                                    ...chartOptions,
-                                    indexAxis: 'y'
-                                }}
+                                options={horizontalChartOptions}
                             />
                         </div>
                     </CardContent>

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Upload, X, Eye, ChevronDown, FileSpreadsheet, AlertCircle, CheckCircle2 } from 'lucide-react';
+import { Upload, X, Eye, ChevronDown, FileSpreadsheet, AlertCircle, Loader2 } from 'lucide-react';
 import api from '@/services/api';
 import { addImportPart, buildGoogleSheetsImportPayload, emptyImportTotals, IMPORT_PART_TIMEOUT_MS, PENGINGAT_BERBAGI_LINK } from '@/lib/google-sheets-import';
 import { runResumableImport, unfinishedImportNotice } from '@/lib/resumable-import';
@@ -8,9 +8,11 @@ import ImportRowIssues from '@/components/ImportRowIssues';
 import ImportRowReport from '@/components/ImportRowReport';
 import ImportSyncOption from '@/components/ImportSyncOption';
 import ImportUnitRequiredButton from '@/components/ImportUnitRequiredButton';
+import { ImportProgressSection, ImportSummaryBanner } from '@/components/import/ImportStatusSections';
 import { importMappingLabel, importResultSummary } from '@/lib/import-report';
 import { CATATAN_KELAS_IMPOR_SURAT_MASUK } from '@/lib/kelas-keamanan';
 import { useAppConfig } from '@/context/app-config-context';
+import { usePeringatanSaatSibuk } from '@/hooks/use-peringatan-saat-sibuk';
 
 /**
  * ImportFromGDrive — Modal component for importing data from Google Spreadsheets
@@ -35,6 +37,7 @@ const ImportFromGDriveFlow = ({ type, unitKerjaId, onImportComplete }) => {
     const { capabilities } = useAppConfig();
     const [isOpen, setIsOpen] = useState(false);
     const [step, setStep] = useState('input'); // input, sheets, preview, importing, result
+    usePeringatanSaatSibuk(step === 'importing');
     const [spreadsheetUrl, setSpreadsheetUrl] = useState('');
     const [sheets, setSheets] = useState([]);
     const [selectedGid, setSelectedGid] = useState('');
@@ -257,8 +260,9 @@ const ImportFromGDriveFlow = ({ type, unitKerjaId, onImportComplete }) => {
             {unitKerjaId ? (
                 <button
                     type="button"
+                    data-slot="button"
                     onClick={handleOpen}
-                    className="inline-flex min-h-11 items-center gap-2 rounded-lg border bg-secondary px-4 py-2 text-sm font-medium text-secondary-foreground shadow-sm transition-colors hover:bg-secondary/80"
+                    className="inline-flex min-h-11 items-center gap-2 rounded-lg border bg-secondary px-4 py-2 text-sm font-medium text-secondary-foreground shadow-sm transition-colors hover:bg-secondary/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
                 >
                     <Upload aria-hidden="true" className="w-4 h-4" />
                     Impor dari Google Sheets
@@ -293,7 +297,7 @@ const ImportFromGDriveFlow = ({ type, unitKerjaId, onImportComplete }) => {
                     {/* Content */}
                     <div className="flex-1 overflow-y-auto p-4 sm:p-6">
                         {error && (
-                            <div role="alert" className="mb-4 flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700 dark:bg-red-500/15 dark:text-red-300">
+                            <div role="alert" className="mb-4 flex items-start gap-2 rounded-lg border border-red-200 dark:border-red-500/30 bg-red-50 p-3 text-sm text-red-700 dark:bg-red-500/15 dark:text-red-300">
                                 <AlertCircle aria-hidden="true" className="w-4 h-4 mt-0.5 shrink-0" />
                                 <p>{error}</p>
                             </div>
@@ -323,7 +327,7 @@ const ImportFromGDriveFlow = ({ type, unitKerjaId, onImportComplete }) => {
                                         autoComplete="url"
                                         required
                                         aria-describedby="google-spreadsheet-help"
-                                        className="min-h-11 w-full rounded-lg border border-border px-4 py-2.5 text-sm focus:border-blue-500 focus:ring-2 focus:ring-ring"
+                                        className="min-h-11 w-full rounded-lg border border-input bg-background px-4 py-2.5 text-sm text-foreground outline-none transition-[color,box-shadow] focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px]"
                                     />
                                     <p id="google-spreadsheet-help" className="mt-2 text-xs text-muted-foreground">
                                         Impor hanya dapat membaca lembar yang akses umumnya &ldquo;Siapa saja yang memiliki link&rdquo;. {PENGINGAT_BERBAGI_LINK}
@@ -332,12 +336,13 @@ const ImportFromGDriveFlow = ({ type, unitKerjaId, onImportComplete }) => {
 
                                 <button
                                     type="button"
+                                    data-slot="button"
                                     onClick={fetchSheets}
                                     disabled={isLoading || retrySeconds > 0 || !spreadsheetUrl}
-                                    className="flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-primary py-2.5 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-50"
+                                    className="flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-primary py-2.5 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:opacity-50"
                                 >
                                     {isLoading ? (
-                                        <div aria-hidden="true" className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                                        <Loader2 aria-hidden="true" className="w-4 h-4 animate-spin" />
                                     ) : (
                                         <ChevronDown aria-hidden="true" className="w-4 h-4" />
                                     )}
@@ -369,7 +374,7 @@ const ImportFromGDriveFlow = ({ type, unitKerjaId, onImportComplete }) => {
                                                         value={sheet.gid}
                                                         checked={selectedGid === sheet.gid}
                                                         onChange={() => { invalidatePreview(); setSelectedGid(sheet.gid); }}
-                                                        className="text-blue-600"
+                                                        className="accent-primary"
                                                     />
                                                     <span className="text-sm text-foreground">{sheet.name}</span>
                                                 </label>
@@ -386,19 +391,21 @@ const ImportFromGDriveFlow = ({ type, unitKerjaId, onImportComplete }) => {
                                 <div className="flex flex-col-reverse gap-3 sm:flex-row">
                                     <button
                                         type="button"
+                                        data-slot="button"
                                         onClick={() => { invalidatePreview(); setStep('input'); }}
-                                        className="min-h-11 flex-1 rounded-lg border border-border py-2.5 text-sm text-foreground transition-colors hover:bg-muted/50"
+                                        className="min-h-11 flex-1 rounded-lg border border-border py-2.5 text-sm text-foreground transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
                                     >
                                         Kembali
                                     </button>
                                     <button
                                         type="button"
+                                        data-slot="button"
                                         onClick={handlePreview}
                                         disabled={isLoading || retrySeconds > 0 || !selectedGid}
-                                        className="flex min-h-11 flex-1 items-center justify-center gap-2 rounded-lg bg-primary py-2.5 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-50"
+                                        className="flex min-h-11 flex-1 items-center justify-center gap-2 rounded-lg bg-primary py-2.5 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:opacity-50"
                                     >
                                         {isLoading ? (
-                                            <div aria-hidden="true" className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                                            <Loader2 aria-hidden="true" className="w-4 h-4 animate-spin" />
                                         ) : (
                                             <Eye aria-hidden="true" className="w-4 h-4" />
                                         )}
@@ -420,8 +427,8 @@ const ImportFromGDriveFlow = ({ type, unitKerjaId, onImportComplete }) => {
                                         <table className="w-full text-sm">
                                             <caption className="p-2 text-left font-medium">Pemetaan kolom ke data SIMSA</caption>
                                             <thead><tr className="border-b bg-muted/50">
-                                                <th className="px-3 py-2 text-left">Kolom lembar kerja</th>
-                                                <th className="px-3 py-2 text-left">Data SIMSA</th>
+                                                <th scope="col" className="px-3 py-2 text-left">Kolom lembar kerja</th>
+                                                <th scope="col" className="px-3 py-2 text-left">Data SIMSA</th>
                                             </tr></thead>
                                             <tbody>{previewData.mapping.map(item => <tr key={item.field} className="border-b last:border-0">
                                                 <td className="px-3 py-2">Kolom {item.columnIndex + 1}: {item.header}</td>
@@ -430,7 +437,7 @@ const ImportFromGDriveFlow = ({ type, unitKerjaId, onImportComplete }) => {
                                         </table>
                                     </div>
                                 </div>
-                                <div className="flex items-center justify-between">
+                                <div className="flex flex-wrap items-center justify-between gap-2">
                                     <p className="text-sm text-muted-foreground">
                                         Menampilkan <strong>{previewData.rows.length}</strong> dari <strong>{previewData.totalRows}</strong> baris
                                     </p>
@@ -445,7 +452,7 @@ const ImportFromGDriveFlow = ({ type, unitKerjaId, onImportComplete }) => {
                                         <thead>
                                             <tr className="bg-muted/50 border-b">
                                                 {previewData.headers.map((h, i) => (
-                                                    <th key={i} className="px-3 py-2 text-left font-medium text-muted-foreground whitespace-nowrap">
+                                                    <th key={i} scope="col" className="px-3 py-2 text-left font-medium text-muted-foreground whitespace-nowrap">
                                                         {h}
                                                     </th>
                                                 ))}
@@ -472,16 +479,18 @@ const ImportFromGDriveFlow = ({ type, unitKerjaId, onImportComplete }) => {
                                 <div className="flex flex-col-reverse gap-3 sm:flex-row">
                                     <button
                                         type="button"
+                                        data-slot="button"
                                         onClick={() => { invalidatePreview(); setStep('sheets'); }}
-                                        className="min-h-11 flex-1 rounded-lg border border-border py-2.5 text-sm text-foreground transition-colors hover:bg-muted/50"
+                                        className="min-h-11 flex-1 rounded-lg border border-border py-2.5 text-sm text-foreground transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
                                     >
                                         Kembali
                                     </button>
                                     <button
                                         type="button"
+                                        data-slot="button"
                                         onClick={handleImport}
                                         disabled={retrySeconds > 0 || previewData.totalRows < 1}
-                                        className="flex min-h-11 flex-1 items-center justify-center gap-2 rounded-lg bg-emerald-600 py-2.5 text-sm font-medium text-white transition-colors hover:bg-emerald-700 disabled:opacity-50"
+                                        className="flex min-h-11 flex-1 items-center justify-center gap-2 rounded-lg bg-primary py-2.5 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:opacity-50"
                                     >
                                         <Upload aria-hidden="true" className="w-4 h-4" />
                                         Impor {previewData.totalRows} baris
@@ -492,74 +501,23 @@ const ImportFromGDriveFlow = ({ type, unitKerjaId, onImportComplete }) => {
 
                         {/* Step: Importing */}
                         {step === 'importing' && (
-                            <div className="flex flex-col items-center py-12">
-                                <div aria-hidden="true" className="w-12 h-12 border-4 border-blue-200 border-t-blue-600 rounded-full animate-spin mb-4" />
-                                <div role="status" aria-live="polite" className="flex w-full flex-col items-center text-center">
-                                    <p className="text-sm text-muted-foreground font-medium">Mengimpor data...</p>
-                                    {progress && <>
-                                        <div role="progressbar" aria-label="Kemajuan impor" aria-valuemin={0}
-                                            aria-valuemax={progress.totalRows} aria-valuenow={progress.processedRows}
-                                            className="mt-4 h-2 w-full max-w-sm overflow-hidden rounded-full bg-muted">
-                                            <div className="h-full bg-primary transition-[width]"
-                                                style={{ width: `${progress.totalRows ? Math.round(progress.processedRows / progress.totalRows * 100) : 0}%` }} />
-                                        </div>
-                                        <p className="mt-2 text-sm text-foreground">{`${progress.processedRows} dari ${progress.totalRows} baris diproses`}</p>
-                                        <p className="text-xs text-muted-foreground">
-                                            {`Tersimpan ${progress.importedRows}${sinkron ? ` · diperbarui ${progress.updatedRows}` : ''} · duplikat ${progress.duplicateRows} · dilewati ${progress.skippedRows}`}
-                                        </p>
-                                    </>}
-                                    {continueSeconds > 0 && <p className="mt-2 text-xs text-amber-700 dark:text-amber-300">
-                                        Batas permintaan impor tercapai; dilanjutkan otomatis dalam {continueSeconds} detik.
-                                    </p>}
-                                </div>
-                                <p className="mt-3 max-w-sm text-center text-xs text-muted-foreground">
-                                    Biarkan jendela ini terbuka. Lembar yang panjang diimpor per bagian; baris yang sudah tersimpan tetap tercatat bila impor dihentikan.
-                                </p>
-                                <button type="button" onClick={requestStop} disabled={stopping}
-                                    className="mt-4 min-h-11 rounded-lg border border-border px-4 py-2 text-sm text-foreground transition-colors hover:bg-muted/50 disabled:opacity-50">
-                                    {stopping ? 'Menghentikan setelah bagian ini…' : 'Hentikan setelah bagian ini'}
-                                </button>
-                            </div>
+                            <ImportProgressSection
+                                progress={progress}
+                                sinkron={sinkron}
+                                continueSeconds={continueSeconds}
+                                stopping={stopping}
+                                onStop={requestStop}
+                                showSpinner
+                                labelSedangMengimpor="Mengimpor data..."
+                                catatanJendela="Biarkan jendela ini terbuka. Lembar yang panjang diimpor per bagian; baris yang sudah tersimpan tetap tercatat bila impor dihentikan."
+                            />
                         )}
 
                         {/* Step: Result */}
                         {step === 'result' && importResult && (
                             <div className="space-y-4">
                                 {/* Only the summary is announced; the row table below is not a live region. */}
-                                <div role="status" aria-live="polite" className={`flex items-start gap-3 p-4 rounded-lg ${summary.tone === 'warning'
-                                    ? 'bg-amber-50 dark:bg-amber-500/15 border border-amber-200'
-                                    : summary.tone === 'success'
-                                        ? 'bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-200'
-                                        : 'bg-red-50 dark:bg-red-500/15 border border-red-200'
-                                    }`}>
-                                    {summary.tone === 'success' ? (
-                                        <CheckCircle2 aria-hidden="true" className="w-5 h-5 text-emerald-600 dark:text-emerald-400 mt-0.5" />
-                                    ) : (
-                                        <AlertCircle aria-hidden="true" className={`w-5 h-5 mt-0.5 ${summary.tone === 'warning' ? 'text-amber-600' : 'text-red-600'}`} />
-                                    )}
-                                    <div>
-                                        <p className="font-medium text-foreground">{summary.title}</p>
-                                        {importResult.notice && (
-                                            <p className="text-sm text-amber-700 dark:text-amber-300 mt-1">{importResult.notice}</p>
-                                        )}
-                                        <p className="text-sm text-muted-foreground mt-1">
-                                            {summary.duplicateOnly ? 'Seluruh baris sudah tercatat; tidak ada data baru yang ditambahkan.'
-                                                : `${importResult.importedRows} dari ${importResult.totalRows} baris berhasil diimpor`}
-                                        </p>
-                                        {importResult.updatedRows > 0 && (
-                                            <p className="text-sm text-blue-600 mt-1">{`${importResult.updatedRows} baris diperbarui dari sumber`}</p>
-                                        )}
-                                        {summary.lockedRows > 0 && (
-                                            <p className="text-sm text-amber-700 dark:text-amber-300 mt-1">{`${summary.lockedRows} baris tidak diperbarui; lihat rincian di bawah.`}</p>
-                                        )}
-                                        {importResult.skippedRows > 0 && (
-                                            <p className="text-sm text-amber-600 dark:text-amber-400 mt-1">
-                                                {importResult.skippedRows} baris dilewati (data tidak valid/kosong)
-                                            </p>
-                                        )}
-                                        {summary.duplicateLines.map(line => <p key={line} className="text-sm text-blue-600 mt-1">{line}</p>)}
-                                    </div>
-                                </div>
+                                <ImportSummaryBanner summary={summary} result={importResult} />
 
                                 <p role="note" className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200">
                                     <strong>Periksa pengaturan berbagi lembar ini.</strong> {PENGINGAT_BERBAGI_LINK}
@@ -570,15 +528,16 @@ const ImportFromGDriveFlow = ({ type, unitKerjaId, onImportComplete }) => {
                                     <div className="border rounded-lg p-3 max-h-40 overflow-y-auto bg-muted/50">
                                         <p className="text-xs font-medium text-muted-foreground mb-2">Rincian kesalahan:</p>
                                         {importResult.errors.map((err, i) => (
-                                            <p key={i} className="text-xs text-red-600 leading-relaxed">{err}</p>
+                                            <p key={i} className="text-xs text-red-600 dark:text-red-400 leading-relaxed">{err}</p>
                                         ))}
                                     </div>
                                 )}
 
                                 <button
                                     type="button"
+                                    data-slot="button"
                                     onClick={handleClose}
-                                    className="min-h-11 w-full rounded-lg bg-muted py-2.5 text-sm font-medium text-foreground transition-colors hover:bg-muted/80"
+                                    className="min-h-11 w-full rounded-lg bg-muted py-2.5 text-sm font-medium text-foreground transition-colors hover:bg-muted/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
                                 >
                                     Tutup
                                 </button>
@@ -593,7 +552,7 @@ const ImportFromGDriveFlow = ({ type, unitKerjaId, onImportComplete }) => {
                                 key={s}
                                 className={`w-2 h-2 rounded-full transition-colors ${step === s || (step === 'importing' && s === 'result')
                                     ? 'bg-primary'
-                                    : 'bg-gray-300'
+                                    : 'bg-muted-foreground/30'
                                     }`}
                             />
                         ))}

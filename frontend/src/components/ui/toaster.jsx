@@ -1,5 +1,5 @@
 import { useToast } from "@/hooks/use-toast"
-import { AlertCircle, CheckCircle, X, Info } from "lucide-react"
+import { AlertCircle, AlertTriangle, CheckCircle, X, Info } from "lucide-react"
 
 export function Toaster() {
     const { toasts, dismiss } = useToast()
@@ -22,18 +22,22 @@ export function Toaster() {
                         className={`pointer-events-auto relative w-full overflow-hidden rounded-lg border p-4 shadow-lg transition-all
                             ${variant === 'destructive'
                                 ? 'bg-destructive text-destructive-foreground border-destructive/50'
-                                : 'bg-background text-foreground border-border'
+                                : variant === 'warning'
+                                    ? 'bg-background text-foreground border-warning/40'
+                                    : 'bg-background text-foreground border-border'
                             }
                         `}
                         {...props}
                     >
                         <div className="flex gap-3">
                             {variant === 'destructive' ? (
-                                <AlertCircle className="h-5 w-5 shrink-0" />
+                                <AlertCircle className="h-5 w-5 shrink-0" aria-hidden="true" />
+                            ) : variant === 'warning' ? (
+                                <AlertTriangle className="h-5 w-5 shrink-0 text-warning" aria-hidden="true" />
                             ) : variant === 'success' ? (
-                                <CheckCircle className="h-5 w-5 shrink-0 text-green-500" />
+                                <CheckCircle className="h-5 w-5 shrink-0 text-success" aria-hidden="true" />
                             ) : (
-                                <Info className="h-5 w-5 shrink-0 text-blue-500" />
+                                <Info className="h-5 w-5 shrink-0 text-info" aria-hidden="true" />
                             )}
 
                             <div className="flex-1 space-y-1">
@@ -49,14 +53,14 @@ export function Toaster() {
                                 type="button"
                                 onClick={() => dismiss(id)}
                                 aria-label="Tutup pemberitahuan"
-                                className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md transition-opacity hover:opacity-100 focus:outline-none focus:ring-2 group-hover:opacity-100
+                                className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md transition-colors focus-visible:outline-none focus-visible:ring-2
                                     ${variant === 'destructive'
-                                        ? 'text-destructive-foreground/50 hover:text-destructive-foreground focus:ring-destructive'
-                                        : 'text-muted-foreground/50 hover:text-foreground focus:ring-ring'
+                                        ? 'text-destructive-foreground/80 hover:text-destructive-foreground focus-visible:ring-destructive-foreground'
+                                        : 'text-muted-foreground hover:text-foreground focus-visible:ring-ring'
                                     }
                                 `}
                             >
-                                <X className="h-4 w-4" />
+                                <X className="h-4 w-4" aria-hidden="true" />
                             </button>
                         </div>
                     </div>

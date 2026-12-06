@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 import TambahSuratMasuk from './TambahSuratMasuk'
@@ -116,6 +116,7 @@ describe('draf isian Tambah Surat Masuk', () => {
 
         mocks.user = PENGGUNA_B
         tampil('/surat/masuk/tambah')
+        await act(async () => { await Promise.resolve() })
         expect(screen.queryByRole('alertdialog')).toBeNull()
         expect(screen.getByLabelText(/^Perihal/)).toHaveValue('')
     })
@@ -139,6 +140,7 @@ describe('draf isian Tambah Surat Masuk', () => {
         pertama.unmount()
 
         tampil('/surat/masuk/tambah')
+        await act(async () => { await Promise.resolve() })
         expect(screen.queryByRole('alertdialog')).toBeNull()
         expect(bacaDrafIsian(KUNCI_MASUK_A)).toBeNull()
     })

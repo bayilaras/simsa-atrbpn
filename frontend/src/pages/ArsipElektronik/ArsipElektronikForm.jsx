@@ -7,7 +7,7 @@ import { Label } from '@/components/ui/label'
 import { FormField } from '@/components/ui/form-field'
 import { Textarea } from '@/components/ui/textarea'
 import {
-    Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter,
+    Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter,
 } from '@/components/ui/dialog'
 import {
     Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
@@ -29,10 +29,26 @@ export default function ArsipElektronikForm({ open, onOpenChange, form, setForm,
     const [archives, setArchives] = useState([])
     const [selectedArchive, setSelectedArchive] = useState(null)
     const [attachments, setAttachments] = useState([])
+    const [loadedArsipId, setLoadedArsipId] = useState('')
     const [loadingArchives, setLoadingArchives] = useState(false)
     const [loadingAttachments, setLoadingAttachments] = useState(false)
     const [uploading, setUploading] = useState(false)
     const [error, setError] = useState('')
+    const [prevSessionKey, setPrevSessionKey] = useState(`${open}:${form.arsipId || ''}`)
+    const sessionKey = `${open}:${form.arsipId || ''}`
+    if (prevSessionKey !== sessionKey) {
+        setPrevSessionKey(sessionKey)
+        if (!open || !form.arsipId) {
+            setSelectedArchive(null)
+            setAttachments([])
+            setLoadedArsipId('')
+            setLoadingAttachments(false)
+            setError('')
+        } else {
+            setAttachments([])
+            setLoadedArsipId('')
+        }
+    }
     const attachmentRequest = useRef(null)
     // Hanya jawaban pencarian terbaru yang boleh mengisi daftar pilihan.
     const urutanCari = useRef(0)
@@ -41,13 +57,6 @@ export default function ArsipElektronikForm({ open, onOpenChange, form, setForm,
         attachmentRequest.current?.controller.abort()
         attachmentRequest.current = null
     }, [])
-
-    useEffect(() => {
-        if (!open || form.arsipId) return
-        setSelectedArchive(null)
-        setAttachments([])
-        setError('')
-    }, [open, form.arsipId])
 
     useEffect(() => {
         if (!pickerOpen) return
@@ -83,6 +92,7 @@ export default function ArsipElektronikForm({ open, onOpenChange, form, setForm,
             const result = await api.get(`/api/upload/arsip/${encodeURIComponent(arsipId)}`, {}, { signal: request.controller.signal })
             if (!current()) return
             setAttachments(result.data || [])
+            setLoadedArsipId(arsipId)
         } catch (requestError) {
             if (!current()) return
             setError(requestError.message || 'Gagal memuat lampiran arsip')
@@ -95,9 +105,12 @@ export default function ArsipElektronikForm({ open, onOpenChange, form, setForm,
     }, [cancelAttachmentRequest])
 
     useEffect(() => {
-        setAttachments([])
-        setLoadingAttachments(false)
-        if (open && form.arsipId) void loadAttachments(form.arsipId)
+        if (open && form.arsipId) {
+            async function runLoad() {
+                await loadAttachments(form.arsipId)
+            }
+            void runLoad()
+        }
         // Each archive/dialog lifetime owns its requests, including later status
         // refreshes. Late results must never populate the next archive's picker.
         return cancelAttachmentRequest
@@ -125,6 +138,7 @@ export default function ArsipElektronikForm({ open, onOpenChange, form, setForm,
             const attachment = result.data
             cancelAttachmentRequest()
             setLoadingAttachments(false)
+            setLoadedArsipId(arsipId)
             setAttachments(current => [attachment, ...current.filter(item => item.id !== attachment.id)])
             setForm(current => current.arsipId === arsipId ? { ...current, fileAttachmentId: attachment.id } : current)
         } catch (requestError) {
@@ -135,14 +149,18 @@ export default function ArsipElektronikForm({ open, onOpenChange, form, setForm,
     }
 
     const minimumDpi = MINIMUM_DPI[form.scanCategory] || 300
-    const selectedAttachment = attachments.find(item => item.id === form.fileAttachmentId)
+    const visibleAttachments = loadedArsipId === form.arsipId ? attachments : []
+    const selectedAttachment = visibleAttachments.find(item => item.id === form.fileAttachmentId)
 
     return (
         <>
-            <Dialog open={open} onOpenChange={value => { if (!uploading) onOpenChange(value) }}>
+            <Dialog open={open} onOpenChange={value => { if (!uploading && !menyimpan) onOpenChange(value) }}>
                 <DialogContent className="sm:max-w-2xl">
                     <DialogHeader>
                         <DialogTitle>Registrasi Arsip Elektronik Terkendali</DialogTitle>
+                        <DialogDescription className="sr-only">
+                            Formulir registrasi bitstream terkendali dan metadata digitalisasi arsip elektronik.
+                        </DialogDescription>
                     </DialogHeader>
                     <div className="space-y-4">
                         <div className="space-y-2">
@@ -158,8 +176,8 @@ export default function ArsipElektronikForm({ open, onOpenChange, form, setForm,
                                         <p className="text-muted-foreground">Belum ada arsip dipilih</p>
                                     )}
                                 </div>
-                                <Button type="button" variant="outline" className="h-auto shrink-0" disabled={uploading} onClick={() => setPickerOpen(true)}>
-                                    <Search className="mr-2 h-4 w-4" /> Cari
+                                <Button type="button" variant="outline" className="h-auto shrink-0" disabled={uploading || menyimpan} onClick={() => setPickerOpen(true)}>
+                                    <Search className="mr-2 h-4 w-4" aria-hidden="true" /> Cari
                                 </Button>
                             </div>
                         </div>
@@ -176,7 +194,7 @@ export default function ArsipElektronikForm({ open, onOpenChange, form, setForm,
                                         <SelectValue placeholder={loadingAttachments ? 'Memuat lampiran...' : 'Pilih lampiran'} />
                                     </SelectTrigger>
                                     <SelectContent>
-                                        {attachments.map(attachment => (
+                                        {visibleAttachments.map(attachment => (
                                             <SelectItem key={attachment.id} value={attachment.id}>
                                                 {attachment.fileName || attachment.id} ({attachment.sha256?.slice(0, 10) || 'hash belum ada'}…)
                                             </SelectItem>
@@ -302,12 +320,15 @@ export default function ArsipElektronikForm({ open, onOpenChange, form, setForm,
                             )}
                         </FormField>
 
-                        {error && <p className="rounded-md bg-destructive/10 p-3 text-sm text-destructive">{error}</p>}
+                        {error && <p role="alert" className="rounded-md bg-destructive/10 p-3 text-sm text-destructive">{error}</p>}
                     </div>
                     <DialogFooter sticky>
                         <Button variant="outline" disabled={uploading || menyimpan} onClick={() => onOpenChange(false)}>Batal</Button>
                         <Button onClick={onSubmit} disabled={!form.fileAttachmentId || uploading || menyimpan}>
-                            <Upload className="mr-2 h-4 w-4" /> Registrasikan
+                            {menyimpan
+                                ? <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />
+                                : <Upload className="mr-2 h-4 w-4" aria-hidden="true" />}
+                            {menyimpan ? 'Menyimpan…' : 'Registrasikan'}
                         </Button>
                     </DialogFooter>
                 </DialogContent>
@@ -315,13 +336,18 @@ export default function ArsipElektronikForm({ open, onOpenChange, form, setForm,
 
             <Dialog open={pickerOpen} onOpenChange={setPickerOpen}>
                 <DialogContent className="sm:max-w-2xl">
-                    <DialogHeader><DialogTitle>Pilih Arsip Induk</DialogTitle></DialogHeader>
+                    <DialogHeader>
+                        <DialogTitle>Pilih Arsip Induk</DialogTitle>
+                        <DialogDescription className="sr-only">
+                            Cari dan pilih arsip induk yang akan diregistrasikan berkas elektroniknya.
+                        </DialogDescription>
+                    </DialogHeader>
                     <Input aria-label="Cari arsip induk" value={search} onChange={(event) => setSearch(event.target.value)}
                         placeholder="Cari nomor berkas atau uraian..." />
                     <div className="max-h-[min(360px,50dvh)] overflow-y-auto rounded-md border">
                         {loadingArchives ? (
-                            <div className="flex items-center justify-center gap-2 p-8 text-muted-foreground">
-                                <Loader2 className="h-4 w-4 animate-spin" /> Memuat arsip
+                            <div role="status" className="flex items-center justify-center gap-2 p-8 text-muted-foreground">
+                                <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> Memuat arsip
                             </div>
                         ) : archives.length === 0 ? (
                             <p className="p-8 text-center text-muted-foreground">Arsip tidak ditemukan</p>

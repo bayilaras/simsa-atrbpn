@@ -5,7 +5,7 @@ const Formulir13 = () => {
         <div className="form-container bg-white p-8 max-w-[210mm] mx-auto">
             {/* Kop Surat Placeholder */}
             <div className="text-center mb-4 border-b-2 border-black pb-2">
-                <h2 className="text-lg font-bold">KOP SURAT</h2>
+                <p className="text-lg font-bold">KOP SURAT</p>
                 <p className="text-sm italic text-gray-500">(Sesuaikan dengan Unit Kerja)</p>
             </div>
 
@@ -117,7 +117,7 @@ const Formulir13 = () => {
                 </div>
             </div>
 
-            <div className="page-break-after"></div>
+            <div className="break-after-page"></div>
 
             {/* Lampiran uses Form 6 format implicitly or similar */}
             <div className="mt-8">
@@ -144,22 +144,22 @@ const Formulir13 = () => {
                 <table className="form-table w-full text-xs">
                     <thead>
                         <tr>
-                            <th className="w-8">No</th>
-                            <th className="w-24">Kode Klasifikasi</th>
-                            <th>Uraian Informasi Arsip/Berkas</th>
-                            <th className="w-20">Kurun Waktu</th>
-                            <th className="w-16">Jumlah</th>
-                            <th className="w-24">Tingkat Perkembangan</th>
-                            <th className="w-32">Keterangan</th>
+                            <th scope="col" className="w-8">No</th>
+                            <th scope="col" className="w-24">Kode Klasifikasi</th>
+                            <th scope="col">Uraian Informasi Arsip/Berkas</th>
+                            <th scope="col" className="w-20">Kurun Waktu</th>
+                            <th scope="col" className="w-16">Jumlah</th>
+                            <th scope="col" className="w-24">Tingkat Perkembangan</th>
+                            <th scope="col" className="w-32">Keterangan</th>
                         </tr>
                         <tr className="italic text-xs font-normal bg-gray-100 print:bg-transparent">
-                            <th>(1)</th>
-                            <th>(2)</th>
-                            <th>(3)</th>
-                            <th>(4)</th>
-                            <th>(5)</th>
-                            <th>(6)</th>
-                            <th>(7)</th>
+                            <th scope="col">(1)</th>
+                            <th scope="col">(2)</th>
+                            <th scope="col">(3)</th>
+                            <th scope="col">(4)</th>
+                            <th scope="col">(5)</th>
+                            <th scope="col">(6)</th>
+                            <th scope="col">(7)</th>
                         </tr>
                     </thead>
                     <tbody>

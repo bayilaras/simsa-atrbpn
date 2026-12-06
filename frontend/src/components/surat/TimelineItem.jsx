@@ -3,8 +3,7 @@ import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Clock, ExternalLink, Lock, MailMinus, MailPlus } from 'lucide-react'
-import { format, parseISO } from 'date-fns'
-import { id as idLocale } from 'date-fns/locale'
+import { formatTanggalPola } from '@/lib/format-tanggal'
 
 /** `aksi` (opsional): node React yang dirender di akhir item, mis. tombol aksi panel Alur Surat (Task 25). */
 export function TimelineItem({ item, isLast, aksi = null }) {
@@ -17,7 +16,7 @@ export function TimelineItem({ item, isLast, aksi = null }) {
                 {!isLast && (
                     <div className="absolute left-[11px] top-8 bottom-0 w-0.5 bg-muted" />
                 )}
-                <div className="absolute left-0 top-1 p-1.5 rounded-full ring-4 ring-white bg-muted text-muted-foreground">
+                <div className="absolute left-0 top-1 p-1.5 rounded-full ring-4 ring-card bg-muted text-muted-foreground">
                     <Lock className="h-4 w-4" aria-hidden="true" />
                 </div>
                 <Card className="border-dashed bg-muted/60">
@@ -40,7 +39,7 @@ export function TimelineItem({ item, isLast, aksi = null }) {
             )}
 
             {/* Icon */}
-            <div className={`absolute left-0 top-1 p-1.5 rounded-full ring-4 ring-white ${isMasuk ? 'bg-emerald-100 dark:bg-emerald-500/15 text-emerald-600' : 'bg-blue-100 dark:bg-blue-500/15 text-blue-600'
+            <div className={`absolute left-0 top-1 p-1.5 rounded-full ring-4 ring-card ${isMasuk ? 'bg-emerald-100 dark:bg-emerald-500/15 text-emerald-600 dark:text-emerald-400' : 'bg-blue-100 dark:bg-blue-500/15 text-blue-600 dark:text-blue-400'
                 }`}>
                 {isMasuk ? <MailPlus className="h-4 w-4" /> : <MailMinus className="h-4 w-4" />}
             </div>
@@ -48,9 +47,9 @@ export function TimelineItem({ item, isLast, aksi = null }) {
             <Card className="hover:shadow-md transition-shadow duration-200">
                 <CardContent className="p-4">
                     <div className="flex flex-col sm:flex-row gap-4 justify-between items-start">
-                        <div className="space-y-1">
+                        <div className="min-w-0 flex-1 space-y-1">
                             <div className="flex flex-wrap items-center gap-2 mb-1">
-                                <Badge variant={isMasuk ? 'default' : 'secondary'} className={isMasuk ? 'bg-emerald-600' : 'bg-primary text-white'}>
+                                <Badge variant={isMasuk ? 'success' : 'info'}>
                                     {isMasuk ? 'Surat Masuk' : 'Surat Keluar'}
                                 </Badge>
                                 {item.relasiLabel && (Array.isArray(item.relasiLabel) ? item.relasiLabel : [item.relasiLabel]).map((label, index) => (
@@ -62,7 +61,7 @@ export function TimelineItem({ item, isLast, aksi = null }) {
                                         {/* item.tanggal berasal dari tanggalSurat (kolom date, tanpa jam) di
                                             semua pemanggil saat ini -- memformat dengan HH:mm akan selalu
                                             menampilkan "00:00" yang palsu, jadi tanggal-saja diformat tanpa jam. */}
-                                        {format(parseISO(item.tanggal), 'dd MMMM yyyy', { locale: idLocale })}
+                                        {formatTanggalPola(item.tanggal, 'dd MMMM yyyy')}
                                     </span>
                                 )}
                             </div>

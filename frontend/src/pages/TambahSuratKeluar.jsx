@@ -1,5 +1,5 @@
-import { CATATAN_LAMPIRAN_OPSIONAL, PETUNJUK_LAMPIRAN_MENYUSUL_KELUAR, buildSuratFormPayload, linkDokumenError } from '@/lib/surat-form-payload'
-import { buildSuratArchiveSelection, readSuratArchiveSelection, selectedSuratArchiveRules, validateSuratArchiveSelection } from '@/lib/surat-archive-selection'
+import { PETUNJUK_LAMPIRAN_MENYUSUL_KELUAR, buildSuratFormPayload, linkDokumenError } from '@/lib/surat-form-payload';
+import { buildSuratArchiveSelection, readSuratArchiveSelection, selectedSuratArchiveRules, validateSuratArchiveSelection } from '@/lib/surat-archive-selection';
 import { archiveUploadError } from '@/lib/archive-upload';
 import { BATAS_ISIAN_SURAT_KELUAR, galatPanjangIsian, PESAN_UNGGAH_DIBATALKAN, unggahDibatalkan } from '@/lib/periksa-isian-surat';
 import { JENIS_NASKAH_DINAS } from '@/lib/jenis-naskah';
@@ -16,67 +16,34 @@ import { useUnsavedChanges } from '@/hooks/useUnsavedChanges';
 import { useDrafIsian } from '@/hooks/use-draf-isian';
 import { useKonfirmasi } from '@/hooks/use-konfirmasi';
 import { DialogKonfirmasi } from '@/components/DialogKonfirmasi';
-import { KemajuanUnggah, StatusDrafIsian } from '@/components/surat/DrafIsianFormulir';
 import { IsianDariPdf } from '@/components/surat/IsianDariPdf';
 import { useIsianDariPdf } from '@/hooks/use-isian-dari-pdf';
 import { PETA_ISIAN_SURAT_KELUAR } from '@/lib/isian-dari-pdf';
 import { permintaanPulihkanDraf } from '@/lib/draf-isian';
-import { KlasifikasiPicker } from '@/components/KlasifikasiPicker';
 import { useRequiredUnitKerjaScope } from '@/hooks/use-required-unit-kerja-scope';
 import { RequiredUnitKerjaScope } from '@/components/RequiredUnitKerjaScope';
 import { buildOutgoingNumberingPayload } from '@/lib/surat-numbering';
-import { ReferensiSection } from '@/components/surat-keluar/ReferensiSection';
 import { toTindakLanjutPayload } from '@/lib/tindak-lanjut';
-import { sifatSuratKeluarOptions } from '@/lib/sifat-surat-keluar';
-import { PESAN_KELAS_TERBATAS_PERAN, adaKelasTersembunyi, bolehMemilihKelas, saringOpsiKelas } from '@/lib/kelas-keamanan';
+import { adaKelasTersembunyi, bolehMemilihKelas, saringOpsiKelas } from '@/lib/kelas-keamanan';
 import {
-    PESAN_TAHUN_DI_LUAR_RENTANG, PETUNJUK_NO_URUT, TANGGAL_SURAT_MAKS, TANGGAL_SURAT_MIN, catatanPindahTahun, galatNomorUrut,
+    PESAN_TAHUN_DI_LUAR_RENTANG, galatNomorUrut,
     konfirmasiNomorJauh, nomorJauhDiAtas, nomorUrutDiketik, tahunDiLuarRentang, tahunUrutanBaru,
 } from '@/lib/surat-nomor-urut';
 import { dataSudahBerubah, versiDimuat } from '@/lib/data-sudah-berubah';
 import { useLacakSearch } from '@/hooks/use-lacak-search';
-import {
-    Card,
-    CardContent,
-} from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { Textarea } from '@/components/ui/textarea';
 import { Badge } from '@/components/ui/badge';
-import { IndikatorGulir, KepalaBagian } from '@/components/surat/KerangkaFormulirSurat';
+import { IndikatorGulir } from '@/components/surat/KerangkaFormulirSurat';
+import { AlertHasilFormulirSurat, BilahSimpanSurat } from '@/components/surat/BilahSimpanSurat';
+import { LampiranDokumenSection } from '@/components/surat/LampiranDokumenSection';
 import {
-    Select,
-    SelectContent,
-    SelectItem,
-    SelectTrigger,
-    SelectValue,
-} from '@/components/ui/select';
+    IdentitasSuratKeluarSection,
+    TujuanKlasifikasiSuratKeluarSection,
+} from '@/components/surat-keluar/FormulirSuratKeluarSections';
 import { gantiPesanPeramban } from '@/lib/pesan-peramban';
-import { SearchableSelect } from '@/components/ui/searchable-select';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import GagalMuatSurat from '@/components/GagalMuatSurat';
-import {
-    Send,
-    ChevronLeft,
-    Save,
-    Upload,
-    FileText,
-    Loader2,
-    AlertCircle,
-    X,
-    Link as LinkIcon,
-    Users,
-    Calendar,
-    Hash,
-    FileType,
-    FolderOpen,
-    Info,
-    CheckCircle2,
-    Clock,
-    Reply,
-    Zap,
-} from 'lucide-react';
+import { AlertCircle, ChevronLeft, Clock, Loader2, Send } from 'lucide-react';
 
 const KLASIFIKASI_KEAMANAN_OPTIONS = [
     { value: 'biasa', label: 'Biasa / Terbuka' },
@@ -85,13 +52,19 @@ const KLASIFIKASI_KEAMANAN_OPTIONS = [
     { value: 'sangat_rahasia', label: 'Sangat Rahasia' },
 ];
 
-// Kepala bagian di tingkat modul: identitasnya tetap di setiap render formulir.
-function SectionHeader(props) {
-    return <KepalaBagian warna="emerald" {...props} />;
+function bacaRujukanDariNavigasi(state, isEditMode) {
+    if (isEditMode || !state) return null;
+    const tindakLanjut = state.tindakLanjut ?? (state.replyTo ? {
+        jenis: 'surat_masuk', suratId: state.replyTo.id, nomorSurat: state.replyTo.nomorSurat,
+        perihal: state.replyTo.perihal, jenisRelasi: 'balasan', terkunci: true,
+    } : null);
+    if (!tindakLanjut) return null;
+    const preset = state.preset ?? (state.replyTo ? { perihal: `Balasan: ${state.replyTo.perihal || ''}`, kepada: state.replyTo.dari || '' } : {});
+    return { tindakLanjut, preset };
 }
 
 export default function TambahSuratKeluar({ mode: modeProp } = {}) {
-    const { id } = useParams(); // Get ID from URL for edit mode
+    const { id } = useParams();
     const isEditMode = Boolean(id);
     const { user } = useAuth();
     const { capabilities } = useAppConfig();
@@ -113,44 +86,37 @@ export default function TambahSuratKeluar({ mode: modeProp } = {}) {
 
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [isLoading, setIsLoading] = useState(false);
-    // Edit: data surat gagal dimuat, formulir diganti pesan dengan Coba lagi.
     const [gagalMuat, setGagalMuat] = useState(false);
     const [error, setError] = useState(null);
     const [fieldErrors, setFieldErrors] = useState({});
     const [success, setSuccess] = useState(false);
     const saveLocked = isSubmitting || success;
     const [selectedFile, setSelectedFile] = useState(null);
-    // Persen unggah berkas saat menyimpan; null bila tidak ada berkas yang diunggah.
     const [kemajuanUnggah, setKemajuanUnggah] = useState(null);
-    // Unggahan yang sedang berjalan dapat dibatalkan sampai berkasnya selesai
-    // diunggah; setelah itu surat sedang disimpan dan tidak dapat ditarik lagi.
     const pembatalUnggahRef = useRef(null);
     const [unggahBisaDibatalkan, setUnggahBisaDibatalkan] = useState(false);
     const [existingFile, setExistingFile] = useState(null);
-    // Saat mencatat surat baru, isian dibaca dari teks PDF yang dipilih (modul opsional).
     const isiDariPdfAktif = !isEditMode && Boolean(filesEnabled) && capabilities.letterPdfPrefill === true;
     const isianPdf = useIsianDariPdf({ aktif: isiDariPdfAktif, berkas: selectedFile });
-    const [isDragging, setIsDragging] = useState(false);
     const [recordUnitKerjaId, setRecordUnitKerjaId] = useState('');
     const [numberPreview, setNumberPreview] = useState(null);
     const [editLocked, setEditLocked] = useState(false);
     const [kelasTersimpan, setKelasTersimpan] = useState(null);
-    // Edit: tanggal, tahun, dan updatedAt surat saat formulir dimuat.
     const [dimuat, setDimuat] = useState(null);
     const [konflikVersi, setKonflikVersi] = useState(false);
     const unitScope = useRequiredUnitKerjaScope(user, {
         fixedUnitKerjaId: isEditMode ? recordUnitKerjaId : '',
     });
     const resolvedUnitKerjaId = isEditMode ? recordUnitKerjaId : unitScope.unitKerjaId;
-    // Draf isian di sessionStorage tab ini: bertahan saat sesi berakhir atau
-    // halaman dimuat ulang, dihapus saat tersimpan, Batal, atau keluar.
+    const rujukanAwal = bacaRujukanDariNavigasi(location.state, isEditMode);
     const { simpanDraf, simpanSekarang, bacaDraf, hapusDraf, tandaiDipulihkan, status: statusDraf } = useDrafIsian({
         userId: user?.id, formulir: mode === 'inisiatif' ? 'surat-keluar-inisiatif' : 'surat-keluar', idRekod: id,
     });
-    const { isDirty, setDirty, resetDirty, dialogTinggalkan } = useUnsavedChanges({ onTinggalkan: hapusDraf });
+    const { isDirty, setDirty, resetDirty, dialogTinggalkan } = useUnsavedChanges({
+        onTinggalkan: hapusDraf,
+        initialDirty: Boolean(rujukanAwal),
+    });
     const [konfirmasi, dialogKonfirmasi] = useKonfirmasi();
-    // Draf yang ditawarkan untuk dipulihkan; surat baru memeriksanya saat dibuka,
-    // surat yang diubah setelah datanya dimuat.
     const [tawaranDraf, setTawaranDraf] = useState(() => (isEditMode ? null : bacaDraf()));
 
     useEffect(() => {
@@ -158,8 +124,6 @@ export default function TambahSuratKeluar({ mode: modeProp } = {}) {
         return () => {
             mountedRef.current = false;
             clearTimeout(navigationTimerRef.current);
-            // Halaman ditinggalkan saat berkas masih diunggah: unggahan
-            // dihentikan agar surat tidak tersimpan di latar tanpa diketahui.
             pembatalUnggahRef.current?.abort();
         };
     }, []);
@@ -170,19 +134,13 @@ export default function TambahSuratKeluar({ mode: modeProp } = {}) {
         errorRef.current?.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth', block: 'center' });
     }, [error, fieldErrors, isLoading, reducedMotion]);
 
-    // Nomor Referensi (Lacak mode=referensi) atau chip terkunci dari menu Tindak Lanjut / Kotak Disposisi
-    const [referensi, setReferensi] = useState(null);
-    // Rujukan yang dibawa navigasi (menu Tindak Lanjut / Kotak Disposisi) lebih
-    // baru daripada rujukan di draf lama, jadi tidak ditimpa saat draf dipulihkan.
-    const rujukanNavigasiRef = useRef(null);
+    const [referensi, setReferensi] = useState(() => rujukanAwal?.tindakLanjut ?? null);
 
-    // Form state
-    const [formData, setFormData] = useState({
+    const [formData, setFormData] = useState(() => ({
         naskahDinas: naskahDariQuery,
         sifatSurat: 'biasa',
         nomorSurat: '',
         tanggalSurat: '',
-        // No. Urut; kosong berarti nomor otomatis (hanya saat tambah).
         noUrut: '',
         perihal: '',
         kepada: '',
@@ -194,48 +152,33 @@ export default function TambahSuratKeluar({ mode: modeProp } = {}) {
         klasifikasiKeamanan: 'biasa',
         linkDokumen: '',
         balasanUntuk: null,
-    });
+        ...(rujukanAwal?.preset ?? {}),
+    }));
+    const [prevLocationState, setPrevLocationState] = useState(location.state);
+    if (prevLocationState !== location.state) {
+        setPrevLocationState(location.state);
+        const rujukanBaru = bacaRujukanDariNavigasi(location.state, isEditMode);
+        if (rujukanBaru) {
+            setReferensi(rujukanBaru.tindakLanjut);
+            setFormData(prev => ({ ...prev, ...rujukanBaru.preset }));
+            setDirty();
+        }
+    }
     const archiveRules = selectedSuratArchiveRules(formData);
 
-    // Kelas di atas plafon peran pasti ditolak server (403); kelas yang sudah
-    // tersimpan pada rekod yang diubah tetap ditampilkan agar tidak hilang.
     const opsiKelas = saringOpsiKelas(KLASIFIKASI_KEAMANAN_OPTIONS, user?.role, isEditMode ? kelasTersimpan : undefined);
     const kelasDibatasi = adaKelasTersembunyi(KLASIFIKASI_KEAMANAN_OPTIONS, user?.role);
-    // Isian awal dari navigasi bisa memuat kelas di luar kewenangan; yang
-    // ditampilkan dan dikirim adalah kelas terendah yang diizinkan.
     const kelasDiganti = !isEditMode && Boolean(formData.klasifikasiKeamanan) && opsiKelas.length > 0
         && !bolehMemilihKelas(user?.role, formData.klasifikasiKeamanan);
     const klasifikasiKeamanan = kelasDiganti ? opsiKelas[0].value : formData.klasifikasiKeamanan;
-    // Kelas tersimpan di atas plafon tetap boleh dipertahankan, jadi pesan umum
-    // "hanya Super Admin" diganti agar tidak bertentangan dengan formulir.
     const kelasDipertahankan = isEditMode && Boolean(kelasTersimpan) && !bolehMemilihKelas(user?.role, kelasTersimpan);
     const labelKelas = (value) => KLASIFIKASI_KEAMANAN_OPTIONS.find(opt => opt.value === value)?.label ?? value;
-
-    // Prefill dari menu Tindak Lanjut / Kotak Disposisi (state.tindakLanjut) atau klien lama (state.replyTo).
-    useEffect(() => {
-        if (isEditMode) return;
-        const state = location.state;
-        const tindakLanjut = state?.tindakLanjut ?? (state?.replyTo ? {
-            jenis: 'surat_masuk', suratId: state.replyTo.id, nomorSurat: state.replyTo.nomorSurat,
-            perihal: state.replyTo.perihal, jenisRelasi: 'balasan', terkunci: true,
-        } : null);
-        if (!tindakLanjut) return;
-        const preset = state?.preset ?? (state?.replyTo ? { perihal: `Balasan: ${state.replyTo.perihal || ''}`, kepada: state.replyTo.dari || '' } : {});
-        rujukanNavigasiRef.current = tindakLanjut;
-        setReferensi(tindakLanjut);
-        setFormData(prev => ({ ...prev, ...preset }));
-        setDirty();
-    }, [location.state, isEditMode, setDirty]);
 
     const fetchSuratData = useCallback(async () => {
         setIsLoading(true);
         setGagalMuat(false);
         try {
             const data = await suratKeluarService.getById(id);
-            // getById now succeeds cross-unit and reports how: 'owner' for the
-            // owning unit, anything else (e.g. via a rangkaian as pengawas or
-            // peserta) is read-only. Never populate the form for a record we
-            // cannot mutate -- send the reader to the detail page instead.
             if (data.aksesMelalui && data.aksesMelalui !== 'owner') {
                 toast({
                     title: 'Tidak dapat diubah',
@@ -265,10 +208,8 @@ export default function TambahSuratKeluar({ mode: modeProp } = {}) {
                 tahun: data.tahun,
                 updatedAt: data.updatedAt ?? null,
             });
-            // Map fetched data to form fields
             setFormData({
                 naskahDinas: data.naskahDinas || '',
-                // Rekod lama tanpa sifat tetap tidak tercatat; tidak diisi tebakan.
                 sifatSurat: data.sifatSurat || '',
                 nomorSurat: data.nomorSurat || '',
                 tanggalSurat: data.tanggalSurat ? data.tanggalSurat.split('T')[0] : '',
@@ -279,12 +220,10 @@ export default function TambahSuratKeluar({ mode: modeProp } = {}) {
                 klasifikasiSubstantif: data.klasifikasiSubstantif || '',
                 klasifikasiSubstantifKode: data.klasifikasiSubstantifKode || '',
                 ...readSuratArchiveSelection(data),
-                // Historical rows without explicit metadata remain fail-closed.
                 klasifikasiKeamanan: data.klasifikasiKeamanan || 'terbatas',
                 linkDokumen: data.linkDokumen || '',
                 balasanUntuk: data.balasanUntuk || null,
             });
-            // Track existing file info
             if (data.filePath) {
                 setExistingFile({
                     path: data.filePath,
@@ -295,15 +234,15 @@ export default function TambahSuratKeluar({ mode: modeProp } = {}) {
             if (data.balasanUntuk) {
                 try {
                     const suratMasuk = await suratMasukService.getById(data.balasanUntuk);
-                    setReferensi({ jenis: 'surat_masuk', suratId: suratMasuk.id, nomorSurat: suratMasuk.nomorSurat,
-                        perihal: suratMasuk.perihal, jenisRelasi: 'balasan', terkunci: true });
+                    setReferensi({
+                        jenis: 'surat_masuk', suratId: suratMasuk.id, nomorSurat: suratMasuk.nomorSurat,
+                        perihal: suratMasuk.perihal, jenisRelasi: 'balasan', terkunci: true,
+                    });
                 } catch (err) {
                     console.error('Error fetching related surat masuk:', err);
                 }
             }
         } catch (err) {
-            // Surat berkelas terkendali tanpa persetujuan akses: halaman detail
-            // menjelaskan keadaannya dan menyediakan tombol Minta Akses.
             if (rekamanPerluPersetujuan(err, 'surat_keluar', id)) {
                 navigate(`/surat/keluar/${id}`, { replace: true });
                 return;
@@ -315,23 +254,19 @@ export default function TambahSuratKeluar({ mode: modeProp } = {}) {
         }
     }, [bacaDraf, id, navigate, toast]);
 
-    // Fetch existing data for edit mode.
     useEffect(() => {
         if (isEditMode && id) {
-            void fetchSuratData();
+            const run = async () => {
+                await fetchSuratData();
+            };
+            void run();
         }
     }, [fetchSuratData, id, isEditMode]);
 
-    // No. Urut yang diketik dipakai template nomor surat; pratinjau mengikutinya.
     const noUrutPratinjau = isEditMode ? undefined : nomorUrutDiketik(formData.noUrut);
 
     useEffect(() => {
-        if (
-            isEditMode
-            || !resolvedUnitKerjaId
-            || !formData.tanggalSurat
-            || !formData.naskahDinas
-        ) return;
+        if (isEditMode || !resolvedUnitKerjaId || !formData.tanggalSurat || !formData.naskahDinas) return;
         let active = true;
         suratKeluarService.getNextNumber({
             unitKerjaId: resolvedUnitKerjaId,
@@ -348,31 +283,22 @@ export default function TambahSuratKeluar({ mode: modeProp } = {}) {
                 naskahDinas: formData.naskahDinas,
                 noUrut: noUrutPratinjau,
             });
-        }).catch(() => {
-            // The create transaction remains authoritative if preview is unavailable.
-        });
+        }).catch(() => {});
         return () => { active = false; };
     }, [formData.naskahDinas, formData.tanggalSurat, isEditMode, noUrutPratinjau, resolvedUnitKerjaId]);
 
-    // Peringatan nomor ganda (§6 Lacak mode cek, hanya surat keluar yang terlihat); tidak aktif pada edit.
     const cekNomor = useLacakSearch(isEditMode ? '' : formData.nomorSurat, { mode: 'cek', jenis: 'surat_keluar' });
     const duplikat = cekNomor.data?.kelompok ?? [];
 
-    // Tanggal ke tahun lain: server memindahkan surat ke urutan No. Urut tahun itu.
     const tahunBaru = isEditMode ? tahunUrutanBaru(dimuat, formData.tanggalSurat) : null;
-    // Batas tanggal 2000-2100 seperti server; surat lama di luar rentang tetap dapat diubah tanpa pindah tahun.
     const batasTanggal = !isEditMode || !tahunDiLuarRentang(dimuat?.tanggalSurat);
-    // Nomor otomatis berikutnya dari pratinjau, untuk isian No. Urut.
     const noUrutOtomatis = !isEditMode && numberPreview?.unitKerjaId === resolvedUnitKerjaId
         && numberPreview?.tanggalSurat === formData.tanggalSurat && numberPreview?.naskahDinas === formData.naskahDinas
         && Number.isInteger(numberPreview?.nextNumber) ? numberPreview.nextNumber : undefined;
 
-    // Isian yang sudah diubah ditulis ke draf tab ini setelah jeda singkat.
-    // Selama tawaran pemulihan terbuka, draf lama tidak ditimpa.
     const namaBerkas = selectedFile?.name ?? null;
     useEffect(() => {
         if (!isDirty || tawaranDraf || saveLocked) return;
-        // Surat yang diubah baru punya draf setelah datanya dimuat.
         if (isEditMode && !dimuat) return;
         simpanDraf({ formData, referensi, namaBerkas, ...(isEditMode ? { dimuat } : {}) });
     }, [dimuat, formData, isDirty, isEditMode, namaBerkas, referensi, saveLocked, simpanDraf, tawaranDraf]);
@@ -385,16 +311,12 @@ export default function TambahSuratKeluar({ mode: modeProp } = {}) {
             return;
         }
         if (data.formData && typeof data.formData === 'object') setFormData(prev => ({ ...prev, ...data.formData }));
-        // Rujukan surat baru ikut dipulihkan; mode inisiatif tidak memakai rujukan.
-        if (!isEditMode && mode !== 'inisiatif') setReferensi(rujukanNavigasiRef.current ?? data.referensi ?? null);
-        // Versi rekod saat isian mulai diubah: bila surat sudah diubah orang lain
-        // sejak itu, server menolak penyimpanan alih-alih menimpanya diam-diam.
+        if (!isEditMode && mode !== 'inisiatif') setReferensi(rujukanAwal?.tindakLanjut ?? data.referensi ?? null);
         if (isEditMode && data.dimuat && typeof data.dimuat === 'object') setDimuat(data.dimuat);
         setDirty();
         tandaiDipulihkan();
     };
 
-    // Konfirmasi lewat dialog aplikasi; kiriman lain diabaikan selama dialog terbuka.
     const tanya = async (permintaan) => {
         menungguKonfirmasiRef.current = true;
         try {
@@ -405,12 +327,10 @@ export default function TambahSuratKeluar({ mode: modeProp } = {}) {
     };
 
     const batal = () => {
-        // Formulir yang sudah diubah ditanya dulu; drafnya dihapus bila ditinggalkan.
         if (!isDirty) hapusDraf();
         navigate('/surat/keluar');
     };
 
-    // Handle input changes
     const handleChange = (field, value) => {
         if (saveLockedRef.current) return;
         setFormData(prev => ({ ...prev, [field]: value }));
@@ -419,7 +339,6 @@ export default function TambahSuratKeluar({ mode: modeProp } = {}) {
         setDirty();
     };
 
-    // Handle file selection
     const handleFileSelect = (e) => {
         if (saveLockedRef.current) return;
         const file = e.target.files?.[0];
@@ -427,7 +346,6 @@ export default function TambahSuratKeluar({ mode: modeProp } = {}) {
             const validationError = archiveUploadError(file);
             if (validationError) {
                 setError(validationError);
-                // Berkas bernama sama (mis. setelah dikecilkan) dapat dipilih lagi.
                 e.target.value = '';
                 return;
             }
@@ -438,7 +356,6 @@ export default function TambahSuratKeluar({ mode: modeProp } = {}) {
         }
     };
 
-    // Remove selected file
     const removeFile = () => {
         if (saveLockedRef.current) return;
         setSelectedFile(null);
@@ -448,8 +365,6 @@ export default function TambahSuratKeluar({ mode: modeProp } = {}) {
         }
     };
 
-    // Validate form
-    // Pesan aplikasi menggantikan balon peramban untuk isian tanggal yang dibatasi min/max.
     const pesanAplikasi = (field, galatUntuk) => gantiPesanPeramban(galatUntuk, (galat) => {
         setError(galat);
         setFieldErrors(prev => ({ ...prev, [field]: galat }));
@@ -460,29 +375,24 @@ export default function TambahSuratKeluar({ mode: modeProp } = {}) {
         const archiveSelectionError = validateSuratArchiveSelection(formData);
         if (archiveSelectionError) return { message: archiveSelectionError };
         if (!formData.naskahDinas) return { field: 'naskahDinas', message: 'Naskah Dinas wajib diisi' };
-        if (!formData.tanggalSurat) return { message: 'Tanggal Surat wajib diisi' };
+        if (!formData.tanggalSurat) return { field: 'tanggalSurat', message: 'Tanggal Surat wajib diisi' };
         if ((!isEditMode || tahunBaru !== null) && tahunDiLuarRentang(formData.tanggalSurat)) {
             return { field: 'tanggalSurat', message: PESAN_TAHUN_DI_LUAR_RENTANG };
         }
         const galatNoUrut = isEditMode ? null : galatNomorUrut(formData.noUrut, 'No. Urut');
         if (galatNoUrut) return { field: 'noUrut', message: galatNoUrut };
-        // Isian hanya-spasi dan isian yang terlalu panjang ditolak di sini,
-        // sebelum berkas diunggah, bukan oleh server sesudahnya.
         if (!formData.perihal?.trim()) return { field: 'perihal', message: 'Perihal wajib diisi' };
         if (!formData.kepada?.trim()) return { field: 'kepada', message: 'Kepada wajib diisi' };
         const galatPanjang = galatPanjangIsian(formData, BATAS_ISIAN_SURAT_KELUAR, { kepada: 'Kepada' });
         if (galatPanjang) return galatPanjang;
-        // Lampiran opsional; link yang diketik tetap harus berupa alamat lengkap.
         const galatLink = filesEnabled ? linkDokumenError(formData.linkDokumen) : null;
         if (galatLink) return { field: 'linkDokumen', message: galatLink };
         return null;
     };
 
-    // Handle form submission
     const handleSubmit = async (e) => {
         e.preventDefault();
         if (saveLockedRef.current || menungguKonfirmasiRef.current) return;
-        // Isian terakhir ikut tersimpan di draf bila sesi ternyata sudah berakhir.
         simpanSekarang();
 
         const validationError = validateForm();
@@ -491,7 +401,6 @@ export default function TambahSuratKeluar({ mode: modeProp } = {}) {
             setFieldErrors(validationError.field ? { [validationError.field]: validationError.message } : {});
             return;
         }
-        // Nomor jauh di atas urutan otomatis tidak dapat diturunkan lagi setelah tersimpan.
         if (!isEditMode && nomorJauhDiAtas(nomorUrutDiketik(formData.noUrut), noUrutOtomatis)) {
             const lanjut = await tanya({
                 judul: 'Simpan dengan nomor ini?',
@@ -502,7 +411,6 @@ export default function TambahSuratKeluar({ mode: modeProp } = {}) {
             if (!lanjut || !mountedRef.current) return;
         }
 
-        // Lock synchronously: consecutive submit events can precede React's next render.
         saveLockedRef.current = true;
         setIsSubmitting(true);
         setError(null);
@@ -510,7 +418,6 @@ export default function TambahSuratKeluar({ mode: modeProp } = {}) {
         setKonflikVersi(false);
         const berkasDiunggah = filesEnabled && selectedFile ? selectedFile : null;
         setKemajuanUnggah(berkasDiunggah ? 0 : null);
-        // Opsi unggah hanya dikirim bila ada berkas; tanpa berkas pemanggilan layanan tetap tiga argumen.
         const pembatal = berkasDiunggah ? new AbortController() : null;
         pembatalUnggahRef.current = pembatal;
         setUnggahBisaDibatalkan(Boolean(pembatal));
@@ -530,25 +437,16 @@ export default function TambahSuratKeluar({ mode: modeProp } = {}) {
                 sifatSurat: formData.sifatSurat || undefined,
             };
 
-            // balasanUntuk dikelola server lewat relasi tindak lanjut; form tidak
-            // pernah mengirimnya, baik saat membuat maupun menyunting.
             const { balasanUntuk: _balasanLama, noUrut: noUrutIsian, ...tanpaBalasan } = dataToSubmit;
             if (isEditMode) {
-                // Tahun tidak dikirim: server mengikutkannya pada tanggal surat.
-                // Versi yang dimuat mencegah perubahan orang lain tertimpa diam-diam.
                 await suratKeluarService.update(id, { ...tanpaBalasan, ...versiDimuat(dimuat?.updatedAt) }, berkasDiunggah, ...opsiUnggah);
             } else {
-                // Create new surat
                 const noUrut = nomorUrutDiketik(noUrutIsian);
                 await suratKeluarService.create({
                     ...tanpaBalasan,
                     ...buildOutgoingNumberingPayload(formData.nomorSurat),
                     ...(noUrut !== undefined ? { noUrut } : {}),
                     tahun: Number(formData.tanggalSurat?.slice(0, 4)) || new Date().getFullYear(),
-                    // Tanpa referensi -> selalu inisiatif (spec:51,69), terlepas dari `mode`;
-                    // dengan referensi -> tindakLanjut, server menetapkan asalNaskah: 'tindak_lanjut'.
-                    // Mode inisiatif (UI "Inisiatif", tanpa picker) tidak pernah mengirim
-                    // referensi basi yang terbawa instance/state sebelumnya (M8).
                     ...(referensi && mode !== 'inisiatif' ? { tindakLanjut: toTindakLanjutPayload(referensi) } : { asalNaskah: 'inisiatif' }),
                 }, berkasDiunggah, ...opsiUnggah);
             }
@@ -570,7 +468,6 @@ export default function TambahSuratKeluar({ mode: modeProp } = {}) {
                 setFieldErrors({});
                 return;
             }
-            // Galat validasi server membawa pesan per isian; tampilkan pesan itu, bukan "Validation failed".
             const rincian = Array.isArray(err?.details) ? err.details.filter(detail => detail?.message) : [];
             setError(rincian.map(detail => detail.message).join('; ') || err.message || 'Gagal menyimpan surat keluar');
             setFieldErrors(Object.fromEntries(rincian.filter(detail => detail.field).map(detail => [detail.field, detail.message])));
@@ -587,7 +484,6 @@ export default function TambahSuratKeluar({ mode: modeProp } = {}) {
 
     const batalkanUnggah = () => pembatalUnggahRef.current?.abort();
 
-    // Data diubah orang lain: muat ulang dari server; isian di formulir ini dibuang.
     const muatUlangData = () => {
         hapusDraf();
         setKonflikVersi(false);
@@ -600,13 +496,6 @@ export default function TambahSuratKeluar({ mode: modeProp } = {}) {
         void fetchSuratData();
     };
 
-    const formatFileSize = (bytes) => {
-        if (bytes < 1024) return bytes + ' B';
-        if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
-        return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
-    };
-
-    // Scroll to top on mount
     useEffect(() => {
         window.scrollTo(0, 0);
     }, []);
@@ -648,10 +537,8 @@ export default function TambahSuratKeluar({ mode: modeProp } = {}) {
 
     return (
         <div className="max-w-4xl mx-auto space-y-6 relative">
-            {/* Indikator gulir menyimpan keadaannya sendiri; menggulir tidak merender ulang formulir. */}
             <IndikatorGulir warna="emerald" />
 
-            {/* Header */}
             <div className="flex items-center gap-4 pt-4">
                 <Button asChild variant="ghost" size="icon" className="rounded-full hover:bg-emerald-500/10">
                     <Link to="/surat/keluar" aria-label="Kembali ke daftar surat keluar">
@@ -684,540 +571,109 @@ export default function TambahSuratKeluar({ mode: modeProp } = {}) {
                 disabled={isEditMode || saveLocked}
             />
 
-            {/* Error/Success Alerts */}
-            {error && (
-                <Alert ref={errorRef} tabIndex={-1} variant="destructive" className="animate-in slide-in-from-top-2">
-                    <AlertCircle className="h-4 w-4" />
-                    <AlertDescription>
-                        <p>{error}</p>
-                        {konflikVersi && (
-                            <Button type="button" variant="outline" size="sm" className="mt-2" onClick={muatUlangData}>
-                                Muat ulang
-                            </Button>
-                        )}
-                    </AlertDescription>
-                </Alert>
-            )}
+            <AlertHasilFormulirSurat
+                error={error}
+                errorRef={errorRef}
+                konflikVersi={konflikVersi}
+                onMuatUlang={muatUlangData}
+                success={success}
+                pesanSukses="Surat keluar telah disimpan ke sistem."
+            />
 
-            {success && (
-                <Alert className="border-emerald-500 bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 animate-in slide-in-from-top-2">
-                    <CheckCircle2 className="h-4 w-4" />
-                    <AlertDescription>
-                        <p><span className="font-medium">Berhasil!</span> Surat keluar telah disimpan ke sistem.</p>
-                    </AlertDescription>
-                </Alert>
-            )}
-
-            {/* Form */}
             <form onSubmit={handleSubmit} className="space-y-6">
                 <fieldset disabled={saveLocked} className="min-w-0 space-y-6">
-                {isiDariPdfAktif && (
-                    <IsianDariPdf
-                        status={isianPdf.status}
-                        terbaca={isianPdf.terbaca}
-                        peta={PETA_ISIAN_SURAT_KELUAR}
+                    {isiDariPdfAktif && (
+                        <IsianDariPdf
+                            status={isianPdf.status}
+                            terbaca={isianPdf.terbaca}
+                            peta={PETA_ISIAN_SURAT_KELUAR}
+                            formData={formData}
+                            namaBerkas={selectedFile?.name}
+                            onPilihBerkas={() => fileInputRef.current?.click()}
+                            onIsi={handleChange}
+                            disabled={saveLocked}
+                        />
+                    )}
+
+                    <IdentitasSuratKeluarSection
+                        mode={mode}
+                        isEditMode={isEditMode}
+                        referensi={referensi}
+                        onPilihReferensi={(pilihan) => { if (saveLockedRef.current) return; setReferensi(pilihan); setDirty(); }}
+                        onHapusReferensi={() => { if (saveLockedRef.current) return; setReferensi(null); setDirty(); }}
+                        onUbahRelasiReferensi={(jenisRelasi) => setReferensi(prev => (prev ? { ...prev, jenisRelasi } : prev))}
+                        autoOpenReferensi={!isEditMode && searchParams.get('pilih') === 'referensi'}
                         formData={formData}
-                        namaBerkas={selectedFile?.name}
-                        onPilihBerkas={() => fileInputRef.current?.click()}
-                        onIsi={handleChange}
-                        disabled={saveLocked}
+                        fieldErrors={fieldErrors}
+                        numberPreview={numberPreview}
+                        resolvedUnitKerjaId={resolvedUnitKerjaId}
+                        noUrutPratinjau={noUrutPratinjau}
+                        noUrutOtomatis={noUrutOtomatis}
+                        duplikat={duplikat}
+                        batasTanggal={batasTanggal}
+                        tahunBaru={tahunBaru}
+                        saveLocked={saveLocked}
+                        pesanAplikasi={pesanAplikasi}
+                        onChange={handleChange}
                     />
-                )}
-                {/* Section 1: Nomor Referensi / Asal Naskah */}
-                <Card className="overflow-hidden border-border/50 shadow-sm transition-all hover:shadow-md">
-                    <CardContent className="p-6 space-y-5">
-                        <SectionHeader
-                            icon={Reply}
-                            title={mode === 'inisiatif' ? 'Asal Naskah' : 'Nomor Referensi'}
-                            description={mode === 'inisiatif'
-                                ? 'Surat inisiatif memulai rangkaian baru'
-                                : 'Kaitkan dengan surat masuk atau surat keluar yang ditindaklanjuti (opsional)'}
-                        />
-                        <ReferensiSection
-                            mode={mode}
-                            referensi={referensi}
-                            onPilih={(pilihan) => { if (saveLockedRef.current) return; setReferensi(pilihan); setDirty(); }}
-                            onHapus={() => { if (saveLockedRef.current) return; setReferensi(null); setDirty(); }}
-                            onUbahRelasi={(jenisRelasi) => setReferensi(prev => (prev ? { ...prev, jenisRelasi } : prev))}
-                            disabled={saveLocked || isEditMode || !resolvedUnitKerjaId}
-                            autoOpen={!isEditMode && searchParams.get('pilih') === 'referensi'}
-                        />
-                    </CardContent>
-                </Card>
 
-                {/* Section 2: Jenis Naskah Dinas */}
-                <Card className="overflow-hidden border-border/50 shadow-sm transition-all hover:shadow-md">
-                    <CardContent className="p-6 space-y-5">
-                        <SectionHeader
-                            icon={FileType}
-                            title="Jenis Naskah Dinas"
-                            description="Pilih jenis naskah dinas yang akan dikirim"
-                            step={1}
-                        />
+                    <TujuanKlasifikasiSuratKeluarSection
+                        formData={formData}
+                        fieldErrors={fieldErrors}
+                        archiveRules={archiveRules}
+                        klasifikasiKeamanan={klasifikasiKeamanan}
+                        opsiKelas={opsiKelas}
+                        kelasDiganti={kelasDiganti}
+                        kelasDibatasi={kelasDibatasi}
+                        kelasDipertahankan={kelasDipertahankan}
+                        kelasTersimpan={kelasTersimpan}
+                        labelKelas={labelKelas}
+                        saveLocked={saveLocked}
+                        onChange={handleChange}
+                        onArchiveRuleChange={(kode, klasifikasi, jra) => {
+                            if (saveLockedRef.current) return;
+                            setFormData(prev => ({
+                                ...prev,
+                                ...buildSuratArchiveSelection(kode, klasifikasi, jra, 'keluar'),
+                            }));
+                            setError(null);
+                            setDirty();
+                        }}
+                    />
 
-                        <div className="space-y-2">
-                            <Label htmlFor="naskah-dinas" className="text-sm font-medium flex items-center gap-2">
-                                <FileText className="h-4 w-4 text-muted-foreground" />
-                                Naskah Dinas <span className="text-destructive">*</span>
-                            </Label>
-                            <SearchableSelect
-                                id="naskah-dinas"
-                                ariaLabel="Jenis naskah dinas"
-                                aria-invalid={Boolean(fieldErrors.naskahDinas)}
-                                aria-describedby={fieldErrors.naskahDinas ? 'naskah-dinas-error' : undefined}
-                                disabled={saveLocked}
-                                options={JENIS_NASKAH_DINAS}
-                                value={formData.naskahDinas}
-                                onValueChange={(v) => handleChange('naskahDinas', v)}
-                                placeholder="Pilih jenis naskah dinas..."
-                                searchPlaceholder="Cari jenis naskah dinas..."
-                            />
-                            {fieldErrors.naskahDinas && <p id="naskah-dinas-error" className="text-sm text-destructive">{fieldErrors.naskahDinas}</p>}
-                        </div>
-                    </CardContent>
-                </Card>
-
-                {/* Section 3: Identitas Surat */}
-                <Card className="overflow-hidden border-border/50 shadow-sm transition-all hover:shadow-md">
-                    <CardContent className="p-6 space-y-5">
-                        <SectionHeader
-                            icon={Hash}
-                            title="Identitas Surat"
-                            description="Nomor, tanggal, dan perihal surat keluar"
-                            step={2}
-                        />
-
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-                            <div className="space-y-2">
-                                <Label htmlFor="nomor-surat-keluar" className="text-sm font-medium flex items-center gap-2">
-                                    <Hash className="h-4 w-4 text-muted-foreground" />
-                                    Nomor Surat
-                                </Label>
-                                <Input
-                                    id="nomor-surat-keluar"
-                                    value={formData.nomorSurat}
-                                    onChange={(e) => handleChange('nomorSurat', e.target.value)}
-                                    placeholder="Kosongkan untuk nomor otomatis"
-                                    className="h-11 focus-visible:ring-emerald-500"
-                                />
-                                <p className="text-xs text-muted-foreground flex items-center gap-1">
-                                    <Info className="h-3 w-3" />
-                                    Jika kosong, nomor dibuat dari template unit di dalam transaksi; nomor manual tetap dipertahankan.
-                                </p>
-                                {numberPreview?.unitKerjaId === resolvedUnitKerjaId
-                                    && numberPreview?.tanggalSurat === formData.tanggalSurat
-                                    && numberPreview?.naskahDinas === formData.naskahDinas
-                                    && numberPreview?.noUrut === noUrutPratinjau
-                                    && numberPreview?.nomorSurat && (
-                                    <p className="text-xs text-emerald-700 dark:text-emerald-300">Preview dari template unit: <code>{numberPreview.nomorSurat}</code></p>
-                                )}
-                                {duplikat.length > 0 && (
-                                    <p className="text-xs font-medium text-amber-700 dark:text-amber-300">
-                                        {duplikat[0].rangkaian ? `Nomor sudah terdaftar / terkait ${duplikat[0].rangkaian.kode}` : 'Nomor sudah terdaftar'}
-                                    </p>
-                                )}
-                            </div>
-
-                            <div className="space-y-2">
-                                <Label htmlFor="tanggal-surat-keluar" className="text-sm font-medium flex items-center gap-2">
-                                    <Calendar className="h-4 w-4 text-muted-foreground" />
-                                    Tanggal Surat <span className="text-destructive">*</span>
-                                </Label>
-                                <Input
-                                    id="tanggal-surat-keluar"
-                                    type="date"
-                                    required
-                                    onInvalid={pesanAplikasi('tanggalSurat', v => (v && tahunDiLuarRentang(v) ? PESAN_TAHUN_DI_LUAR_RENTANG : null))}
-                                    min={batasTanggal ? TANGGAL_SURAT_MIN : undefined}
-                                    max={batasTanggal ? TANGGAL_SURAT_MAKS : undefined}
-                                    aria-describedby={tahunBaru ? 'tanggal-surat-keluar-tahun' : undefined}
-                                    value={formData.tanggalSurat}
-                                    onChange={(e) => handleChange('tanggalSurat', e.target.value)}
-                                    className="h-11 focus-visible:ring-emerald-500"
-                                />
-                                {tahunBaru && (
-                                    <p id="tanggal-surat-keluar-tahun" className="text-xs font-medium text-amber-700 dark:text-amber-300 flex items-start gap-1">
-                                        <Info className="h-3 w-3 mt-0.5 shrink-0" aria-hidden="true" />
-                                        {catatanPindahTahun(tahunBaru, 'nomor urut')}
-                                    </p>
-                                )}
-                            </div>
-                        </div>
-
-                        {!isEditMode && (
-                            <div className="space-y-2 md:max-w-xs">
-                                <Label htmlFor="no-urut-keluar" className="text-sm font-medium flex items-center gap-2">
-                                    <Hash className="h-4 w-4 text-muted-foreground" />
-                                    No. Urut
-                                </Label>
-                                <Input
-                                    id="no-urut-keluar"
-                                    inputMode="numeric"
-                                    autoComplete="off"
-                                    maxLength={6}
-                                    aria-invalid={Boolean(fieldErrors.noUrut)}
-                                    aria-describedby={[fieldErrors.noUrut && 'no-urut-keluar-error', 'no-urut-keluar-bantuan', noUrutOtomatis && 'no-urut-keluar-otomatis'].filter(Boolean).join(' ')}
-                                    value={formData.noUrut ?? ''}
-                                    onChange={(e) => handleChange('noUrut', e.target.value)}
-                                    placeholder="Otomatis"
-                                    className="h-11 focus-visible:ring-emerald-500"
-                                />
-                                {fieldErrors.noUrut && <p id="no-urut-keluar-error" className="text-sm text-destructive">{fieldErrors.noUrut}</p>}
-                                <p id="no-urut-keluar-bantuan" className="text-xs text-muted-foreground flex items-start gap-1">
-                                    <Info className="h-3 w-3 mt-0.5 shrink-0" aria-hidden="true" />
-                                    {PETUNJUK_NO_URUT}
-                                </p>
-                                {noUrutOtomatis && (
-                                    <p id="no-urut-keluar-otomatis" className="text-xs text-emerald-700 dark:text-emerald-300">{`Nomor otomatis berikutnya: ${noUrutOtomatis}`}</p>
-                                )}
-                            </div>
-                        )}
-
-                        <div className="space-y-2">
-                            <Label htmlFor="perihal-surat-keluar" className="text-sm font-medium">
-                                Perihal <span className="text-destructive">*</span>
-                            </Label>
-                            <Textarea
-                                id="perihal-surat-keluar"
-                                required
-                                value={formData.perihal}
-                                onChange={(e) => handleChange('perihal', e.target.value)}
-                                placeholder="Tuliskan perihal/hal surat..."
-                                rows={3}
-                                className="resize-none focus-visible:ring-emerald-500"
-                            />
-                        </div>
-
-                        <div className="space-y-2 md:max-w-xs">
-                            <Label htmlFor="sifat-surat-keluar" className="text-sm font-medium flex items-center gap-2">
-                                <Zap className="h-4 w-4 text-muted-foreground" />
-                                Sifat Surat
-                            </Label>
-                            <SearchableSelect
-                                id="sifat-surat-keluar"
-                                ariaLabel="Sifat surat keluar"
-                                disabled={saveLocked}
-                                options={sifatSuratKeluarOptions(formData.sifatSurat)}
-                                value={formData.sifatSurat}
-                                onValueChange={(v) => handleChange('sifatSurat', v)}
-                                placeholder="Belum tercatat"
-                                searchPlaceholder="Cari sifat surat..."
-                            />
-                        </div>
-                    </CardContent>
-                </Card>
-
-                {/* Section 4: Tujuan Surat */}
-                <Card className="overflow-hidden border-border/50 shadow-sm transition-all hover:shadow-md">
-                    <CardContent className="p-6 space-y-5">
-                        <SectionHeader
-                            icon={Users}
-                            title="Tujuan Surat"
-                            description="Penerima surat keluar"
-                            step={3}
-                        />
-
-                        <div className="space-y-2">
-                            <Label htmlFor="penerima-surat-keluar" className="text-sm font-medium flex items-center gap-2">
-                                <Users className="h-4 w-4 text-muted-foreground" />
-                                Kepada <span className="text-destructive">*</span>
-                            </Label>
-                            <Input
-                                id="penerima-surat-keluar"
-                                required
-                                aria-invalid={Boolean(fieldErrors.kepada)}
-                                aria-describedby={fieldErrors.kepada ? 'penerima-surat-keluar-error' : undefined}
-                                value={formData.kepada}
-                                onChange={(e) => handleChange('kepada', e.target.value)}
-                                placeholder="Instansi/nama penerima surat"
-                                className="h-11 focus-visible:ring-emerald-500"
-                            />
-                            {fieldErrors.kepada && <p id="penerima-surat-keluar-error" className="text-sm text-destructive">{fieldErrors.kepada}</p>}
-                        </div>
-                    </CardContent>
-                </Card>
-
-                {/* Section 5: Klasifikasi Arsip */}
-                <Card className="overflow-hidden border-border/50 shadow-sm transition-all hover:shadow-md">
-                    <CardContent className="p-6 space-y-5">
-                        <SectionHeader
-                            icon={FolderOpen}
-                            title="Klasifikasi Arsip"
-                            description="Pengelompokan untuk kebutuhan kearsipan (opsional)"
-                            step={4}
-                        />
-
-                        <div className="grid gap-5 md:grid-cols-2">
-                            <div className="space-y-2">
-                                <Label htmlFor="klasifikasi-surat-keluar" className="text-sm font-medium flex items-center gap-2">
-                                    <FolderOpen className="h-4 w-4 text-muted-foreground" />
-                                    Klasifikasi
-                                </Label>
-                                <KlasifikasiPicker
-                                    id="klasifikasi-surat-keluar"
-                                    value={formData.klasifikasiFasilitatifKode || formData.klasifikasiSubstantifKode}
-                                    selectedClassification={archiveRules.classification}
-                                    selectedRetention={archiveRules.retention}
-                                    disabled={saveLocked}
-                                    onChange={(kode, klasifikasi, jra) => {
-                                        if (saveLockedRef.current) return;
-                                        setFormData(prev => ({
-                                            ...prev,
-                                            ...buildSuratArchiveSelection(kode, klasifikasi, jra, 'keluar'),
-                                        }));
-                                        setError(null);
-                                        setDirty();
-                                    }}
-                                    label="Klik untuk memilih klasifikasi arsip..."
-                                />
-                                <p className="text-xs text-muted-foreground">
-                                    Pilih pasangan klasifikasi dan JRA. Pilihan ini diteruskan saat surat diberkaskan menjadi arsip; perhitungan retensi mengikuti pemicu yang dicatat pada siklus hidup arsip.
-                                </p>
-                            </div>
-
-                            <div className="space-y-2">
-                                <Label htmlFor="klasifikasi-keamanan-surat-keluar" className="text-sm font-medium">
-                                    Klasifikasi Keamanan <span className="text-destructive">*</span>
-                                </Label>
-                                <Select
-                                    value={klasifikasiKeamanan}
-                                    onValueChange={(value) => handleChange('klasifikasiKeamanan', value)}
-                                >
-                                    <SelectTrigger
-                                        id="klasifikasi-keamanan-surat-keluar"
-                                        aria-label="Klasifikasi keamanan"
-                                        aria-describedby="klasifikasi-keamanan-bantuan"
-                                    >
-                                        <SelectValue />
-                                    </SelectTrigger>
-                                    <SelectContent>
-                                        {opsiKelas.map(opt => (
-                                            <SelectItem key={opt.value} value={opt.value}>{opt.label}</SelectItem>
-                                        ))}
-                                    </SelectContent>
-                                </Select>
-                                <div id="klasifikasi-keamanan-bantuan" className="space-y-1">
-                                    {kelasDiganti && (
-                                        <p className="text-xs font-medium text-amber-700 dark:text-amber-300">
-                                            {`Klasifikasi ${labelKelas(formData.klasifikasiKeamanan)} tidak dapat Anda pilih, sehingga diganti menjadi ${labelKelas(klasifikasiKeamanan)}.`}
-                                        </p>
-                                    )}
-                                    <p className="text-xs text-muted-foreground">
-                                        Rekod Terbatas atau lebih tinggi memerlukan persetujuan akses berjangka sebelum dapat ditayangkan atau dikelola.
-                                    </p>
-                                    {kelasDibatasi && (
-                                        <p className="text-xs text-muted-foreground">
-                                            {kelasDipertahankan
-                                                ? `Kelas ${labelKelas(kelasTersimpan)} yang sudah tersimpan boleh dipertahankan. Bila diganti lalu disimpan, kelas ini hanya dapat dipilih kembali oleh Super Admin.`
-                                                : PESAN_KELAS_TERBATAS_PERAN}
-                                        </p>
-                                    )}
-                                </div>
-                            </div>
-                        </div>
-                    </CardContent>
-                </Card>
-
-                {/* Section 6: Lampiran Dokumen */}
-                {filesEnabled && (
-                <Card className="overflow-hidden border-border/50 shadow-sm transition-all hover:shadow-md">
-                    <CardContent className="p-6 space-y-5">
-                        <SectionHeader
-                            icon={Upload}
-                            title="Lampiran Dokumen"
-                            description="Unggah berkas atau masukkan link dokumen (opsional)"
+                    {filesEnabled && (
+                        <LampiranDokumenSection
+                            warna="emerald"
                             step={5}
+                            idLink="link-dokumen-keluar"
+                            idBerkas="berkas-surat-keluar"
+                            fileInputRef={fileInputRef}
+                            linkDokumen={formData.linkDokumen}
+                            linkError={fieldErrors.linkDokumen}
+                            selectedFile={selectedFile}
+                            existingFile={existingFile}
+                            saveLocked={saveLocked}
+                            catatanMenyusul={PETUNJUK_LAMPIRAN_MENYUSUL_KELUAR}
+                            onLinkChange={(val) => handleChange('linkDokumen', val)}
+                            onFileSelect={handleFileSelect}
+                            onRemoveFile={removeFile}
                         />
-
-                        <div className="space-y-4">
-                            <div className="space-y-2">
-                                <Label htmlFor="link-dokumen-keluar" className="text-sm font-medium flex items-center gap-2">
-                                    <LinkIcon className="h-4 w-4 text-muted-foreground" />
-                                    Link Dokumen
-                                </Label>
-                                <Input
-                                    id="link-dokumen-keluar"
-                                    aria-invalid={Boolean(fieldErrors.linkDokumen)}
-                                    aria-describedby={fieldErrors.linkDokumen ? 'link-dokumen-keluar-error' : undefined}
-                                    value={formData.linkDokumen}
-                                    onChange={(e) => handleChange('linkDokumen', e.target.value)}
-                                    placeholder="https://drive.google.com/..."
-                                    className="h-11 focus-visible:ring-emerald-500"
-                                />
-                            </div>
-
-                            {fieldErrors.linkDokumen && <p id="link-dokumen-keluar-error" className="text-sm text-destructive">{fieldErrors.linkDokumen}</p>}
-                            <div className="relative">
-                                <div className="absolute inset-0 flex items-center">
-                                    <span className="w-full border-t border-border/50" />
-                                </div>
-                                <div className="relative flex justify-center text-xs uppercase">
-                                    <span className="bg-card px-2 text-muted-foreground">atau</span>
-                                </div>
-                            </div>
-
-                            <div className="space-y-2">
-                                <Label htmlFor="berkas-surat-keluar" className="text-sm font-medium flex items-center gap-2">
-                                    <Upload className="h-4 w-4 text-muted-foreground" />
-                                    Upload Berkas
-                                </Label>
-                                <div
-                                    className={`relative border-2 border-dashed rounded-xl p-8 text-center transition-all ${selectedFile
-                                        ? 'cursor-default border-emerald-400 bg-emerald-50/50'
-                                        : isDragging
-                                            ? 'cursor-pointer border-emerald-500 bg-emerald-500/5 scale-[1.02] shadow-lg'
-                                            : 'cursor-pointer border-border hover:border-emerald-300 hover:bg-emerald-50/30 group'
-                                        }`}
-                                    onClick={() => !selectedFile && fileInputRef.current?.click()}
-                                    role={selectedFile ? undefined : 'button'}
-                                    tabIndex={selectedFile || saveLocked ? undefined : 0}
-                                    aria-label={selectedFile ? undefined : 'Pilih berkas untuk diunggah'}
-                                    aria-disabled={saveLocked}
-                                    onKeyDown={selectedFile ? undefined : (e) => {
-                                        if (e.key === 'Enter' || e.key === ' ') {
-                                            e.preventDefault();
-                                            fileInputRef.current?.click();
-                                        }
-                                    }}
-                                    onDragOver={(e) => {
-                                        e.preventDefault();
-                                        e.stopPropagation();
-                                    }}
-                                    onDragEnter={(e) => {
-                                        e.preventDefault();
-                                        e.stopPropagation();
-                                        setIsDragging(true);
-                                    }}
-                                    onDragLeave={(e) => {
-                                        e.preventDefault();
-                                        e.stopPropagation();
-                                        setIsDragging(false);
-                                    }}
-                                    onDrop={(e) => {
-                                        e.preventDefault();
-                                        e.stopPropagation();
-                                        setIsDragging(false);
-                                        handleFileSelect({ target: { files: e.dataTransfer.files } });
-                                    }}
-                                >
-                                    <input
-                                        id="berkas-surat-keluar"
-                                        ref={fileInputRef}
-                                        type="file"
-                                        accept=".pdf,application/pdf"
-                                        onChange={handleFileSelect}
-                                        className="hidden"
-                                    />
-                                    {selectedFile ? (
-                                        <div className="flex flex-wrap items-center justify-center gap-3">
-                                            <div className="p-2 bg-emerald-100 dark:bg-emerald-500/15 rounded-lg">
-                                                <FileText className="h-6 w-6 text-emerald-600" />
-                                            </div>
-                                            <div className="text-left">
-                                                <p className="font-medium text-emerald-700 dark:text-emerald-300">{selectedFile.name}</p>
-                                                <p className="text-sm text-emerald-600">{formatFileSize(selectedFile.size)}</p>
-                                            </div>
-                                            <Button
-                                                type="button"
-                                                variant="outline"
-                                                size="sm"
-                                                onClick={() => fileInputRef.current?.click()}
-                                            >
-                                                Ganti berkas
-                                            </Button>
-                                            <Button
-                                                type="button"
-                                                variant="ghost"
-                                                size="sm"
-                                                className="ml-2 hover:bg-red-100 dark:hover:bg-red-500/15 hover:text-red-600 dark:hover:text-red-400"
-                                                onClick={(e) => {
-                                                    e.stopPropagation();
-                                                    removeFile();
-                                                }}
-                                            >
-                                                <X className="h-4 w-4" />
-                                                <span className="sr-only">Hapus berkas {selectedFile.name}</span>
-                                            </Button>
-                                        </div>
-                                    ) : isDragging ? (
-                                        <div className="space-y-2">
-                                            <div className="mx-auto w-12 h-12 rounded-full bg-emerald-500/10 flex items-center justify-center animate-pulse">
-                                                <Upload className="h-6 w-6 text-emerald-600" />
-                                            </div>
-                                            <div>
-                                                <p className="text-sm font-semibold text-emerald-600">
-                                                    Lepaskan file di sini
-                                                </p>
-                                            </div>
-                                        </div>
-                                    ) : (
-                                        <div className="space-y-2">
-                                            <div className="mx-auto w-12 h-12 rounded-full bg-muted group-hover:bg-emerald-500/10 flex items-center justify-center transition-colors">
-                                                <Upload className="h-6 w-6 text-muted-foreground group-hover:text-emerald-600 transition-colors" />
-                                            </div>
-                                            <div>
-                                                <p className="text-sm font-medium text-foreground">
-                                                    Seret file ke sini atau klik untuk memilih berkas
-                                                </p>
-                                                <p className="text-xs text-muted-foreground mt-1">
-                                                    PDF (maks. 10 MiB)
-                                                </p>
-                                            </div>
-                                        </div>
-                                    )}
-                                </div>
-                            </div>
-
-                            <div className="flex items-start gap-2 p-3 rounded-lg bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-100">
-                                <Info className="h-4 w-4 text-emerald-600 flex-shrink-0 mt-0.5" />
-                                <p className="text-xs text-emerald-700 dark:text-emerald-300">
-                                    <strong>Catatan:</strong> {CATATAN_LAMPIRAN_OPSIONAL}
-                                    {!formData.linkDokumen && !selectedFile && !existingFile && ` ${PETUNJUK_LAMPIRAN_MENYUSUL_KELUAR}`}
-                                </p>
-                            </div>
-                        </div>
-                    </CardContent>
-                </Card>
-                )}
-
+                    )}
                 </fieldset>
 
-                {/* Bilah aksi lengket di kolom isi (tidak menimpa sidebar); di luar fieldset agar Batalkan unggah tetap dapat ditekan saat menyimpan. */}
-                <div className="sticky bottom-0 z-30 -mx-4 flex flex-wrap items-center justify-end gap-3 border-t border-border/50 bg-card/95 px-4 py-3 shadow-[0_-4px_6px_-1px_rgba(0,0,0,0.1)] backdrop-blur-md sm:mx-0 sm:rounded-t-xl sm:border-x">
-                    <div className="mr-auto flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center">
-                        <div className="hidden sm:block">
-                            <StatusDrafIsian status={statusDraf} />
-                        </div>
-                        <KemajuanUnggah persen={kemajuanUnggah} />
-                    </div>
-                    {unggahBisaDibatalkan ? (
-                        <Button type="button" variant="outline" size="lg" onClick={batalkanUnggah} className="rounded-full px-6">
-                            Batalkan unggah
-                        </Button>
-                    ) : (
-                        <Button type="button" variant="outline" size="lg" disabled={saveLocked} onClick={batal} className="rounded-full px-6">
-                            Batal
-                        </Button>
-                    )}
-                    <Button
-                        type="submit"
-                        size="lg"
-                        disabled={saveLocked || !resolvedUnitKerjaId || unitScope.loading}
-                        className="min-w-[140px] bg-emerald-600 hover:bg-emerald-700 rounded-full px-8 shadow-lg shadow-emerald-600/20 hover:shadow-emerald-600/40 transition-all"
-                    >
-                        {isSubmitting ? (
-                            <>
-                                <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                                {kemajuanUnggah !== null && kemajuanUnggah < 100 ? `Mengunggah ${kemajuanUnggah}%` : 'Menyimpan...'}
-                            </>
-                        ) : (
-                            <>
-                                <Save className="h-4 w-4 mr-2" />
-                                {success ? 'Tersimpan' : isEditMode ? 'Perbarui' : 'Simpan'}
-                            </>
-                        )}
-                    </Button>
-                </div>
+                <BilahSimpanSurat
+                    statusDraf={statusDraf}
+                    kemajuanUnggah={kemajuanUnggah}
+                    unggahBisaDibatalkan={unggahBisaDibatalkan}
+                    onBatalkanUnggah={batalkanUnggah}
+                    onBatal={batal}
+                    saveLocked={saveLocked}
+                    submitDisabled={saveLocked || !resolvedUnitKerjaId || unitScope.loading}
+                    isSubmitting={isSubmitting}
+                    success={success}
+                    isEditMode={isEditMode}
+                    kelasTombolSimpan="min-w-[140px] rounded-full px-8 shadow-lg shadow-primary/20 hover:shadow-primary/40 transition-all"
+                />
             </form>
 
             <DialogKonfirmasi

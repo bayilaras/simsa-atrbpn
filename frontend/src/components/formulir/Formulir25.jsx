@@ -4,11 +4,11 @@ const Formulir25 = () => {
     return (
         <div className="form-container bg-white p-12 max-w-[210mm] mx-auto">
             <div className="text-center mb-6">
-                <h2 className="text-lg font-bold">KOP SURAT</h2>
+                <p className="text-lg font-bold">KOP SURAT</p>
             </div>
 
             <div className="text-center mb-8 font-bold uppercase">
-                <p>KEPUTUSAN MENTERI AGRARIA DAN TATA RUANG/<br />KEPALA BADAN PERTANAHAN NASIONAL</p>
+                <h1 className="text-base font-bold">KEPUTUSAN MENTERI AGRARIA DAN TATA RUANG/<br />KEPALA BADAN PERTANAHAN NASIONAL</h1>
                 <p className="mt-2">NOMOR ................................</p>
                 <p className="mt-4">TENTANG</p>
                 <p className="mt-2">PENETAPAN PENYERAHAN ARSIP STATIS KEMENTERIAN AGRARIA DAN TATA RUANG/<br />BADAN PERTANAHAN NASIONAL TAHUN ....................</p>
@@ -25,7 +25,7 @@ const Formulir25 = () => {
                             <td className="w-24 font-bold align-top">Menimbang</td>
                             <td className="w-4 align-top">:</td>
                             <td className="align-top">
-                                <ol className="list-lower-alpha pl-4">
+                                <ol className="list-[lower-alpha] pl-4">
                                     <li className="mb-2">bahwa dalam rangka penyelamatan arsip statis sebagai memori kolektif bangsa, perlu dilakukan penyerahan arsip statis Kementerian Agraria dan Tata Ruang/Badan Pertanahan Nasional kepada Arsip Nasional Republik Indonesia;</li>
                                     <li className="mb-2">bahwa berdasarkan Persetujuan Kepala Arsip Nasional Republik Indonesia Nomor .................... tanggal .................... hal ...................., perlu menetapkan arsip statis yang akan diserahkan;</li>
                                     <li>bahwa berdasarkan pertimbangan sebagaimana dimaksud dalam huruf a dan huruf b, perlu menetapkan Keputusan Menteri Agraria dan Tata Ruang/Kepala Badan Pertanahan Nasional tentang Penetapan Penyerahan Arsip Statis Kementerian Agraria dan Tata Ruang/Badan Pertanahan Nasional Tahun ....................;</li>

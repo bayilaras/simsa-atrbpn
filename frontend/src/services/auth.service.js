@@ -95,7 +95,12 @@ export function createAuthService({
                     // A refused Google sign-in returns here with ?error=<code>.
                     errorCallbackURL: `${window.location.origin}/login`,
                 });
-                if (result?.error) throw new Error(result.error.message || 'Login Google gagal. Silakan coba lagi.');
+                if (result?.error) {
+                    const message = result.error.status === 429
+                        ? 'Terlalu banyak percobaan masuk. Tunggu hingga 15 menit, lalu coba lagi.'
+                        : (result.error.message || 'Login Google gagal. Silakan coba lagi.');
+                    throw authClientError({ ...result.error, message });
+                }
                 return result;
             } catch (error) {
                 console.error('Google sign in failed:', error);

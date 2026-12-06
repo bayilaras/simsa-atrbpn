@@ -22,8 +22,17 @@ function readRetryAfter(headers) {
     return headers['retry-after'] ?? headers['Retry-After'] ?? null;
 }
 
+function readRetryAfterValue(error) {
+    const headerValue = readRetryAfter(error?.response?.headers);
+    if (headerValue !== null && headerValue !== '') return headerValue;
+    const bodySeconds = error?.retryAfterSeconds
+        ?? error?.data?.retryAfterSeconds
+        ?? error?.response?.data?.retryAfterSeconds;
+    return Number.isFinite(Number(bodySeconds)) && Number(bodySeconds) >= 0 ? String(bodySeconds) : null;
+}
+
 export function getOCRRetryDelayMs(error, now = Date.now()) {
-    const value = readRetryAfter(error?.response?.headers);
+    const value = readRetryAfterValue(error);
     if (value !== null && value !== '') {
         const seconds = Number(value);
         if (Number.isFinite(seconds) && seconds >= 0) {
@@ -64,6 +73,18 @@ export function validateNewBulkFiles(existingFiles, incomingFiles) {
 
 function getUploadErrorMessage(error, fallback) {
     const body = error?.response?.data || error?.data;
+    if (Array.isArray(body?.details) && body.details.length > 0) {
+        const detailText = body.details
+            .map((item) => typeof item === 'string' ? item : item?.message)
+            .filter(Boolean)
+            .join('; ');
+        if (error?.message && detailText && error.message.includes(detailText)) {
+            return error.message;
+        }
+        if (detailText) {
+            return body?.message ? `${body.message} (${detailText})` : detailText;
+        }
+    }
     // Pembatas laju dan galat global mengirim nama galat di `error` dan alasannya di `message`.
     if (body?.message) return body.message;
     if (body?.error) return body.error;
@@ -76,6 +97,8 @@ function getUploadErrorMessage(error, fallback) {
     return error?.message || fallback;
 }
 
+const MAX_CONSECUTIVE_OCR_POLL_ERRORS = 3;
+
 export function useOCRUpload(unitKerjaId) {
     const [files, setFiles] = useState([]);
     const [batchId, setBatchId] = useState(null);
@@ -87,10 +110,12 @@ export function useOCRUpload(unitKerjaId) {
 
     const pollingRef = useRef(null);
     const pollingGenerationRef = useRef(0);
+    const pollFailureCountRef = useRef(0);
     const resumeRequestRef = useRef(0);
     const uploadGenerationRef = useRef(0);
     const stopPolling = useCallback(() => {
         pollingGenerationRef.current += 1;
+        pollFailureCountRef.current = 0;
         if (pollingRef.current) {
             clearTimeout(pollingRef.current);
             pollingRef.current = null;
@@ -251,6 +276,7 @@ export function useOCRUpload(unitKerjaId) {
             if (pollingGenerationRef.current !== generation) {
                 return { terminal: true, delayMs: 0 };
             }
+            pollFailureCountRef.current = 0;
             setBatch(result);
 
             if (['completed', 'partial'].includes(result.status)) {
@@ -264,6 +290,11 @@ export function useOCRUpload(unitKerjaId) {
                 return { terminal: true, delayMs: 0 };
             }
             const status = err?.status || err?.response?.status;
+            const retryableConflict = status === 409 && readRetryAfterValue(err) !== null;
+            if (retryableConflict) {
+                pollFailureCountRef.current = 0;
+                return { terminal: false, delayMs: getOCRRetryDelayMs(err) };
+            }
             if (status === 404 || status === 409) {
                 setBatchId(null);
                 setBatch(null);
@@ -278,9 +309,20 @@ export function useOCRUpload(unitKerjaId) {
             // database-backed global Tesseract semaphore. Both responses are
             // explicitly retryable and provide the same Retry-After contract.
             if (status === 429 || status === 503) {
+                pollFailureCountRef.current = 0;
                 return { terminal: false, delayMs: getOCRRetryDelayMs(err) };
             }
             console.error('Error polling batch status:', err);
+            pollFailureCountRef.current += 1;
+            if (pollFailureCountRef.current >= MAX_CONSECUTIVE_OCR_POLL_ERRORS) {
+                setIsProcessing(false);
+                setError(getUploadErrorMessage(
+                    err,
+                    'Pemrosesan dokumen terhenti karena gangguan berulang. Coba muat ulang halaman atau batalkan batch.',
+                ));
+                stopPolling();
+                return { terminal: true, delayMs: 0 };
+            }
             return { terminal: false, delayMs: OCR_PROCESS_INTERVAL_MS };
         }
     }, [stopPolling]);

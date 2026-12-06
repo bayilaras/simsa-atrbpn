@@ -8,12 +8,13 @@ import { Separator } from '@/components/ui/separator';
 import { TindakLanjutMenu } from '@/components/surat/TindakLanjutMenu';
 import { useNamaUnitKerja } from '@/hooks/use-nama-unit-kerja';
 
-export function StatusSidebar({ surat, onEdit, onDistribute, onArchive, onTerima, onPenyelesaian, isAdmin }) {
+export function StatusSidebar({ surat, onEdit, onDistribute, onArchive, onTerima, onPenyelesaian, onTautkan, isAdmin }) {
     // Respons lama tanpa aksesMelalui berasal dari jalur pemilik.
     const milik = (surat.aksesMelalui ?? 'owner') === 'owner';
     const aksi = Array.isArray(surat.aksiDiizinkan) ? surat.aksiDiizinkan : null;
     const bolehEdit = (aksi ? aksi.includes('edit') : isAdmin) && milik;
     const bolehArsip = (aksi ? aksi.includes('arsipkan') : isAdmin) && milik;
+    const adaAksiCepat = bolehEdit || (bolehArsip && !surat.isArchived) || (surat.aksiDiizinkan || []).length > 0;
     // Unit pemilik ditampilkan dengan namanya, bukan kodenya.
     const namaUnit = useNamaUnitKerja(surat.unitKerjaId || '');
     const formatDate = (dateString) => {
@@ -71,11 +72,11 @@ export function StatusSidebar({ surat, onEdit, onDistribute, onArchive, onTerima
                     {/* Archive Status */}
                     <div className={`flex items-center gap-3 p-3 rounded-xl transition-colors ${surat.isArchived
                         ? 'bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-100 dark:border-emerald-900/50'
-                        : 'bg-muted/50 dark:bg-foreground/30 border border-border dark:border-gray-800'
+                        : 'bg-muted/50 border border-border'
                         }`}>
                         <div className={`p-2 rounded-full ${surat.isArchived
                             ? 'bg-emerald-100 dark:bg-emerald-900/50'
-                            : 'bg-muted dark:bg-foreground'
+                            : 'bg-muted'
                             }`}>
                             <Archive className={`h-4 w-4 ${surat.isArchived
                                 ? 'text-emerald-600 dark:text-emerald-400'
@@ -85,7 +86,7 @@ export function StatusSidebar({ surat, onEdit, onDistribute, onArchive, onTerima
                         <div>
                             <p className={`font-medium text-sm ${surat.isArchived
                                 ? 'text-emerald-700 dark:text-emerald-300'
-                                : 'text-muted-foreground dark:text-muted-foreground'
+                                : 'text-muted-foreground'
                                 }`}>
                                 {surat.isArchived ? 'Sudah Diarsipkan' : 'Belum Diarsipkan'}
                             </p>
@@ -93,7 +94,7 @@ export function StatusSidebar({ surat, onEdit, onDistribute, onArchive, onTerima
                         </div>
                     </div>
 
-                    {surat.isArchived && surat.arsipId && (
+                    {milik && surat.isArchived && surat.arsipId && (
                         <Button variant="outline" className="w-full" size="sm" asChild>
                             <Link to={`/arsip/detail/${encodeURIComponent(surat.arsipId)}`}>
                                 <Eye className="mr-2 h-4 w-4" />
@@ -138,7 +139,7 @@ export function StatusSidebar({ surat, onEdit, onDistribute, onArchive, onTerima
             </Card>
 
             {/* Quick Actions Card - hanya bila ada aksi pemilik atau aksiDiizinkan dari server */}
-            {(isAdmin || (surat.aksiDiizinkan || []).length > 0) && (
+            {adaAksiCepat && (
                 <Card className="shadow-sm">
                     <CardHeader className="pb-3">
                         <CardTitle className="text-base">Aksi Cepat</CardTitle>
@@ -161,13 +162,14 @@ export function StatusSidebar({ surat, onEdit, onDistribute, onArchive, onTerima
                             onDisposisi={onDistribute}
                             onTerima={onTerima}
                             onPenyelesaian={onPenyelesaian}
+                            onTautkan={onTautkan}
                             variant="outline"
                             className="w-full justify-between"
                         />
                         {bolehArsip && !surat.isArchived && (
                             <Button
                                 variant="outline"
-                                className="w-full justify-start hover:bg-purple-50 dark:hover:bg-purple-500/15 hover:text-purple-700 dark:hover:text-purple-300 hover:border-purple-200 dark:hover:bg-purple-950/30 dark:hover:text-purple-300 transition-colors"
+                                className="w-full justify-start hover:bg-purple-50 hover:text-purple-700 hover:border-purple-200 dark:hover:bg-purple-500/15 dark:hover:text-purple-300 dark:hover:border-purple-500/30 transition-colors"
                                 onClick={onArchive}
                             >
                                 <Archive className="mr-2 h-4 w-4" />

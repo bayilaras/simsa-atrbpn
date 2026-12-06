@@ -34,8 +34,7 @@ import {
 import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { layananArsipService } from '@/services/layanan-arsip.service';
-import { format } from 'date-fns';
-import { id as idLocale } from 'date-fns/locale';
+import { formatTanggalPola } from '@/lib/format-tanggal';
 import { TableSkeleton } from '@/components/skeletons';
 import { ResourcePagination } from '@/components/ResourcePagination';
 import { usePaginatedResource } from '@/hooks/use-paginated-resource';
@@ -84,14 +83,14 @@ export default function LayananArsipIndex() {
     });
 
     return (
-        <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
+        <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500 motion-reduce:animate-none">
             {/* Header */}
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
                 <div className="space-y-1">
                     <h1 className="text-2xl font-bold tracking-tight text-foreground flex items-center gap-2">
-                        <div className="p-2 bg-indigo-100 dark:bg-indigo-500/15 rounded-lg">
-                            <FileBadge className="h-6 w-6 text-indigo-600 dark:text-indigo-400" />
-                        </div>
+                        <span className="p-2 bg-indigo-100 dark:bg-indigo-500/15 rounded-lg inline-flex">
+                            <FileBadge className="h-6 w-6 text-indigo-600 dark:text-indigo-400" aria-hidden="true" />
+                        </span>
                         Layanan Arsip
                     </h1>
                     <p className="text-muted-foreground">
@@ -99,7 +98,7 @@ export default function LayananArsipIndex() {
                     </p>
                 </div>
                 {canCreate && (
-                    <Button onClick={() => navigate('/layanan-arsip/create')} className="h-9 shadow-sm bg-indigo-600 hover:bg-indigo-700">
+                    <Button onClick={() => navigate('/layanan-arsip/create')} className="h-9 shadow-sm">
                         <Plus className="mr-2 h-4 w-4" />
                         Buat Permohonan
                     </Button>
@@ -110,13 +109,14 @@ export default function LayananArsipIndex() {
 
             <Card className="shadow-sm border-border/60">
                 <CardHeader className="pb-4 bg-muted/20">
-                    <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-center sm:justify-between gap-4">
+                    <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                         <Tabs defaultValue="all" value={statusFilter} onValueChange={setStatusFilter} className="w-full sm:w-auto">
                             <TabsList className="bg-muted/50 p-1">
                                 <TabsTrigger value="all">Semua</TabsTrigger>
                                 <TabsTrigger value="diajukan">Baru</TabsTrigger>
                                 <TabsTrigger value="diproses">Proses</TabsTrigger>
                                 <TabsTrigger value="selesai">Selesai</TabsTrigger>
+                                <TabsTrigger value="ditolak">Ditolak</TabsTrigger>
                             </TabsList>
                         </Tabs>
 
@@ -177,7 +177,7 @@ export default function LayananArsipIndex() {
                                 filteredData.map((item) => (
                                     <TableRow key={item.id} className="group hover:bg-muted/50 transition-colors">
                                         <TableCell data-label="Tanggal" className="text-muted-foreground font-medium text-xs">
-                                            {format(new Date(item.createdAt), 'dd MMM yyyy, HH:mm', { locale: idLocale })}
+                                            {formatTanggalPola(item.createdAt, 'dd MMM yyyy, HH:mm')}
                                         </TableCell>
                                         <TableCell data-label="Jenis Layanan">
                                             <div className="flex items-center capitalize font-medium text-sm">
@@ -205,8 +205,8 @@ export default function LayananArsipIndex() {
                                         <TableCell data-label="Aksi" className="text-right">
                                             <DropdownMenu>
                                                 <DropdownMenuTrigger asChild>
-                                                    <Button variant="ghost" className="h-8 w-8 p-0">
-                                                        <MoreHorizontal className="h-4 w-4" />
+                                                    <Button variant="ghost" className="h-8 w-8 p-0" aria-label="Buka tindakan permohonan">
+                                                        <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
                                                     </Button>
                                                 </DropdownMenuTrigger>
                                                 <DropdownMenuContent align="end">

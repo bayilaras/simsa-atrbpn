@@ -40,8 +40,8 @@ const PERMINTAAN_TINGGALKAN = Object.freeze({
  *
  *   return <>{...}{dialogTinggalkan}</>;
  */
-export function useUnsavedChanges({ onTinggalkan } = {}) {
-    const [isDirty, setIsDirty] = useState(false);
+export function useUnsavedChanges({ onTinggalkan, initialDirty = false } = {}) {
+    const [isDirty, setIsDirty] = useState(initialDirty);
 
     // Browser tab close / reload warning
     useEffect(() => {

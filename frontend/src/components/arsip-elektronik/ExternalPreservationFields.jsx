@@ -12,20 +12,27 @@ export default function ExternalPreservationFields({ electronicId, data, onChang
     const { capabilities } = useAppConfig()
     const [options, setOptions] = useState({ attachments: [], arsipId: '' })
     const [revision, setRevision] = useState(0)
-    const [loading, setLoading] = useState(true)
+    const requestKey = `${electronicId}:${revision}`
+    const [loadedKey, setLoadedKey] = useState('')
+    const loading = loadedKey !== requestKey
     const [uploading, setUploading] = useState(false)
     const [file, setFile] = useState(null)
     const [message, setMessage] = useState('')
     const [error, setError] = useState('')
     useEffect(() => {
         let active = true
-        setLoading(true)
         api.get(`/api/arsip-elektronik/${electronicId}/preservasi/options`).then(result => {
-            if (active) { setOptions(result); setError('') }
+            if (active) {
+                setOptions({
+                    attachments: Array.isArray(result?.attachments) ? result.attachments : [],
+                    arsipId: result?.arsipId || '',
+                })
+                setError('')
+            }
         }).catch(err => { if (active) setError(err.message) })
-            .finally(() => { if (active) setLoading(false) })
+            .finally(() => { if (active) setLoadedKey(requestKey) })
         return () => { active = false }
-    }, [electronicId, revision])
+    }, [electronicId, requestKey])
     const upload = async () => {
         if (!file || !options.arsipId || disabled || uploading || !capabilities.fileUploads) return
         const invalid = archiveUploadError(file)
@@ -45,10 +52,10 @@ export default function ExternalPreservationFields({ electronicId, data, onChang
         {message && <p role="status" className="text-sm">{message}</p>}
         {['outputAttachmentId', 'evidenceAttachmentId'].map((field, index) => <div key={field} className="space-y-1.5">
             <Label htmlFor={field}>{index === 0 ? 'Berkas hasil tindakan eksternal' : 'Dokumen bukti pelaksanaan / kendali mutu'}</Label>
-            <select id={field} required disabled={disabled || loading || uploading} value={data[field] || ''}
-                onChange={event => onChange(field, event.target.value)} className="w-full rounded-md border bg-background p-2 text-sm">
+            <select id={field} data-slot="select-trigger" required disabled={disabled || loading || uploading} value={data[field] || ''}
+                onChange={event => onChange(field, event.target.value)} className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground shadow-xs transition-[color,box-shadow] outline-none focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px] disabled:cursor-not-allowed disabled:opacity-50">
                 <option value="">Pilih lampiran terverifikasi</option>
-                {options.attachments.map(item => <option key={item.id} value={item.id}>{item.fileName}</option>)}
+                {(options.attachments || []).map(item => <option key={item.id} value={item.id}>{item.fileName}</option>)}
             </select>
         </div>)}
         <div className="space-y-2">

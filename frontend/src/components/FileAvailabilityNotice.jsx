@@ -8,7 +8,7 @@ export function FileAvailabilityNotice() {
         : configurationError || (!capabilities?.files
             ? 'Layanan penyimpanan berkas belum tersedia. Metadata surat dan arsip tetap dapat dikelola. Hubungi administrator untuk mengaktifkan layanan berkas.'
             : 'Unggah ditunda karena layanan pemeriksaan keamanan berkas belum tersedia. Berkas yang telah lolos pemeriksaan tetap dapat diakses; berkas dalam karantina tetap terkunci. Hubungi administrator.')
-    return <div role="note" className="rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950 print:hidden">
+    return <div role="note" className="rounded-md border border-warning/30 bg-warning/15 p-3 text-sm text-warning-foreground dark:text-warning print:hidden">
         <p>{message}</p>
         {configurationError && retryCapabilities && <Button type="button" variant="outline" className="mt-2"
             disabled={checking} onClick={retryCapabilities}>

@@ -3,6 +3,7 @@ import { ExternalLink, Loader2, RefreshCw } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
+import { Skeleton } from '@/components/ui/skeleton';
 import api from '@/services/api';
 import { umumkanStatusOperasional } from '@/lib/operations-status';
 
@@ -130,26 +131,45 @@ export default function OperationsMonitoring() {
         }
     }, []);
     useEffect(() => {
-        refresh();
-        const timer = setInterval(() => { if (document.visibilityState === 'visible') refresh(); }, 60000);
+        async function loadInitial() {
+            await refresh();
+        }
+        void loadInitial();
+        const timer = setInterval(() => { if (document.visibilityState === 'visible') void refresh(); }, 60000);
         return () => { clearInterval(timer); active.current?.abort(); };
     }, [refresh]);
 
-    return <section className="space-y-6 p-4 md:p-6" aria-label="Monitoring operasional">
+    return <section className="space-y-6" aria-label="Monitoring operasional">
         <div className="flex flex-wrap items-start justify-between gap-4">
             <div><h1 className="text-2xl font-semibold">Monitoring Operasional</h1>
                 <p className="mt-1 text-sm text-muted-foreground">Kesehatan layanan, antrean dokumen, dan bukti pemulihan.</p></div>
             <div className="flex flex-wrap gap-2">
-                <Button variant="outline" asChild><a href="https://github.com/bayilaras/simsa-atrbpn/actions" target="_blank" rel="noopener noreferrer"><ExternalLink className="mr-2 h-4 w-4" />Buka status CI</a></Button>
-                <Button variant="outline" onClick={refresh} disabled={loading}><RefreshCw className={`mr-2 h-4 w-4 ${loading ? 'animate-spin' : ''}`} />Perbarui</Button>
+                <Button variant="outline" asChild><a href="https://github.com/bayilaras/simsa-atrbpn/actions" target="_blank" rel="noopener noreferrer"><ExternalLink className="mr-2 h-4 w-4" aria-hidden="true" />Buka status CI</a></Button>
+                <Button variant="outline" onClick={refresh} disabled={loading}><RefreshCw className={`mr-2 h-4 w-4 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />Perbarui</Button>
             </div>
         </div>
         {error && <div role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 p-4 text-sm">Gagal memuat status. Periksa koneksi, lalu tekan Perbarui.</div>}
         {loading && <p role="status" className="text-sm text-muted-foreground">Memeriksa status operasional…</p>}
+        {!snapshot && loading && (
+            <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3" aria-hidden="true">
+                {Array.from({ length: 3 }).map((_, index) => (
+                    <Card key={index}>
+                        <CardHeader className="space-y-3 pb-3">
+                            <Skeleton className="h-5 w-40" />
+                            <Skeleton className="h-5 w-24 rounded-full" />
+                        </CardHeader>
+                        <CardContent className="space-y-2">
+                            <Skeleton className="h-4 w-full" />
+                            <Skeleton className="h-4 w-3/4" />
+                        </CardContent>
+                    </Card>
+                ))}
+            </div>
+        )}
         {snapshot && <>
             <div className="flex flex-wrap items-center gap-3 text-sm" aria-live="polite"><StatusBadge status={snapshot.status} /><span className="text-muted-foreground">Diperiksa {timestamp(snapshot.timestamp)}</span></div>
             <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-                {snapshot.checks.map(check => <Card key={check.id}>
+                {(snapshot.checks || []).map(check => <Card key={check.id}>
                     <CardHeader className="space-y-3 pb-3"><CardTitle className="text-base">{check.label}</CardTitle><div><StatusBadge status={check.status} /></div></CardHeader>
                     <CardContent className="space-y-3 text-sm"><p className="text-muted-foreground">{check.message}</p>
                         {check.counts && <dl className="grid grid-cols-2 gap-2">{Object.entries(check.counts).map(([key, value]) => <div key={key}><dt className="text-xs text-muted-foreground">{countLabels[key] || key}</dt><dd className="font-semibold tabular-nums">{value}</dd></div>)}</dl>}

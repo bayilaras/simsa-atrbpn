@@ -1,5 +1,7 @@
 import { lazy } from 'react';
 import { Link, useParams } from 'react-router-dom';
+import { Printer } from 'lucide-react';
+import { Button } from '@/components/ui/button';
 import ErrorBoundary from '@/components/ErrorBoundary';
 import { getFormulirMetadata } from './formulir-metadata';
 
@@ -117,7 +119,14 @@ const FormulirTemplate = () => {
             case 33:
                 return <Formulir33 />;
             default:
-                return <div>Formulir tidak ditemukan</div>;
+                return (
+                    <div role="alert" className="mx-auto my-12 max-w-md rounded-lg border bg-card p-6 text-center shadow-xs">
+                        <h1 className="text-lg font-semibold">Formulir tidak ditemukan</h1>
+                        <p className="mt-2 text-sm text-muted-foreground">
+                            Nomor template yang diminta tidak tersedia pada daftar formulir referensi.
+                        </p>
+                    </div>
+                );
         }
     };
 
@@ -126,35 +135,29 @@ const FormulirTemplate = () => {
     };
 
     return (
-        <div className="form-viewer relative min-h-screen">
-            <div className="fixed left-4 right-4 top-4 z-50 flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-background/95 p-3 shadow-lg backdrop-blur print:hidden">
-                <div>
+        <div className="relative min-h-screen">
+            <div className="sticky top-0 z-50 flex flex-wrap items-center justify-between gap-3 border-b bg-background/95 px-4 py-3 shadow-sm backdrop-blur print:hidden">
+                <div className="min-w-0">
                     <p className="font-semibold">Template Referensi Kosong</p>
                     <p className="text-xs text-muted-foreground">Pratinjau ini tidak terisi dari data aplikasi.</p>
                 </div>
-                <div className="flex flex-wrap gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                     {moduleLink && (
-                        <Link
-                            to={moduleLink.path}
-                            className="rounded-md border px-4 py-2 text-sm font-medium hover:bg-muted"
-                        >
-                            {moduleLink.label}
-                        </Link>
+                        <Button asChild variant="outline" size="sm">
+                            <Link to={moduleLink.path}>{moduleLink.label}</Link>
+                        </Button>
                     )}
-                <button
-                    onClick={handlePrint}
-                    className="flex items-center gap-2 px-4 py-2 bg-foreground text-background rounded-md hover:bg-foreground/90 transition-colors shadow-lg"
-                >
-                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                        <polyline points="6 9 6 2 18 2 18 9"></polyline>
-                        <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path>
-                        <rect x="6" y="14" width="12" height="8"></rect>
-                    </svg>
-                    Cetak Template Kosong
-                </button>
+                    {metadata && (
+                        <Button type="button" size="sm" onClick={handlePrint}>
+                            <Printer className="h-4 w-4" aria-hidden="true" />
+                            Cetak Template Kosong
+                        </Button>
+                    )}
                 </div>
             </div>
-            {renderForm()}
+            <div className="overflow-x-auto px-2 py-4 print:overflow-visible print:p-0">
+                {renderForm()}
+            </div>
         </div>
     );
 };

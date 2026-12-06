@@ -46,6 +46,7 @@ function PrivateFilePreview({ surat, entityType }) {
             });
             if (controller.signal.aborted) return;
             const url = URL.createObjectURL(blob);
+            if (objectUrl.current) URL.revokeObjectURL(objectUrl.current);
             setQuarantined(false);
             setScanStatus(null);
             objectUrl.current = url;
@@ -118,7 +119,7 @@ function PrivateFilePreview({ surat, entityType }) {
                     Dokumen Lampiran
                 </CardTitle>
                 <CardDescription>
-                    <span className="font-mono text-xs bg-muted px-2 py-1 rounded">{fileName}</span>
+                    <span className="inline-block max-w-full break-all font-mono text-xs bg-muted px-2 py-1 rounded">{fileName}</span>
                 </CardDescription>
             </CardHeader>
             <CardContent className="p-0">
@@ -138,10 +139,10 @@ function PrivateFilePreview({ surat, entityType }) {
                             </Button>
                         </div>
                     ) : file.type === 'application/pdf' ? (
-                        <iframe src={`${file.url}#toolbar=${hanyaTayang ? 0 : 1}&navpanes=0`} className="w-full h-[600px]" title="PDF Preview" />
+                        <iframe src={`${file.url}#toolbar=${hanyaTayang ? 0 : 1}&navpanes=0`} className="w-full h-[60vh] sm:h-[600px]" title="PDF Preview" />
                     ) : IMAGE_TYPES.has(file.type) ? (
                         <div className="flex justify-center p-6">
-                            <img src={file.url} alt={fileName} className="max-w-full max-h-[600px] object-contain rounded-lg shadow-xl" />
+                            <img src={file.url} alt={fileName} className="max-w-full max-h-[60vh] sm:max-h-[600px] object-contain rounded-lg shadow-xl" />
                         </div>
                     ) : (
                         <p className="p-8 text-center text-muted-foreground">
@@ -152,14 +153,17 @@ function PrivateFilePreview({ surat, entityType }) {
                     )}
                 </div>
                 {!hanyaTayang && (
-                    <div className="flex gap-2 p-4 border-t bg-muted/10">
-                        <Button type="button" variant="outline" className="flex-1" onClick={downloadFile} disabled={Boolean(loading)}>
-                            <Download className="mr-2 h-4 w-4" />{loading === 'download' ? 'Mengunduh...' : 'Download'}
+                    <div className="flex flex-wrap gap-2 p-4 border-t bg-muted/10">
+                        <Button type="button" variant="outline" className="flex-1 min-w-[140px]" onClick={downloadFile} disabled={Boolean(loading)}>
+                            {loading === 'download'
+                                ? <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />
+                                : <Download className="mr-2 h-4 w-4" aria-hidden="true" />}
+                            {loading === 'download' ? 'Mengunduh...' : 'Download'}
                         </Button>
                         {canPreview && (
-                            <Button variant="outline" className="flex-1" asChild>
+                            <Button variant="outline" className="flex-1 min-w-[140px]" asChild>
                                 <a href={file.url} target="_blank" rel="noopener noreferrer">
-                                    <ExternalLink className="mr-2 h-4 w-4" />Buka di Tab Baru
+                                    <ExternalLink className="mr-2 h-4 w-4" aria-hidden="true" />Buka di Tab Baru
                                 </a>
                             </Button>
                         )}

@@ -6,13 +6,23 @@ import { OPERATIONS_STATUS_REFRESH_MS, umumkanStatusOperasional } from '@/lib/op
 const mocks = vi.hoisted(() => ({ get: vi.fn() }))
 vi.mock('@/services/api', () => ({ default: { get: mocks.get } }))
 
+const originalVisibilityDescriptor = Object.getOwnPropertyDescriptor(Document.prototype, 'visibilityState')
+    ?? Object.getOwnPropertyDescriptor(document, 'visibilityState')
 let visibility = 'visible'
 beforeEach(() => {
     mocks.get.mockReset()
     visibility = 'visible'
     Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => visibility })
 })
-afterEach(() => { cleanup(); vi.useRealTimers() })
+afterEach(() => {
+    cleanup()
+    vi.useRealTimers()
+    if (originalVisibilityDescriptor) {
+        Object.defineProperty(document, 'visibilityState', originalVisibilityDescriptor)
+    } else {
+        delete document.visibilityState
+    }
+})
 
 describe('useOperationsStatus', () => {
     it('membaca status operasional sekali saat dipasang', async () => {
@@ -45,21 +55,28 @@ describe('useOperationsStatus', () => {
     })
 
     it('tidak meminta selama tab tersembunyi dan memeriksa lagi saat tab terlihat', async () => {
+        vi.useFakeTimers()
         visibility = 'hidden'
         mocks.get.mockResolvedValue({ data: { status: 'failed' } })
         const { result } = renderHook(() => useOperationsStatus({ refreshMs: 20 }))
-        await new Promise(resolve => setTimeout(resolve, 60))
+        await act(async () => { await vi.advanceTimersByTimeAsync(60) })
         expect(mocks.get).not.toHaveBeenCalled()
         visibility = 'visible'
-        act(() => { document.dispatchEvent(new Event('visibilitychange')) })
-        await waitFor(() => expect(result.current.status).toBe('failed'))
+        await act(async () => {
+            document.dispatchEvent(new Event('visibilitychange'))
+            await vi.advanceTimersByTimeAsync(0)
+        })
+        expect(result.current.status).toBe('failed')
     })
 
     it('mempertahankan status terakhir bila permintaan berikutnya gagal', async () => {
+        vi.useFakeTimers()
         mocks.get.mockResolvedValueOnce({ data: { status: 'attention' } }).mockRejectedValue(new Error('jaringan'))
         const { result } = renderHook(() => useOperationsStatus({ refreshMs: 20 }))
-        await waitFor(() => expect(result.current.status).toBe('attention'))
-        await waitFor(() => expect(mocks.get.mock.calls.length).toBeGreaterThanOrEqual(2))
+        await act(async () => { await vi.advanceTimersByTimeAsync(0) })
+        expect(result.current.status).toBe('attention')
+        await act(async () => { await vi.advanceTimersByTimeAsync(25) })
+        expect(mocks.get.mock.calls.length).toBeGreaterThanOrEqual(2)
         expect(result.current.status).toBe('attention')
     })
 

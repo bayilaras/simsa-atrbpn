@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
     clearOfflineStorage: vi.fn().mockResolvedValue({}),
@@ -23,6 +23,11 @@ describe('session cleanup', () => {
         vi.clearAllMocks();
         mocks.signOut.mockResolvedValue({});
         mocks.clearOfflineStorage.mockResolvedValue({});
+    });
+
+    afterEach(() => {
+        vi.restoreAllMocks();
+        vi.unstubAllGlobals();
     });
 
     it('clears offline storage after explicit or idle logout', async () => {

@@ -21,9 +21,14 @@ globalThis.fetch = async (input, init) => {
 };
 
 afterEach(() => {
-    // Draf isian formulir disimpan di sessionStorage; jangan bocor ke tes berikutnya.
+    // Draf isian formulir & preferensi tersimpan di storage browser; jangan bocor ke tes berikutnya.
     try {
         globalThis.sessionStorage?.clear();
+    } catch {
+        // Penyimpanan tidak tersedia pada lingkungan tes ini.
+    }
+    try {
+        globalThis.localStorage?.clear();
     } catch {
         // Penyimpanan tidak tersedia pada lingkungan tes ini.
     }

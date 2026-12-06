@@ -5,7 +5,7 @@ const Formulir17 = () => {
         <div className="form-container bg-white p-8 max-w-[210mm] mx-auto">
             {/* Kop Surat Placeholder */}
             <div className="text-center mb-4 border-b-2 border-black pb-2">
-                <h2 className="text-lg font-bold">KOP SURAT</h2>
+                <p className="text-lg font-bold">KOP SURAT</p>
                 <p className="text-sm italic text-gray-500">(Sesuaikan dengan Unit Kerja)</p>
             </div>
 
@@ -46,10 +46,10 @@ const Formulir17 = () => {
             </div>
 
             <div className="mb-6">
-                <h3 className="font-bold mb-2">Hadir:</h3>
-                <ol className="list-decimal pl-6">
+                <h2 className="font-bold mb-2">Hadir:</h2>
+                <ol className="list-decimal pl-6 space-y-2">
                     {[...Array(5)].map((_, i) => (
-                        <li key={i} className="mb-1 border-b border-black border-dotted inline-block min-w-[300px] leading-loose">
+                        <li key={i} className="mb-1 max-w-md border-b border-black border-dotted leading-loose">
                             &nbsp;
                         </li>
                     ))}
@@ -57,14 +57,14 @@ const Formulir17 = () => {
             </div>
 
             <div className="mb-6">
-                <h3 className="font-bold mb-2">Jalannya Rapat:</h3>
+                <h2 className="font-bold mb-2">Jalannya Rapat:</h2>
                 <div className="border border-black min-h-[200px] p-2">
                     {/* Space for minutes */}
                 </div>
             </div>
 
             <div className="mb-6">
-                <h3 className="font-bold mb-2">Kesimpulan:</h3>
+                <h2 className="font-bold mb-2">Kesimpulan:</h2>
                 <div className="border border-black min-h-[100px] p-2">
                     {/* Space for conclusion */}
                 </div>

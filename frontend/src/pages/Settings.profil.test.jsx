@@ -45,7 +45,7 @@ describe('Pengaturan Profil — nama wajib diisi', () => {
         isiNama('  Budi Santoso  ')
         simpan()
         await waitFor(() => expect(mocks.updateProfile).toHaveBeenCalledWith({ name: 'Budi Santoso', image: '' }))
-        expect(screen.getByLabelText('Nama Lengkap')).toHaveValue('Budi Santoso')
+        await waitFor(() => expect(screen.getByLabelText('Nama Lengkap')).toHaveValue('Budi Santoso'))
     })
 })
 
@@ -89,7 +89,10 @@ describe('Pengaturan Profil — URL foto profil', () => {
 // A10: nama di header dibaca dari AuthContext, jadi data pengguna di sana ikut
 // diperbarui setelah profil tersimpan.
 describe('Pengaturan Profil — header ikut diperbarui', () => {
-    afterEach(() => { delete mocks.auth.refreshUser })
+    afterEach(() => {
+        delete mocks.auth.refreshUser
+        vi.restoreAllMocks()
+    })
 
     it('memanggil refreshUser dengan nama baru setelah profil tersimpan', async () => {
         mocks.auth.refreshUser = vi.fn()

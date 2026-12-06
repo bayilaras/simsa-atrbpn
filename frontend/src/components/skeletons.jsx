@@ -37,22 +37,22 @@ export function DashboardSkeleton() {
 
 export function TableSkeleton({ rows = 5, columns = 5 }) {
     return (
-        <div className="w-full space-y-3">
+        <div role="status" aria-label="Memuat tabel" className="w-full space-y-3 p-4">
             {/* Header */}
-            <div className="flex gap-4 pb-3 border-b">
+            <div className="flex gap-4 pb-3 border-b" aria-hidden="true">
                 {Array.from({ length: columns }).map((_, i) => (
                     <div key={i} className="flex-1">
-                        <div className="h-4 bg-muted rounded animate-pulse" />
+                        <Skeleton className="h-4 w-full" />
                     </div>
                 ))}
             </div>
 
             {/* Rows */}
             {Array.from({ length: rows }).map((_, rowIndex) => (
-                <div key={rowIndex} className="flex gap-4 py-3">
+                <div key={rowIndex} className="flex gap-4 py-3" aria-hidden="true">
                     {Array.from({ length: columns }).map((_, colIndex) => (
                         <div key={colIndex} className="flex-1">
-                            <div className="h-4 bg-muted rounded animate-pulse" />
+                            <Skeleton className="h-4 w-full" />
                         </div>
                     ))}
                 </div>

@@ -137,10 +137,12 @@ describe('dashboard refresh request coalescing', () => {
 })
 
 describe('pemuatan grafik Dashboard', () => {
-    it('Chart.js tidak ikut berkas halaman Dashboard; grafik dimuat lewat lazy()', async () => {
+    it('Chart.js tidak ikut berkas halaman Dashboard; grafik dan tab Pengawasan dimuat lewat lazy()', async () => {
         const { readFileSync } = await import('node:fs')
         const sumber = readFileSync(`${process.cwd()}/src/pages/Dashboard.jsx`, 'utf8')
         expect(sumber).not.toMatch(/from ['"](?:chart\.js|react-chartjs-2)['"]/)
+        expect(sumber).not.toMatch(/import DashboardPengawasan from/)
         expect(sumber).toMatch(/lazy\(muatHalaman\(\(\) => import\('@\/components\/dashboard\/GrafikDashboard'\)\)\)/)
+        expect(sumber).toMatch(/lazy\(muatHalaman\(\(\) => import\('@\/components\/dashboard\/DashboardPengawasan'\)\)\)/)
     })
 })

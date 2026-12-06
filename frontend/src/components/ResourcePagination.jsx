@@ -1,9 +1,9 @@
 import { Button } from '@/components/ui/button'
 
-export function ResourcePagination({ resource, label }) {
+export function ResourcePagination({ resource, label, hideErrorAlert = false }) {
     const { page, totalPages, total, loading, error, setPage, reload } = resource
     return <div className="space-y-3 border-t pt-3">
-        {error && <div role="alert" className="text-sm text-destructive">
+        {!hideErrorAlert && error && <div role="alert" className="text-sm text-destructive">
             <p>{error.message || 'Daftar gagal dimuat.'}</p>
             <Button type="button" variant="outline" className="mt-2" onClick={reload}>Coba lagi</Button>
         </div>}

@@ -1,7 +1,7 @@
 import { useCallback, useState, useEffect } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useAuth } from '@/context/AuthContext'
-import { Inbox, Send, Check, X, Clock, ArrowRight, RefreshCw, Eye, CheckCircle, XCircle, Search, Filter, Mail, ArrowUpRight, ArrowDownLeft, ClipboardCheck, FilePlus2, FileSpreadsheet, FileText } from 'lucide-react'
+import { Inbox, Send, Check, Clock, RefreshCw, CheckCircle, XCircle, Search, Mail, ArrowUpRight, ArrowDownLeft, ClipboardCheck, FilePlus2, FileSpreadsheet, FileText } from 'lucide-react'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -15,15 +15,6 @@ import {
     TableHeader,
     TableRow,
 } from '@/components/ui/table'
-import {
-    Dialog,
-    DialogContent,
-    DialogDescription,
-    DialogFooter,
-    DialogHeader,
-    DialogTitle,
-} from '@/components/ui/dialog'
-import { Textarea } from '@/components/ui/textarea'
 import { useToast } from '@/hooks/use-toast'
 import distributionService from '@/services/distribution.service'
 import { format } from 'date-fns'
@@ -32,6 +23,7 @@ import { TableSkeleton } from '@/components/skeletons'
 import { useRequiredUnitKerjaScope } from '@/hooks/use-required-unit-kerja-scope'
 import { RequiredUnitKerjaScope } from '@/components/RequiredUnitKerjaScope'
 import { PenyelesaianDialog } from '@/components/distribusi/PenyelesaianDialog'
+import { DistributionRejectDialog, DistributionStatsCards } from '@/components/distribusi/DistributionSections'
 import { buildTindakLanjutState } from '@/lib/tindak-lanjut'
 import { pesanGalat } from '@/lib/pesan-galat'
 import { usePaginatedResource } from '@/hooks/use-paginated-resource'
@@ -39,9 +31,9 @@ import { ResourcePagination } from '@/components/ResourcePagination'
 import { canExportReports } from '@/lib/provisioning-access'
 
 const statusConfig = {
-    sent: { label: 'Menunggu', variant: 'outline', icon: Clock, className: 'text-yellow-600 dark:text-yellow-400 border-yellow-200 bg-yellow-50 dark:bg-yellow-500/15' },
-    received: { label: 'Diterima', variant: 'secondary', icon: Check, className: 'text-blue-600 border-blue-200 bg-blue-50 dark:bg-blue-500/15' },
-    processed: { label: 'Selesai', variant: 'default', icon: CheckCircle, className: 'bg-emerald-600 hover:bg-emerald-700' },
+    sent: { label: 'Menunggu', variant: 'outline', icon: Clock, className: 'text-yellow-600 dark:text-yellow-400 border-yellow-200 dark:border-yellow-500/30 bg-yellow-50 dark:bg-yellow-500/15' },
+    received: { label: 'Diterima', variant: 'secondary', icon: Check, className: 'text-blue-600 dark:text-blue-400 border-blue-200 dark:border-blue-500/30 bg-blue-50 dark:bg-blue-500/15' },
+    processed: { label: 'Selesai', variant: 'success', icon: CheckCircle, className: '' },
     rejected: { label: 'Ditolak', variant: 'destructive', icon: XCircle, className: '' },
 }
 
@@ -130,22 +122,20 @@ export default function DistributionInbox() {
         setSearchParams({}, { replace: true })
         const tolak = () => toast({ title: 'Disposisi tidak dapat diselesaikan', description: 'Disposisi tidak ditemukan, sudah selesai/ditolak, atau belum dapat Anda baca.', variant: 'destructive' })
         const baris = inboxData.find((item) => item.id === id)
-        if (baris) {
-            if (dapatDiselesaikan(baris)) setPenyelesaianTarget(baris)
-            else tolak()
-            return
-        }
-        distributionService.getById(id)
+        Promise.resolve(baris ?? distributionService.getById(id))
             .then((row) => (dapatDiselesaikan(row) ? setPenyelesaianTarget(row) : tolak()))
             .catch(tolak)
     }, [inboxData, inbox.loading, searchParams, setSearchParams, toast])
 
-    const bukaTindakLanjut = (item) => navigate('/surat/keluar/tambah', {
-        state: buildTindakLanjutState('surat_masuk', {
-            id: item.surat.id, nomorSurat: item.surat.nomorSurat, perihal: item.surat.perihal, dari: item.surat.dari,
-            rangkaian: item.rangkaian, distribusiUnitSaya: { id: item.id, status: item.status },
-        }, 'buat_nota_dinas'),
-    })
+    const bukaTindakLanjut = (item) => {
+        if (!item?.surat?.id) return
+        navigate('/surat/keluar/tambah', {
+            state: buildTindakLanjutState('surat_masuk', {
+                id: item.surat.id, nomorSurat: item.surat.nomorSurat, perihal: item.surat.perihal, dari: item.surat.dari,
+                rangkaian: item.rangkaian, distribusiUnitSaya: { id: item.id, status: item.status },
+            }, 'buat_nota_dinas'),
+        })
+    }
 
     const handleReceive = async (distributionId) => {
         setActionLoading(true)
@@ -220,12 +210,15 @@ export default function DistributionInbox() {
 
     const openRejectDialog = (distribution) => {
         setSelectedDistribution(distribution)
+        setRejectReason('')
         setRejectDialogOpen(true)
     }
 
     const formatDate = (dateString) => {
         if (!dateString) return '-'
-        return format(new Date(dateString), 'dd MMM yyyy, HH:mm', { locale: localeId })
+        const parsed = new Date(dateString)
+        if (Number.isNaN(parsed.getTime())) return String(dateString)
+        return format(parsed, 'dd MMM yyyy, HH:mm', { locale: localeId })
     }
 
     const renderStatusBadge = (status) => {
@@ -245,10 +238,10 @@ export default function DistributionInbox() {
         item.surat?.nomorSurat?.toLowerCase().includes(kueriInbox)
     )))
 
-    const filteredOutbox = outboxData.filter(item =>
-        item.surat?.perihal?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        item.surat?.nomorSurat?.toLowerCase().includes(searchTerm.toLowerCase())
-    )
+    const filteredOutbox = outboxData.filter(item => !kueriInbox || (!item.masked && (
+        item.surat?.perihal?.toLowerCase().includes(kueriInbox) ||
+        item.surat?.nomorSurat?.toLowerCase().includes(kueriInbox)
+    )))
 
     return (
         <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
@@ -290,75 +283,17 @@ export default function DistributionInbox() {
 
             <RequiredUnitKerjaScope scope={unitScope} disabled={loading || actionLoading} />
 
-            {/* Stats Cards */}
-            {stats && (
-                <div className="grid gap-4 lg:grid-cols-4">
-                    <Card className="shadow-sm border-l-4 border-l-blue-500 card-hover">
-                        <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                            <CardTitle className="text-sm font-medium">Surat Masuk</CardTitle>
-                            <div className="p-2 bg-blue-100 dark:bg-blue-500/15 rounded-full">
-                                <ArrowDownLeft className="h-4 w-4 text-blue-600" />
-                            </div>
-                        </CardHeader>
-                        <CardContent>
-                            <div className="text-2xl font-bold text-blue-700 dark:text-blue-300">{stats.inbox?.total || 0}</div>
-                            <p className="text-xs text-muted-foreground mt-1">
-                                <span className="font-medium text-orange-600 dark:text-orange-400">{stats.inbox?.pending || 0}</span> menunggu diterima
-                            </p>
-                        </CardContent>
-                    </Card>
-                    <Card className="shadow-sm border-l-4 border-l-orange-500 card-hover">
-                        <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                            <CardTitle className="text-sm font-medium">Perlu Proses</CardTitle>
-                            <div className="p-2 bg-orange-100 dark:bg-orange-500/15 rounded-full">
-                                <Clock className="h-4 w-4 text-orange-600 dark:text-orange-400" />
-                            </div>
-                        </CardHeader>
-                        <CardContent>
-                            <div className="text-2xl font-bold text-orange-600 dark:text-orange-400">
-                                {(stats.inbox?.pending || 0) + (stats.inbox?.received || 0)}
-                            </div>
-                            <p className="text-xs text-muted-foreground mt-1">Belum tuntas</p>
-                        </CardContent>
-                    </Card>
-                    <Card className="shadow-sm border-l-4 border-l-emerald-500 card-hover">
-                        <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                            <CardTitle className="text-sm font-medium">Selesai</CardTitle>
-                            <div className="p-2 bg-emerald-100 dark:bg-emerald-500/15 rounded-full">
-                                <CheckCircle className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
-                            </div>
-                        </CardHeader>
-                        <CardContent>
-                            <div className="text-2xl font-bold text-emerald-600 dark:text-emerald-400">{stats.inbox?.processed || 0}</div>
-                            <p className="text-xs text-muted-foreground mt-1">Telah diproses</p>
-                        </CardContent>
-                    </Card>
-                    <Card className="shadow-sm border-l-4 border-l-indigo-500 card-hover">
-                        <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                            <CardTitle className="text-sm font-medium">Surat Dikirim</CardTitle>
-                            <div className="p-2 bg-indigo-100 dark:bg-indigo-500/15 rounded-full">
-                                <Send className="h-4 w-4 text-indigo-600 dark:text-indigo-400" />
-                            </div>
-                        </CardHeader>
-                        <CardContent>
-                            <div className="text-2xl font-bold text-indigo-600 dark:text-indigo-400">{stats.outbox?.total || 0}</div>
-                            <p className="text-xs text-muted-foreground mt-1">
-                                <span className="font-medium text-orange-600 dark:text-orange-400">{stats.outbox?.pending || 0}</span> belum diterima
-                            </p>
-                        </CardContent>
-                    </Card>
-                </div>
-            )}
+            <DistributionStatsCards stats={stats} />
 
             {/* Tabs & Content */}
             <Tabs value={activeTab} onValueChange={(val) => { setActiveTab(val); setSearchTerm('') }} className="space-y-4">
-                <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-center sm:justify-between gap-4">
+                <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                     <TabsList className="bg-muted/50 p-1">
                         <TabsTrigger value="inbox" className="gap-2">
                             <Inbox className="h-4 w-4" />
                             Kotak Masuk
                             {stats?.inbox?.pending > 0 && (
-                                <Badge variant="destructive" className="ml-1 h-5 w-5 p-0 justify-center text-[10px]">
+                                <Badge variant="destructive" className="ml-1 min-w-5 h-5 px-1.5 justify-center text-xs">
                                     {stats.inbox.pending}
                                 </Badge>
                             )}
@@ -428,7 +363,10 @@ export default function DistributionInbox() {
                                     ) : inbox.error ? (
                                         <TableRow>
                                             <TableCell colSpan={9} className="h-32 text-center text-muted-foreground">
-                                                Kotak masuk belum dapat dimuat.
+                                                <div role="alert" className="flex flex-col items-center justify-center gap-2">
+                                                    <p>Kotak masuk belum dapat dimuat.</p>
+                                                    <Button type="button" variant="outline" size="sm" onClick={inbox.reload}>Coba lagi</Button>
+                                                </div>
                                             </TableCell>
                                         </TableRow>
                                     ) : filteredInbox.length === 0 ? (
@@ -446,20 +384,24 @@ export default function DistributionInbox() {
                                             <TableCell data-label="Nomor Surat">
                                                 {item.masked ? (
                                                     <Badge variant="outline" className="text-muted-foreground">Dikecualikan</Badge>
-                                                ) : (
+                                                ) : item.surat?.id ? (
                                                     <Link to={`/surat/masuk/${item.surat.id}`} className="text-xs font-mono underline-offset-2 hover:underline">
                                                         {item.surat?.nomorSurat || '-'}
                                                     </Link>
+                                                ) : (
+                                                    <span className="text-xs font-mono">{item.surat?.nomorSurat || '-'}</span>
                                                 )}
-                                                {item.rangkaian?.kode && <p className="mt-1 text-[10px] text-muted-foreground">{item.rangkaian.kode}</p>}
+                                                {item.rangkaian?.kode && <p className="mt-1 text-xs text-muted-foreground">{item.rangkaian.kode}</p>}
                                             </TableCell>
                                             <TableCell data-label="Perihal">
                                                 {item.masked ? (
                                                     <span className="text-xs text-muted-foreground">Ajukan akses / hubungi TU</span>
-                                                ) : (
+                                                ) : item.surat?.id ? (
                                                     <Link to={`/surat/masuk/${item.surat.id}`} className="font-medium text-sm line-clamp-2 hover:text-primary">
                                                         {item.surat?.perihal || '-'}
                                                     </Link>
+                                                ) : (
+                                                    <span className="font-medium text-sm line-clamp-2">{item.surat?.perihal || '-'}</span>
                                                 )}
                                             </TableCell>
                                             <TableCell data-label="Dari Unit" className="text-sm text-muted-foreground">
@@ -472,37 +414,40 @@ export default function DistributionInbox() {
                                                 {formatDate(item.sentAt)}
                                             </TableCell>
                                             <TableCell data-label="Batas Waktu" className="text-xs whitespace-nowrap">
-                                                {item.batasWaktu ? (
-                                                    <span className={item.batasWaktu < hariIniJakarta && ['sent', 'received'].includes(item.status) ? 'font-semibold text-destructive' : ''}>
-                                                        {format(new Date(`${item.batasWaktu}T00:00:00`), 'dd MMM yyyy', { locale: localeId })}
-                                                    </span>
-                                                ) : '-'}
+                                                {item.batasWaktu ? (() => {
+                                                    const parsedBatas = new Date(`${item.batasWaktu}T00:00:00`)
+                                                    return (
+                                                        <span className={item.batasWaktu < hariIniJakarta && ['sent', 'received'].includes(item.status) ? 'font-semibold text-destructive' : ''}>
+                                                            {Number.isNaN(parsedBatas.getTime()) ? item.batasWaktu : format(parsedBatas, 'dd MMM yyyy', { locale: localeId })}
+                                                        </span>
+                                                    )
+                                                })() : '-'}
                                             </TableCell>
                                             <TableCell data-label="Status">{renderStatusBadge(item.status)}</TableCell>
                                             <TableCell data-label="Aksi" className="text-right">
-                                                <div className="flex items-center justify-end gap-1 opacity-80 group-hover:opacity-100 transition-opacity">
+                                                <div className="flex items-center justify-end gap-1 opacity-80 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity">
                                                     {!item.masked && item.status === 'sent' && (
                                                         <Button variant="outline" size="icon" className="h-8 w-8" aria-label="Terima Surat" title="Terima Surat"
                                                             onClick={() => handleReceive(item.id)} disabled={actionLoading}>
-                                                            <Check className="h-4 w-4" />
+                                                            <Check aria-hidden="true" className="h-4 w-4" />
                                                         </Button>
                                                     )}
                                                     {!item.masked && ['sent', 'received'].includes(item.status) && (
                                                         <>
                                                             <Button variant="outline" size="icon" className="h-8 w-8" aria-label="Buat Tindak Lanjut" title="Buat Tindak Lanjut"
                                                                 onClick={() => bukaTindakLanjut(item)} disabled={actionLoading}>
-                                                                <FilePlus2 className="h-4 w-4" />
+                                                                <FilePlus2 aria-hidden="true" className="h-4 w-4" />
                                                             </Button>
-                                                            <Button variant="default" size="icon" className="h-8 w-8 bg-emerald-600 hover:bg-emerald-700" aria-label="Penyelesaian" title="Penyelesaian"
+                                                            <Button variant="default" size="icon" className="h-8 w-8" aria-label="Penyelesaian" title="Penyelesaian"
                                                                 onClick={() => setPenyelesaianTarget(item)} disabled={actionLoading}>
-                                                                <ClipboardCheck className="h-4 w-4" />
+                                                                <ClipboardCheck aria-hidden="true" className="h-4 w-4" />
                                                             </Button>
                                                         </>
                                                     )}
                                                     {['sent', 'received'].includes(item.status) && (
                                                         <Button variant="ghost" size="icon" className="h-8 w-8 text-muted-foreground hover:text-destructive" aria-label="Tolak & Kembalikan" title="Tolak & Kembalikan"
                                                             onClick={() => openRejectDialog(item)} disabled={actionLoading}>
-                                                            <XCircle className="h-4 w-4" />
+                                                            <XCircle aria-hidden="true" className="h-4 w-4" />
                                                         </Button>
                                                     )}
                                                 </div>
@@ -551,7 +496,10 @@ export default function DistributionInbox() {
                                     ) : outbox.error ? (
                                         <TableRow>
                                             <TableCell colSpan={7} className="h-32 text-center text-muted-foreground">
-                                                Kotak keluar belum dapat dimuat.
+                                                <div role="alert" className="flex flex-col items-center justify-center gap-2">
+                                                    <p>Kotak keluar belum dapat dimuat.</p>
+                                                    <Button type="button" variant="outline" size="sm" onClick={outbox.reload}>Coba lagi</Button>
+                                                </div>
                                             </TableCell>
                                         </TableRow>
                                     ) : filteredOutbox.length === 0 ? (
@@ -567,20 +515,32 @@ export default function DistributionInbox() {
                                         <TableRow key={item.id} className="group hover:bg-muted/30 transition-colors">
                                             <TableCell data-label="No." className="text-center font-medium text-xs text-muted-foreground">{(outbox.page - 1) * PAGE_SIZE + index + 1}</TableCell>
                                             <TableCell data-label="Nomor Surat">
-                                                <code className="text-xs bg-muted px-1.5 py-0.5 rounded border border-border">
-                                                    {item.surat?.nomorSurat || '-'}
-                                                </code>
+                                                {item.masked ? (
+                                                    <Badge variant="outline" className="text-xs font-normal text-muted-foreground">
+                                                        {item.surat?.label || 'Dikecualikan'}
+                                                    </Badge>
+                                                ) : (
+                                                    <code className="text-xs bg-muted px-1.5 py-0.5 rounded border border-border">
+                                                        {item.surat?.nomorSurat || '-'}
+                                                    </code>
+                                                )}
                                             </TableCell>
                                             <TableCell data-label="Perihal">
-                                                <span className="font-medium text-sm line-clamp-2 group-hover:text-primary transition-colors">
-                                                    {item.surat?.perihal || '-'}
-                                                </span>
+                                                {item.masked ? (
+                                                    <span className="text-xs text-muted-foreground italic">
+                                                        Ajukan akses / hubungi TU
+                                                    </span>
+                                                ) : (
+                                                    <span className="font-medium text-sm line-clamp-2 group-hover:text-primary transition-colors">
+                                                        {item.surat?.perihal || '-'}
+                                                    </span>
+                                                )}
                                             </TableCell>
                                             <TableCell data-label="Tujuan Unit" className="text-sm text-muted-foreground">
                                                 {item.targetUnit?.name || '-'}
                                             </TableCell>
                                             <TableCell data-label="Instruksi" className="text-sm font-medium text-orange-600 dark:text-orange-400/90 italic">
-                                                "{item.instruction || '-'}"
+                                                {item.masked ? '-' : `"${item.instruction || '-'}"`}
                                             </TableCell>
                                             <TableCell data-label="Tanggal Kirim" className="text-xs text-muted-foreground whitespace-nowrap">
                                                 {formatDate(item.sentAt)}
@@ -606,41 +566,21 @@ export default function DistributionInbox() {
                 onSelesai={refreshInbox}
             />
 
-            {/* Reject Dialog */}
-            <Dialog open={rejectDialogOpen} onOpenChange={setRejectDialogOpen}>
-                <DialogContent>
-                    <DialogHeader>
-                        <DialogTitle className="flex items-center gap-2 text-destructive">
-                            <XCircle className="h-5 w-5" />
-                            Tolak Distribusi
-                        </DialogTitle>
-                        <DialogDescription>
-                            Surat akan dikembalikan ke pengirim. Harap berikan alasan penolakan yang jelas.
-                        </DialogDescription>
-                    </DialogHeader>
-                    <div className="py-4 space-y-4">
-                        <div className="bg-muted/30 p-3 rounded-md text-sm border border-border/50">
-                            <span className="font-semibold text-foreground">Surat:</span> {selectedDistribution?.masked ? 'Dikecualikan' : selectedDistribution?.surat?.perihal}
-                        </div>
-                        <Textarea
-                            aria-label="Alasan penolakan"
-                            placeholder="Tuliskan alasan penolakan di sini..."
-                            value={rejectReason}
-                            onChange={(e) => setRejectReason(e.target.value)}
-                            rows={4}
-                            className="bg-background focus:bg-background"
-                        />
-                    </div>
-                    <DialogFooter>
-                        <Button variant="outline" onClick={() => setRejectDialogOpen(false)}>
-                            Batal
-                        </Button>
-                        <Button variant="destructive" onClick={handleReject} disabled={actionLoading}>
-                            {actionLoading ? 'Mengirim...' : 'Tolak & Kembalikan'}
-                        </Button>
-                    </DialogFooter>
-                </DialogContent>
-            </Dialog>
+            <DistributionRejectDialog
+                open={rejectDialogOpen}
+                onOpenChange={(open) => {
+                    if (!actionLoading) {
+                        setRejectDialogOpen(open)
+                        if (!open) setRejectReason('')
+                    }
+                }}
+                selectedDistribution={selectedDistribution}
+                rejectReason={rejectReason}
+                onRejectReasonChange={setRejectReason}
+                actionLoading={actionLoading}
+                onCancel={() => { setRejectDialogOpen(false); setRejectReason('') }}
+                onConfirm={handleReject}
+            />
         </div>
     )
 }

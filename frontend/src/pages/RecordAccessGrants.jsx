@@ -1,8 +1,10 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { usePaginatedResource } from '@/hooks/use-paginated-resource';
+import { useKunciSimpan } from '@/hooks/use-kunci-simpan';
 import { ResourcePagination } from '@/components/ResourcePagination';
-import { Clock3, Eye, FileKey2, LockKeyhole, RefreshCw } from 'lucide-react';
+import { TableSkeleton } from '@/components/skeletons';
+import { Clock3, Eye, FileKey2, Loader2, LockKeyhole, RefreshCw } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -27,8 +29,10 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
 import { useAuth } from '@/context/AuthContext';
+import { ADMIN_ROLES } from '@/lib/role-access';
 import { mintaSegarkanMenungguKeputusan, PARAM_TAB_AKSES, TAB_AKSES_PERLU_KEPUTUSAN } from '@/lib/menunggu-keputusan';
 import { useToast } from '@/hooks/use-toast';
+import { pesanGalat } from '@/lib/pesan-galat';
 import recordAccessGrantService from '@/services/record-access-grant.service';
 import { LABEL_JENIS_REKAMAN, rekamanDariNavigasi } from '@/lib/akses-rekaman';
 
@@ -47,13 +51,21 @@ const FORM_KOSONG = { entityType: 'arsip', entityId: '', purpose: '', accessMode
 
 function formatDate(value) {
     if (!value) return '—';
-    return new Date(value).toLocaleString('id-ID', {
+    const parsed = new Date(value);
+    if (Number.isNaN(parsed.getTime())) return '—';
+    return parsed.toLocaleString('id-ID', {
         dateStyle: 'medium',
         timeStyle: 'short',
     });
 }
 
-function AccessTable({ rows, reviewer, onDecision }) {
+function buatDefaultExpiry() {
+    const date = new Date(Date.now() + 24 * 60 * 60 * 1000);
+    const local = new Date(date.getTime() - date.getTimezoneOffset() * 60000);
+    return local.toISOString().slice(0, 16);
+}
+
+function AccessTable({ rows, reviewer, onDecision, currentUserId }) {
     if (!rows.length) {
         return <div className="py-10 text-center text-sm text-muted-foreground">Belum ada permohonan pada daftar ini.</div>;
     }
@@ -108,10 +120,16 @@ function AccessTable({ rows, reviewer, onDecision }) {
                                     <TableCell data-label="Tindakan" className="text-right">
                                         <div className="flex flex-wrap justify-end gap-2">
                                             {row.status === 'pending' && (
-                                                <>
-                                                    <Button size="sm" onClick={() => onDecision('approve', row)}>Setujui</Button>
-                                                    <Button size="sm" variant="destructive" onClick={() => onDecision('deny', row)}>Tolak</Button>
-                                                </>
+                                                currentUserId && (row.requesterId === currentUserId || row.targetUserId === currentUserId) ? (
+                                                    <span className="text-xs text-muted-foreground">
+                                                        Permohonan Anda — diputuskan Super Admin lain
+                                                    </span>
+                                                ) : (
+                                                    <>
+                                                        <Button size="sm" onClick={() => onDecision('approve', row)}>Setujui</Button>
+                                                        <Button size="sm" variant="destructive" onClick={() => onDecision('deny', row)}>Tolak</Button>
+                                                    </>
+                                                )
                                             )}
                                             {row.status === 'approved' && (
                                                 <Button size="sm" variant="outline" onClick={() => onDecision('revoke', row)}>Cabut</Button>
@@ -133,7 +151,10 @@ const loadPending = params => recordAccessGrantService.listForReview({ ...params
 const loadApproved = params => recordAccessGrantService.listForReview({ ...params, status: 'approved' });
 
 export default function RecordAccessGrants() {
-    const { user } = useAuth();
+    const { user, canWrite } = useAuth();
+    const canRequestManage = typeof canWrite === 'function'
+        ? canWrite()
+        : Boolean(user && ADMIN_ROLES.includes(user.role));
     const { toast } = useToast();
     const location = useLocation();
     const navigate = useNavigate();
@@ -151,18 +172,12 @@ export default function RecordAccessGrants() {
     const loading = mine.loading || pending.loading || approved.loading;
     const [requestOpen, setRequestOpen] = useState(() => Boolean(rekamanTerpilih));
     const [decision, setDecision] = useState(null);
-    const [submitting, setSubmitting] = useState(false);
+    const [submitting, jalankanSimpan] = useKunciSimpan();
     const [requestForm, setRequestForm] = useState(() => (rekamanTerpilih
         ? { ...FORM_KOSONG, entityType: rekamanTerpilih.entityType, entityId: rekamanTerpilih.entityId }
         : FORM_KOSONG));
     const [decisionReason, setDecisionReason] = useState('');
     const [expiresAt, setExpiresAt] = useState('');
-
-    const defaultExpiry = useMemo(() => {
-        const date = new Date(Date.now() + 24 * 60 * 60 * 1000);
-        const local = new Date(date.getTime() - date.getTimezoneOffset() * 60000);
-        return local.toISOString().slice(0, 16);
-    }, []);
 
     // State navigasi dipakai sekali; memuat ulang halaman tidak membuka formulir lagi.
     useEffect(() => {
@@ -170,6 +185,7 @@ export default function RecordAccessGrants() {
     }, [location.pathname, location.state, navigate]);
 
     const aturFormulirTerbuka = (open) => {
+        if (submitting) return;
         setRequestOpen(open);
         if (!open && rekamanTerpilih) {
             setRekamanTerpilih(null);
@@ -180,49 +196,53 @@ export default function RecordAccessGrants() {
     const load = () => { mine.reload(); pending.reload(); approved.reload(); };
 
     const submitRequest = async () => {
-        try {
-            setSubmitting(true);
-            await recordAccessGrantService.request(requestForm);
-            setRequestOpen(false);
-            setRekamanTerpilih(null);
-            setRequestForm(FORM_KOSONG);
-            toast({ title: 'Permohonan dikirim', description: 'Akses belum aktif sampai disetujui pejabat berwenang.' });
-            await load();
-        } catch (error) {
-            toast({ title: 'Permohonan gagal', description: error.message, variant: 'destructive' });
-        } finally {
-            setSubmitting(false);
-        }
+        await jalankanSimpan(async () => {
+            try {
+                await recordAccessGrantService.request(requestForm);
+                setRequestOpen(false);
+                setRekamanTerpilih(null);
+                setRequestForm(FORM_KOSONG);
+                toast({ title: 'Permohonan dikirim', description: 'Akses belum aktif sampai disetujui pejabat berwenang.' });
+                mintaSegarkanMenungguKeputusan();
+                await load();
+            } catch (error) {
+                toast({ title: 'Permohonan gagal', description: pesanGalat(error, 'Permohonan belum dapat dikirim.'), variant: 'destructive' });
+            }
+        });
     };
 
     const openDecision = (action, grant) => {
         setDecision({ action, grant });
         setDecisionReason('');
-        setExpiresAt(defaultExpiry);
+        setExpiresAt(buatDefaultExpiry());
     };
 
     const submitDecision = async () => {
         if (!decision) return;
-        try {
-            setSubmitting(true);
-            const payload = { reason: decisionReason };
-            if (decision.action === 'approve') {
-                payload.expiresAt = new Date(expiresAt).toISOString();
-                await recordAccessGrantService.approve(decision.grant.id, payload);
-            } else if (decision.action === 'deny') {
-                await recordAccessGrantService.deny(decision.grant.id, payload);
-            } else {
-                await recordAccessGrantService.revoke(decision.grant.id, payload);
+        await jalankanSimpan(async () => {
+            try {
+                const payload = { reason: decisionReason };
+                if (decision.action === 'approve') {
+                    const parsedExpiry = expiresAt ? new Date(expiresAt) : null;
+                    if (!parsedExpiry || Number.isNaN(parsedExpiry.getTime())) {
+                        toast({ title: 'Batas berlaku belum valid', description: 'Pilih tanggal dan waktu berakhir yang valid.', variant: 'destructive' });
+                        return;
+                    }
+                    payload.expiresAt = parsedExpiry.toISOString();
+                    await recordAccessGrantService.approve(decision.grant.id, payload);
+                } else if (decision.action === 'deny') {
+                    await recordAccessGrantService.deny(decision.grant.id, payload);
+                } else {
+                    await recordAccessGrantService.revoke(decision.grant.id, payload);
+                }
+                setDecision(null);
+                toast({ title: 'Keputusan tersimpan', description: 'Status dan jejak audit akses telah diperbarui.' });
+                mintaSegarkanMenungguKeputusan();
+                await load();
+            } catch (error) {
+                toast({ title: 'Keputusan gagal', description: pesanGalat(error, 'Keputusan belum dapat disimpan.'), variant: 'destructive' });
             }
-            setDecision(null);
-            toast({ title: 'Keputusan tersimpan', description: 'Status dan jejak audit akses telah diperbarui.' });
-            mintaSegarkanMenungguKeputusan();
-            await load();
-        } catch (error) {
-            toast({ title: 'Keputusan gagal', description: error.message, variant: 'destructive' });
-        } finally {
-            setSubmitting(false);
-        }
+        });
     };
 
     return (
@@ -233,7 +253,7 @@ export default function RecordAccessGrants() {
                     <p className="mt-1 text-muted-foreground">Akses diberikan sesuai kebutuhan tugas, tujuan penggunaan, masa berlaku, dan kewenangan pengguna.</p>
                 </div>
                 <div className="flex flex-col gap-2 sm:flex-row">
-                    <Button className="w-full sm:w-auto" variant="outline" onClick={load} disabled={loading}><RefreshCw className="mr-2 h-4 w-4" /> Muat ulang</Button>
+                    <Button className="w-full sm:w-auto" variant="outline" onClick={load} disabled={loading}><RefreshCw className={`mr-2 h-4 w-4 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" /> Muat ulang</Button>
                     <Button className="w-full sm:w-auto" onClick={() => setRequestOpen(true)}><LockKeyhole className="mr-2 h-4 w-4" /> Minta akses</Button>
                 </div>
             </div>
@@ -251,17 +271,29 @@ export default function RecordAccessGrants() {
                             {canReview && <TabsTrigger value="approved">Disetujui ({approved.total})</TabsTrigger>}
                         </TabsList>
                         <TabsContent value="mine" className="mt-4">
-                            {!mine.loading && !mine.error && <AccessTable rows={mine.rows} reviewer={false} onDecision={openDecision} />}
+                            {mine.loading ? (
+                                <TableSkeleton columns={5} rows={4} />
+                            ) : !mine.error && (
+                                <AccessTable rows={mine.rows} reviewer={false} onDecision={openDecision} />
+                            )}
                             <ResourcePagination resource={mine} label="permohonan saya" />
                         </TabsContent>
                         {canReview && (
                             <>
                                 <TabsContent value="pending" className="mt-4">
-                                    {!pending.loading && !pending.error && <AccessTable rows={pending.rows} reviewer onDecision={openDecision} />}
+                                    {pending.loading ? (
+                                        <TableSkeleton columns={7} rows={4} />
+                                    ) : !pending.error && (
+                                        <AccessTable rows={pending.rows} reviewer onDecision={openDecision} currentUserId={user?.id} />
+                                    )}
                                     <ResourcePagination resource={pending} label="perlu keputusan" />
                                 </TabsContent>
                                 <TabsContent value="approved" className="mt-4">
-                                    {!approved.loading && !approved.error && <AccessTable rows={approved.rows} reviewer onDecision={openDecision} />}
+                                    {approved.loading ? (
+                                        <TableSkeleton columns={7} rows={4} />
+                                    ) : !approved.error && (
+                                        <AccessTable rows={approved.rows} reviewer onDecision={openDecision} currentUserId={user?.id} />
+                                    )}
                                     <ResourcePagination resource={approved} label="disetujui" />
                                 </TabsContent>
                             </>
@@ -313,7 +345,7 @@ export default function RecordAccessGrants() {
                                 <SelectContent>
                                     <SelectItem value="view">Tayang saja</SelectItem>
                                     <SelectItem value="download">Tayang dan unduh</SelectItem>
-                                    <SelectItem value="manage">Tayang dan kelola (tanpa unduh)</SelectItem>
+                                    {canRequestManage && <SelectItem value="manage">Tayang dan kelola (tanpa unduh)</SelectItem>}
                                 </SelectContent>
                             </Select>
                             {requestForm.accessMode === 'view' && <p className="text-xs text-muted-foreground">{CATATAN_TAYANG_SAJA}</p>}
@@ -324,13 +356,16 @@ export default function RecordAccessGrants() {
                         </div>
                     </div>
                     <DialogFooter>
-                        <Button variant="outline" onClick={() => aturFormulirTerbuka(false)}>Batal</Button>
-                        <Button disabled={submitting || requestForm.purpose.trim().length < 20 || !requestForm.entityId} onClick={submitRequest}>Kirim permohonan</Button>
+                        <Button variant="outline" disabled={submitting} onClick={() => aturFormulirTerbuka(false)}>Batal</Button>
+                        <Button disabled={submitting || requestForm.purpose.trim().length < 20 || !requestForm.entityId} onClick={submitRequest}>
+                            {submitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />}
+                            {submitting ? 'Mengirim…' : 'Kirim permohonan'}
+                        </Button>
                     </DialogFooter>
                 </DialogContent>
             </Dialog>
 
-            <Dialog open={Boolean(decision)} onOpenChange={(open) => !open && setDecision(null)}>
+            <Dialog open={Boolean(decision)} onOpenChange={(open) => { if (!submitting && !open) setDecision(null); }}>
                 <DialogContent>
                     <DialogHeader>
                         <DialogTitle>{decision?.action === 'approve' ? 'Setujui akses' : decision?.action === 'deny' ? 'Tolak akses' : 'Cabut akses'}</DialogTitle>
@@ -353,8 +388,11 @@ export default function RecordAccessGrants() {
                         </div>
                     </div>
                     <DialogFooter>
-                        <Button variant="outline" onClick={() => setDecision(null)}>Batal</Button>
-                        <Button disabled={submitting || decisionReason.trim().length < 10 || (decision?.action === 'approve' && !expiresAt)} onClick={submitDecision}>Simpan keputusan</Button>
+                        <Button variant="outline" disabled={submitting} onClick={() => setDecision(null)}>Batal</Button>
+                        <Button disabled={submitting || decisionReason.trim().length < 10 || (decision?.action === 'approve' && !expiresAt)} onClick={submitDecision}>
+                            {submitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />}
+                            {submitting ? 'Menyimpan…' : 'Simpan keputusan'}
+                        </Button>
                     </DialogFooter>
                 </DialogContent>
             </Dialog>

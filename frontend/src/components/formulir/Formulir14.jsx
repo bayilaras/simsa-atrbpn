@@ -5,11 +5,11 @@ const Formulir14 = () => {
         <div className="form-container bg-white p-12 max-w-[210mm] mx-auto">
             {/* Kop Surat Placeholder */}
             <div className="text-center mb-6">
-                <h2 className="text-lg font-bold">KOP SURAT</h2>
+                <p className="text-lg font-bold">KOP SURAT</p>
             </div>
 
             <div className="text-center mb-8 font-bold">
-                <p>KEPUTUSAN MENTERI AGRARIA DAN TATA RUANG/<br />KEPALA BADAN PERTANAHAN NASIONAL/<br />KEPALA KANTOR WILAYAH/KEPALA KANTOR PERTANAHAN</p>
+                <h1 className="text-base font-bold">KEPUTUSAN MENTERI AGRARIA DAN TATA RUANG/<br />KEPALA BADAN PERTANAHAN NASIONAL/<br />KEPALA KANTOR WILAYAH/KEPALA KANTOR PERTANAHAN</h1>
                 <p className="mt-2">NOMOR ................................</p>
                 <p className="mt-4">TENTANG</p>
                 <p className="mt-2">PENUNJUKAN PANITIA PENILAI PENYUSUTAN ARSIP<br />DI LINGKUNGAN ........................................................</p>
@@ -26,7 +26,7 @@ const Formulir14 = () => {
                             <td className="w-24 font-bold align-top">Menimbang</td>
                             <td className="w-4 align-top">:</td>
                             <td className="align-top">
-                                <ol className="list-lower-alpha pl-4">
+                                <ol className="list-[lower-alpha] pl-4">
                                     <li className="mb-2">bahwa untuk meningkatkan efisiensi dan efektivitas dalam pengelolaan arsip di lingkungan Kementerian Agraria dan Tata Ruang/Badan Pertanahan Nasional/Kantor Wilayah/Kantor Pertanahan, perlu dilakukan penyusutan arsip yang telah ditetapkan untuk dimusnahkan sesuai Jadwal Retensi Arsip (JRA);</li>
                                     <li className="mb-2">bahwa untuk menjamin akses pengelolaan arsip maka pelaksanaan penyusutan arsip dilakukan melalui kegiatan pemindahan arsip Inaktif dari unit pengolah ke unit kearsipan, pemusnahan arsip yang tidak memiliki nilai guna, dan penyerahan arsip statis kepada Lembaga kearsipan;</li>
                                     <li>bahwa berdasarkan pertimbangan sebagaimana dimaksud dalam huruf a dan huruf b, perlu dibentuk Panitia Penilai Penyusutan Arsip untuk menilai dan melaksanakan penyusutan arsip dimaksud dengan Keputusan ....................................;</li>
@@ -99,7 +99,7 @@ const Formulir14 = () => {
                 </div>
             </div>
 
-            <div className="page-break-after"></div>
+            <div className="break-after-page"></div>
 
             <div className="text-center font-bold mb-6">
                 <p>LAMPIRAN</p>
@@ -108,14 +108,14 @@ const Formulir14 = () => {
                 <p>TENTANG ....................................</p>
             </div>
 
-            <h3 className="font-bold mb-4">A. SUSUNAN KEANGGOTAAN PANITIA PENILAI PENYUSUTAN ARSIP</h3>
+            <h2 className="font-bold mb-4">A. SUSUNAN KEANGGOTAAN PANITIA PENILAI PENYUSUTAN ARSIP</h2>
             <table className="form-table w-full mb-8">
                 <thead>
                     <tr>
-                        <th className="w-10">NO</th>
-                        <th>NAMA</th>
-                        <th>JABATAN</th>
-                        <th>JABATAN DALAM TIM</th>
+                        <th scope="col" className="w-10">NO</th>
+                        <th scope="col">NAMA</th>
+                        <th scope="col">JABATAN</th>
+                        <th scope="col">JABATAN DALAM TIM</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -132,18 +132,18 @@ const Formulir14 = () => {
                 </tbody>
             </table>
 
-            <h3 className="font-bold mb-4">B. URAIAN TUGAS</h3>
+            <h2 className="font-bold mb-4">B. URAIAN TUGAS</h2>
             <ol className="list-decimal pl-5 space-y-2 text-justify">
                 <li>
                     <strong>Penanggung Jawab:</strong>
-                    <ul className="list-lower-alpha pl-5">
+                    <ul className="list-[lower-alpha] pl-5">
                         <li>Mengarahkan dan mengawasi pelaksanaan kegiatan;</li>
                         <li>Bertanggung jawab terhadap pelaksanaan kegiatan penyusutan arsip;</li>
                     </ul>
                 </li>
                 <li>
                     <strong>Ketua:</strong>
-                    <ul className="list-lower-alpha pl-5">
+                    <ul className="list-[lower-alpha] pl-5">
                         <li>Melakukan pengawasan dalam pelaksanaan kegiatan penyusutan arsip;</li>
                         <li>Mengoordinasikan pelaksanaan kegiatan dari perencanaan hingga proses akhir.</li>
                     </ul>

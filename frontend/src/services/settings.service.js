@@ -1,8 +1,10 @@
 import api from './api';
 import { getDraftSessionId } from '@/lib/memory-drafts';
+import { UNIT_KERJA_CHANGED_EVENT, mintaSegarkanUnitKerja } from '@/lib/unit-kerja-events';
 
 const API_BASE = '/api/settings';
 export const PREFERENCES_CHANGED_EVENT = 'simsa-preferences-changed';
+export { UNIT_KERJA_CHANGED_EVENT };
 
 // The plain unit list is the same for every user, and many pages and hooks
 // request it on mount. One request is shared for five minutes within an app
@@ -33,9 +35,13 @@ function getAllUnitKerja(params = {}) {
 
 async function changeUnitKerja(request) {
     try {
-        return await request();
-    } finally {
+        const result = await request();
         clearUnitKerjaCache();
+        mintaSegarkanUnitKerja();
+        return result;
+    } catch (error) {
+        clearUnitKerjaCache();
+        throw error;
     }
 }
 

@@ -5,7 +5,8 @@ const Formulir26 = () => {
         <div className="form-container bg-white p-8 max-w-[210mm] mx-auto">
             {/* Kop Surat Placeholder */}
             <div className="text-center mb-4 border-b-2 border-black pb-2">
-                <h2 className="text-lg font-bold">KOP SURAT</h2>
+                <p className="text-lg font-bold">KOP SURAT</p>
+                <h1 className="sr-only">Formulir 26. Surat Pemberitahuan Penyerahan Arsip Statis</h1>
                 <p className="text-sm italic text-gray-500">(Sesuaikan dengan Unit Kerja)</p>
             </div>
 

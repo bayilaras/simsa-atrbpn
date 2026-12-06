@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Loader2 } from 'lucide-react'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
@@ -10,6 +10,7 @@ import { useLacakSearch } from '@/hooks/use-lacak-search'
 import rangkaianService from '@/services/rangkaian.service'
 import { ReferensiSection } from '@/components/surat-keluar/ReferensiSection'
 import { JENIS_RELASI_LABEL } from '@/lib/tindak-lanjut'
+import { mintaSegarkanMenungguKeputusan } from '@/lib/menunggu-keputusan'
 import { pesanGalat } from '@/lib/pesan-galat'
 import { AlasanDialog } from './AlasanDialog'
 import { BerkaskanDialog } from './BerkaskanDialog'
@@ -70,27 +71,32 @@ function GabungDialog({ onOpenChange, target, peserta, onBerhasil }) {
     const [alasan, setAlasan] = useState('')
     const [loading, setLoading] = useState(false)
     const [error, setError] = useState(null)
+    const pilihSeqRef = useRef(0)
     const { loading: mencari, data } = useLacakSearch(term, { mode: 'lacak', enabled: !sumber })
     const pilihan = (data?.kelompok || []).filter((k) => k.rangkaian && k.rangkaian.id !== target.id && ['aktif', 'selesai'].includes(k.rangkaian.status))
     const namaUnit = new Map(peserta.map((p) => [p.unitKerjaId, p.nama]))
 
     const pilih = async (rangkaian) => {
+        const seq = ++pilihSeqRef.current
         setSumber(rangkaian)
         setPratinjau(null)
         setError(null)
         setMemuatPratinjau(true)
         try {
-            setPratinjau(await rangkaianService.pratinjauGabung(target.id, rangkaian.id))
+            const hasil = await rangkaianService.pratinjauGabung(target.id, rangkaian.id)
+            if (seq === pilihSeqRef.current) setPratinjau(hasil)
         } catch (err) {
-            setError(pesanGalat(err, 'Pratinjau penggabungan gagal dimuat'))
+            if (seq === pilihSeqRef.current) setError(pesanGalat(err, 'Pratinjau penggabungan gagal dimuat'))
         } finally {
-            setMemuatPratinjau(false)
+            if (seq === pilihSeqRef.current) setMemuatPratinjau(false)
         }
     }
     const gantiSumber = () => {
+        pilihSeqRef.current += 1
         setSumber(null)
         setPratinjau(null)
         setError(null)
+        setMemuatPratinjau(false)
     }
     const gabung = async () => {
         setLoading(true)
@@ -272,6 +278,7 @@ export function AjukanAksesButton({ anggotaId, onChanged }) {
                 onSubmit={async (purpose) => {
                     await rangkaianService.ajukanAkses(anggotaId, purpose)
                     toast({ title: 'Berhasil', description: 'Permohonan akses diajukan' })
+                    mintaSegarkanMenungguKeputusan()
                     onChanged?.()
                 }} />
         </>

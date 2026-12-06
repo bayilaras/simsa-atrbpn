@@ -4,12 +4,14 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { ASSIGNABLE_ROLE_OPTIONS, managedUserRoleError } from '@/lib/role-access'
+import { dataSudahBerubah, PESAN_DATA_SUDAH_BERUBAH, versiDimuat } from '@/lib/data-sudah-berubah'
+import { useKunciSimpan } from '@/hooks/use-kunci-simpan'
 import userManagementService from '@/services/user-management.service'
 
 export function UserAccessApprovalDialog({ user, unitKerjaList, onClose, onApproved }) {
     const [role, setRole] = useState('')
     const [unitKerjaId, setUnitKerjaId] = useState('')
-    const [saving, setSaving] = useState(false)
+    const [saving, jalankanSimpan] = useKunciSimpan()
     const [error, setError] = useState('')
     // Siapa pun dapat mendaftar dengan akun Google; pemilik email dipastikan dahulu.
     const [ownerConfirmed, setOwnerConfirmed] = useState(false)
@@ -18,17 +20,24 @@ export function UserAccessApprovalDialog({ user, unitKerjaList, onClose, onAppro
     async function approve(event) {
         event.preventDefault()
         if (saving || invalidMandate || !ownerConfirmed) return
-        setSaving(true)
-        setError('')
-        try {
-            const result = await userManagementService.updateUser(user.id, { role, unitKerjaId: role === 'super_admin' ? null : unitKerjaId, isActive: true, ownerConfirmed: true })
-            if (result?.success !== true) throw new Error('Persetujuan belum terkonfirmasi. Coba lagi.')
-            onApproved(user)
-        } catch (failure) {
-            setError(failure.message || 'Gagal menyetujui akses. Coba lagi.')
-        } finally {
-            setSaving(false)
-        }
+        await jalankanSimpan(async () => {
+            setError('')
+            try {
+                const result = await userManagementService.updateUser(user.id, {
+                    role,
+                    unitKerjaId: role === 'super_admin' ? null : unitKerjaId,
+                    isActive: true,
+                    ownerConfirmed: true,
+                    ...versiDimuat(user.updatedAt),
+                })
+                if (result?.success !== true) throw new Error('Persetujuan belum terkonfirmasi. Coba lagi.')
+                onApproved(user)
+            } catch (failure) {
+                setError(dataSudahBerubah(failure)
+                    ? PESAN_DATA_SUDAH_BERUBAH
+                    : (failure.message || 'Gagal menyetujui akses. Coba lagi.'))
+            }
+        })
     }
 
     return <Dialog open onOpenChange={open => { if (!open && !saving) onClose() }}>

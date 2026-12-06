@@ -29,8 +29,8 @@ export default function ImportRowReport({ rows, type }) {
         <div className="flex flex-wrap items-end justify-between gap-2">
             <div className="space-y-1">
                 <label htmlFor={filterId} className="block text-xs font-medium text-muted-foreground">Tampilkan</label>
-                <select id={filterId} value={filter} onChange={event => setFilter(event.target.value)}
-                    className="min-h-9 rounded-md border bg-background px-2 text-sm">
+                <select id={filterId} data-slot="select-trigger" value={filter} onChange={event => setFilter(event.target.value)}
+                    className="min-h-9 rounded-md border border-input bg-background px-2.5 text-sm text-foreground shadow-xs outline-none transition-[color,box-shadow] focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px]">
                     {review.length > 0 && <option value="review">{`Perlu dicek (${review.length})`}</option>}
                     <option value="all">{`Semua (${rows.length})`}</option>
                     {Object.keys(IMPORT_ROW_STATUS_LABELS).filter(status => counts[status]).map(status =>

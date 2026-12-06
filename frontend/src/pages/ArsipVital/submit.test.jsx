@@ -34,7 +34,7 @@ vi.mock('./ArsipVitalDetail', () => ({
     ) : null,
 }))
 
-const schemaSource = readFileSync(path.resolve(import.meta.dirname, '../../../../backend/src/validators/schemas.ts'), 'utf8')
+const schemaSource = readFileSync(path.resolve(import.meta.dirname, '../../../../backend/src/validators/schemas/arsip.schemas.ts'), 'utf8')
 const backendValues = pattern => [...schemaSource.match(pattern)[1].matchAll(/'([^']+)'/g)].map(m => m[1])
 const BACKEND_KATEGORI = backendValues(/KATEGORI_ARSIP_VITAL = \[([^\]]*)\]/)
 const BACKEND_METODE = backendValues(/metodeProteksi: optionalVitalField\(z\.enum\(\[([^\]]*)\]/)

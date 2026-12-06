@@ -4,11 +4,11 @@ const Formulir19 = () => {
     return (
         <div className="form-container bg-white p-12 max-w-[210mm] mx-auto">
             <div className="text-center mb-6">
-                <h2 className="text-lg font-bold">KOP SURAT</h2>
+                <p className="text-lg font-bold">KOP SURAT</p>
             </div>
 
             <div className="text-center mb-8 font-bold uppercase">
-                <p>KEPUTUSAN MENTERI AGRARIA DAN TATA RUANG/<br />KEPALA BADAN PERTANAHAN NASIONAL/<br />KEPALA KANTOR WILAYAH/KEPALA KANTOR PERTANAHAN</p>
+                <h1 className="text-base font-bold">KEPUTUSAN MENTERI AGRARIA DAN TATA RUANG/<br />KEPALA BADAN PERTANAHAN NASIONAL/<br />KEPALA KANTOR WILAYAH/KEPALA KANTOR PERTANAHAN</h1>
                 <p className="mt-2">NOMOR ................................</p>
                 <p className="mt-4">TENTANG</p>
                 <p className="mt-2">PEMUSNAHAN ARSIP PADA ........................................................</p>
@@ -25,7 +25,7 @@ const Formulir19 = () => {
                             <td className="w-24 font-bold align-top">Menimbang</td>
                             <td className="w-4 align-top">:</td>
                             <td className="align-top">
-                                <ol className="list-lower-alpha pl-4">
+                                <ol className="list-[lower-alpha] pl-4">
                                     <li className="mb-2">bahwa arsip yang tercipta dalam pelaksanaan tugas dan fungsi Kementerian Agraria dan Tata Ruang/Badan Pertanahan Nasional/Kantor Wilayah/Kantor Pertanahan yang sudah tidak memiliki nilai guna, telah habis retensinya, dan berketerangan musnah berdasarkan Jadwal Retensi Arsip perlu dilakukan pemusnahan;</li>
                                     <li className="mb-2">bahwa berdasarkan penilaian Panitia Penilai Penyusutan Arsip sebagaimana tercantum dalam Berita Acara .................... dan Surat Pertimbangan Panitia Penilai Penyusutan Arsip ...................., arsip sebagaimana dimaksud dalam huruf a telah memenuhi syarat untuk dimusnahkan;</li>
                                     <li>bahwa berdasarkan pertimbangan sebagaimana dimaksud dalam huruf a dan huruf b, perlu menetapkan Keputusan tentang Pemusnahan Arsip pada ....................................;</li>

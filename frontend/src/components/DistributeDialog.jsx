@@ -8,6 +8,7 @@ import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { useToast } from '@/hooks/use-toast'
 import { useDisposisiOpsi } from '@/hooks/use-disposisi-opsi'
+import { useKunciSimpan } from '@/hooks/use-kunci-simpan'
 import distributionService from '@/services/distribution.service'
 import { appendInstruksi, hariIniJakarta, isSifatTerkendali, PESAN_TERKENDALI } from '@/lib/tindak-lanjut'
 import { pesanGalat } from '@/lib/pesan-galat'
@@ -17,7 +18,7 @@ export { PESAN_TERKENDALI }
 /** Disposisi ke Direktorat (§7): multi-target, chip instruksi, batas waktu, penanggung jawab (Unit Pengolah). */
 export function DistributeDialog({ open, onOpenChange, suratData, sourceUnitId, onSuccess }) {
     const { toast } = useToast()
-    const [loading, setLoading] = useState(false)
+    const [loading, jalankanSimpan] = useKunciSimpan()
     const [targets, setTargets] = useState([])
     const [penanggungJawab, setPenanggungJawab] = useState('')
     const [batasWaktu, setBatasWaktu] = useState('')
@@ -57,28 +58,31 @@ export function DistributeDialog({ open, onOpenChange, suratData, sourceUnitId, 
             toast({ title: 'Validasi', description: 'Pilih minimal satu unit tujuan', variant: 'destructive' })
             return
         }
-        setLoading(true)
-        try {
-            await distributionService.distributeMany({
-                suratMasukId: suratData.id,
-                sourceUnitId,
-                targets: targets.map((unitKerjaId) => ({
-                    unitKerjaId,
-                    penanggungJawab: unitKerjaId === penanggungJawab,
-                    ...(batasWaktu ? { batasWaktu } : {}),
-                })),
-                instruksi: instruction.trim() || null,
-            })
-            toast({ title: 'Berhasil', description: `Surat didisposisikan ke ${targets.length} unit` })
-            reset()
-            onOpenChange(false)
-            onSuccess?.()
-        } catch (error) {
-            console.error('Error distributing:', error)
-            toast({ title: 'Gagal', description: pesanGalat(error, 'Gagal mendisposisikan surat'), variant: 'destructive' })
-        } finally {
-            setLoading(false)
+        if (batasWaktu && !/^\d{4}-\d{2}-\d{2}$/.test(batasWaktu)) {
+            toast({ title: 'Validasi', description: 'Format batas waktu tidak valid.', variant: 'destructive' })
+            return
         }
+        await jalankanSimpan(async () => {
+            try {
+                await distributionService.distributeMany({
+                    suratMasukId: suratData.id,
+                    sourceUnitId,
+                    targets: targets.map((unitKerjaId) => ({
+                        unitKerjaId,
+                        penanggungJawab: unitKerjaId === penanggungJawab,
+                        ...(batasWaktu ? { batasWaktu } : {}),
+                    })),
+                    instruksi: instruction.trim() || null,
+                })
+                toast({ title: 'Berhasil', description: `Surat didisposisikan ke ${targets.length} unit` })
+                reset()
+                onOpenChange(false)
+                onSuccess?.()
+            } catch (error) {
+                console.error('Error distributing:', error)
+                toast({ title: 'Gagal', description: pesanGalat(error, 'Gagal mendisposisikan surat'), variant: 'destructive' })
+            }
+        })
     }
 
     // Batal membuang isian. Penutupan lain (klik di luar dialog, Esc, tombol

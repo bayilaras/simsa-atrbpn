@@ -57,7 +57,7 @@ export default function ArsipVitalForm({ open, onOpenChange, form, setForm, onSu
             <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-3xl">
                 <DialogHeader>
                     <DialogTitle className="flex items-center gap-2">
-                        <ShieldAlert className="h-5 w-5 text-red-600" />
+                        <ShieldAlert className="h-5 w-5 text-red-600 dark:text-red-400" />
                         Tetapkan Arsip Vital
                     </DialogTitle>
                     <DialogDescription>
@@ -95,7 +95,7 @@ export default function ArsipVitalForm({ open, onOpenChange, form, setForm, onSu
                                 </ul>
                             )}
                             {form.arsipId && (
-                                <div className="flex items-center gap-2 text-sm text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-500/15 p-2 rounded border border-emerald-100">
+                                <div className="flex items-center gap-2 text-sm text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-500/15 p-2 rounded border border-emerald-200 dark:border-emerald-500/30">
                                     <FileText className="h-4 w-4" />
                                     <span>Arsip berhasil dipilih</span>
                                     <Button variant="ghost" size="sm" className="h-auto p-0 text-muted-foreground ml-auto hover:text-red-600"
@@ -200,7 +200,7 @@ export default function ArsipVitalForm({ open, onOpenChange, form, setForm, onSu
                 </div>
                 <DialogFooter sticky>
                     <Button variant="outline" disabled={menyimpan} onClick={() => handleOpenChange(false)}>Batal</Button>
-                    <Button onClick={onSubmit} disabled={!form.arsipId || menyimpan} className="bg-red-600 hover:bg-red-700">
+                    <Button onClick={onSubmit} disabled={!form.arsipId || menyimpan}>
                         {menyimpan && <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />}
                         {menyimpan ? 'Menyimpan…' : 'Tetapkan'}
                     </Button>

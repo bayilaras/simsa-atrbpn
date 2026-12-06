@@ -7,7 +7,9 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { AlasanDialog } from '@/components/surat/AlasanDialog'
+import { GagalMuatDaftar } from '@/components/GagalMuatDaftar'
 import { ResourcePagination } from '@/components/ResourcePagination'
+import { TableSkeleton } from '@/components/skeletons'
 import { usePaginatedResource } from '@/hooks/use-paginated-resource'
 import { useDebouncedValue } from '@/hooks/use-debounced-value'
 import { useToast } from '@/hooks/use-toast'
@@ -65,55 +67,61 @@ export function DaftarSuratTerhapus({ jenis, unitKerjaId, onDipulihkan }) {
                 <div className="max-w-md space-y-1.5">
                     <label htmlFor={idCari} className="text-sm font-medium">Cari surat terhapus</label>
                     <div className="relative">
-                        <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+                        <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
                         <Input id={idCari} className="pl-9" placeholder="Cari nomor surat atau perihal..." value={cari} onChange={(event) => setCari(event.target.value)} />
                     </div>
                 </div>
             </CardHeader>
             <CardContent className="space-y-3">
-                <Table responsive>
-                    <TableHeader className="bg-muted/30">
-                        <TableRow className="hover:bg-transparent">
-                            <TableHead className="w-[170px]">Nomor Surat</TableHead>
-                            <TableHead>Perihal</TableHead>
-                            <TableHead className="w-[180px]">Unit Kerja</TableHead>
-                            <TableHead className="w-[160px]">Dihapus oleh</TableHead>
-                            <TableHead className="w-[150px]">Waktu hapus</TableHead>
-                            <TableHead>Alasan hapus</TableHead>
-                            <TableHead className="w-[120px] text-right">Aksi</TableHead>
-                        </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                        {!daftar.loading && !daftar.error && daftar.rows.length === 0 && (
-                            <TableRow>
-                                <TableCell colSpan={7} className="py-12 text-center text-muted-foreground">
-                                    {cariTunda ? 'Tidak ada surat terhapus yang cocok dengan pencarian.' : 'Tidak ada surat terhapus.'}
-                                </TableCell>
+                {daftar.loading ? (
+                    <TableSkeleton columns={7} rows={5} />
+                ) : daftar.error && daftar.rows.length === 0 ? (
+                    <GagalMuatDaftar judul={`${JUDUL[jenis]} gagal dimuat`} onCobaLagi={daftar.reload} />
+                ) : (
+                    <Table responsive>
+                        <TableHeader className="bg-muted/30">
+                            <TableRow className="hover:bg-transparent">
+                                <TableHead className="w-[170px]">Nomor Surat</TableHead>
+                                <TableHead>Perihal</TableHead>
+                                <TableHead className="w-[180px]">Unit Kerja</TableHead>
+                                <TableHead className="w-[160px]">Dihapus oleh</TableHead>
+                                <TableHead className="w-[150px]">Waktu hapus</TableHead>
+                                <TableHead>Alasan hapus</TableHead>
+                                <TableHead className="w-[120px] text-right">Aksi</TableHead>
                             </TableRow>
-                        )}
-                        {daftar.rows.map((row) => (
-                            <TableRow key={row.id}>
-                                <TableCell data-label="Nomor Surat">
-                                    <span className="inline-block max-w-full rounded-md border bg-background px-2 py-0.5 font-mono text-xs" style={{ overflowWrap: 'anywhere' }}>
-                                        {row.nomorSurat || '-'}
-                                    </span>
-                                </TableCell>
-                                <TableCell data-label="Perihal" className="font-medium">{row.perihal || '-'}</TableCell>
-                                <TableCell data-label="Unit Kerja" className="text-sm">{row.unitKerjaNama || '-'}</TableCell>
-                                <TableCell data-label="Dihapus oleh" className="text-sm">{row.dihapusOleh || 'Tidak tercatat'}</TableCell>
-                                <TableCell data-label="Waktu hapus" className="text-sm">{waktuHapus(row.deletedAt)}</TableCell>
-                                <TableCell data-label="Alasan hapus" className="text-sm">
-                                    {row.alasanHapus || <span className="text-muted-foreground">Tidak dicatat</span>}
-                                </TableCell>
-                                <TableCell className="text-right">
-                                    <Button type="button" variant="outline" size="sm" onClick={() => setDipilih(row)} aria-label={`Pulihkan surat ${sebutan(row)}`}>
-                                        <RotateCcw className="mr-2 h-3.5 w-3.5" aria-hidden="true" /> Pulihkan
-                                    </Button>
-                                </TableCell>
-                            </TableRow>
-                        ))}
-                    </TableBody>
-                </Table>
+                        </TableHeader>
+                        <TableBody>
+                            {daftar.rows.length === 0 && (
+                                <TableRow>
+                                    <TableCell colSpan={7} className="py-12 text-center text-muted-foreground">
+                                        {cariTunda ? 'Tidak ada surat terhapus yang cocok dengan pencarian.' : 'Tidak ada surat terhapus.'}
+                                    </TableCell>
+                                </TableRow>
+                            )}
+                            {daftar.rows.map((row) => (
+                                <TableRow key={row.id}>
+                                    <TableCell data-label="Nomor Surat">
+                                        <span className="inline-block max-w-full rounded-md border bg-background px-2 py-0.5 font-mono text-xs" style={{ overflowWrap: 'anywhere' }}>
+                                            {row.nomorSurat || '-'}
+                                        </span>
+                                    </TableCell>
+                                    <TableCell data-label="Perihal" className="font-medium">{row.perihal || '-'}</TableCell>
+                                    <TableCell data-label="Unit Kerja" className="text-sm">{row.unitKerjaNama || '-'}</TableCell>
+                                    <TableCell data-label="Dihapus oleh" className="text-sm">{row.dihapusOleh || 'Tidak tercatat'}</TableCell>
+                                    <TableCell data-label="Waktu hapus" className="text-sm">{waktuHapus(row.deletedAt)}</TableCell>
+                                    <TableCell data-label="Alasan hapus" className="text-sm">
+                                        {row.alasanHapus || <span className="text-muted-foreground">Tidak dicatat</span>}
+                                    </TableCell>
+                                    <TableCell data-label="Aksi" className="text-right">
+                                        <Button type="button" variant="outline" size="sm" onClick={() => setDipilih(row)} aria-label={`Pulihkan surat ${sebutan(row)}`}>
+                                            <RotateCcw className="mr-2 h-3.5 w-3.5" aria-hidden="true" /> Pulihkan
+                                        </Button>
+                                    </TableCell>
+                                </TableRow>
+                            ))}
+                        </TableBody>
+                    </Table>
+                )}
                 <ResourcePagination resource={daftar} label="surat terhapus" />
             </CardContent>
             <AlasanDialog

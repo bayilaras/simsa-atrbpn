@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import settingsService from '@/services/settings.service'
+import { UNIT_KERJA_CHANGED_EVENT } from '@/lib/unit-kerja-events'
 
 // Daftar unit kerja untuk pemilih unit. Kegagalan muat dilaporkan lewat
 // `gagal` supaya halaman tidak diam-diam tampil tanpa pemilih unit.
@@ -26,6 +27,12 @@ export function useDaftarUnitKerja(aktif) {
     }, [aktif, percobaan])
 
     const cobaLagi = useCallback(() => setPercobaan((nilai) => nilai + 1), [])
+
+    useEffect(() => {
+        if (!aktif || typeof window === 'undefined') return undefined
+        window.addEventListener(UNIT_KERJA_CHANGED_EVENT, cobaLagi)
+        return () => window.removeEventListener(UNIT_KERJA_CHANGED_EVENT, cobaLagi)
+    }, [aktif, cobaLagi])
 
     return {
         daftar: aktif ? hasil.daftar : [],

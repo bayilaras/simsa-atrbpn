@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Link, MemoryRouter, Route, Routes, useNavigate } from 'react-router-dom'
 import SuratMasuk from './SuratMasuk'
@@ -66,7 +66,10 @@ beforeEach(() => {
     mocks.keluar.getAll.mockImplementation(async params => halaman(SURAT_KELUAR, params.page))
     mocks.keluar.getStats.mockResolvedValue({ total: 45, diarsipkan: 0 })
 })
-afterEach(cleanup)
+afterEach(() => {
+    vi.useRealTimers()
+    cleanup()
+})
 
 describe('daftar Surat Masuk', () => {
     it('kembali dari detail membuka halaman dan pencarian yang sama', async () => {
@@ -88,7 +91,9 @@ describe('daftar Surat Masuk', () => {
         expect(screen.getByPlaceholderText(/cari/i)).toHaveValue('undangan')
         expect(screen.getByText('Halaman 2 dari 5')).toBeInTheDocument()
         // Pencarian yang dipulihkan tidak mengembalikan daftar ke halaman 1.
-        await new Promise(resolve => setTimeout(resolve, 700))
+        vi.useFakeTimers()
+        await act(async () => { await vi.advanceTimersByTimeAsync(700) })
+        vi.useRealTimers()
         expect(mocks.masuk.getAll).toHaveBeenLastCalledWith(expect.objectContaining({ search: 'undangan', page: 2 }))
     })
 

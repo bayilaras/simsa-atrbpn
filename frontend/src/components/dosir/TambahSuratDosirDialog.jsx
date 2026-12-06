@@ -238,7 +238,7 @@ function TambahSuratIsi({ dosir, jenisAwal, menyimpan, setMenyimpan, onOpenChang
             {galat && <p role="alert" className="text-sm text-destructive">{galat}</p>}
             <DialogFooter>
                 <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={menyimpan}>Batal</Button>
-                <Button type="button" onClick={tambahkan} disabled={!pilihan || menyimpan} className="bg-indigo-600 hover:bg-indigo-700">
+                <Button type="button" onClick={tambahkan} disabled={!pilihan || menyimpan}>
                     {menyimpan && <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />}
                     Tambahkan ke Dosir
                 </Button>

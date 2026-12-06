@@ -10,7 +10,8 @@ const UPLOAD_TYPES = { surat_masuk: 'masuk', surat_keluar: 'keluar', arsip: 'ars
 export function FileScanStatus({ entityType, entityId, status, onRefresh }) {
     const auth = useContext(AuthContext);
     const { capabilities } = useAppConfig();
-    const [busy, setBusy] = useState(false);
+    const [busyAction, setBusyAction] = useState(null);
+    const busy = busyAction !== null;
     const [message, setMessage] = useState('');
     const [error, setError] = useState('');
     const blocked = status === 'infected' || status === 'scan_error';
@@ -21,7 +22,7 @@ export function FileScanStatus({ entityType, entityId, status, onRefresh }) {
 
     const run = async (retry) => {
         if (busy) return;
-        setBusy(true);
+        setBusyAction(retry ? 'retry' : 'refresh');
         setError('');
         setMessage('');
         try {
@@ -34,7 +35,7 @@ export function FileScanStatus({ entityType, entityId, status, onRefresh }) {
         } catch (failure) {
             setError(failure.message || 'Status pemeriksaan belum dapat diperbarui.');
         } finally {
-            setBusy(false);
+            setBusyAction(null);
         }
     };
 
@@ -47,9 +48,11 @@ export function FileScanStatus({ entityType, entityId, status, onRefresh }) {
             {message && pending && <p role="status">{message}</p>}
             {error && <p role="alert" className="text-destructive">{error}</p>}
             {!clean && <div className="flex flex-wrap gap-2">
-                {onRefresh && <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => run(false)}>Periksa status</Button>}
+                {onRefresh && <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => run(false)}>
+                    {busyAction === 'refresh' && <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />}Periksa status
+                </Button>}
                 {retryAllowed && <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => run(true)}>
-                    {busy && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Lanjutkan pemeriksaan
+                    {busyAction === 'retry' && <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />}Lanjutkan pemeriksaan
                 </Button>}
             </div>}
         </div>

@@ -1,3 +1,4 @@
+import { Loader2 } from 'lucide-react'
 import { useAppConfig } from '@/context/app-config-context'
 import { Button } from '@/components/ui/button'
 
@@ -11,7 +12,10 @@ export function RuntimeConfigurationGate({ children }) {
     if (loading) {
         return (
             <main className="flex min-h-svh items-center justify-center bg-background p-6" role="status" aria-live="polite">
-                <p className="text-sm text-muted-foreground">Memeriksa layanan aplikasi…</p>
+                <p className="flex items-center gap-2 text-sm text-muted-foreground">
+                    <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                    Memeriksa layanan aplikasi…
+                </p>
             </main>
         )
     }

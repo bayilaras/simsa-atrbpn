@@ -1,6 +1,10 @@
 import api from './api';
+import { STORAGE_PROVIDER } from '../lib/cloud-provider-config';
+import { uploadFileToBlob } from './blob-upload.service';
 
 const BASE_URL = '/api/penyusutan';
+const MULTIPART_FALLBACK_MAX_BYTES = 4 * 1024 * 1024;
+const DIRECT_UPLOAD_FALLBACK_CODES = new Set(['UPLOAD_CONNECTION_FAILED', 'UPLOAD_BLOCKED_BY_POLICY', 'UPLOAD_SERVER_UNAVAILABLE']);
 
 function requireUnitKerjaId(unitKerjaId) {
     const unit = typeof unitKerjaId === 'string' ? unitKerjaId.trim() : '';
@@ -50,7 +54,29 @@ export const penyusutanService = {
         return response.data;
     },
 
+    async uploadExecutionEvidenceFromBlob(id, unitKerjaId, arsipId, blobUrl, fileName) {
+        return api.post(
+            scopedPath(`${BASE_URL}/${encodeURIComponent(id)}/evidence-blob`, unitKerjaId),
+            { arsipId, blobUrl, fileName },
+            { timeoutMs: 120_000 },
+        );
+    },
+
     async uploadExecutionEvidence(id, unitKerjaId, arsipId, file) {
+        if (STORAGE_PROVIDER === 'vercel-blob') {
+            try {
+                const blob = await uploadFileToBlob(file, {
+                    purpose: 'penyusutan-evidence',
+                    penyusutanId: id,
+                    arsipId,
+                });
+                return await this.uploadExecutionEvidenceFromBlob(id, unitKerjaId, arsipId, blob.url, file.name);
+            } catch (directError) {
+                const canFallback = file?.size <= MULTIPART_FALLBACK_MAX_BYTES
+                    && DIRECT_UPLOAD_FALLBACK_CODES.has(directError?.code);
+                if (!canFallback) throw directError;
+            }
+        }
         const body = new FormData();
         body.append('arsipId', arsipId);
         body.append('file', file);

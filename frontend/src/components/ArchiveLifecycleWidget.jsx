@@ -98,6 +98,7 @@ export function ArchiveLifecycleWidget({ className = "", unitKerjaId, perluPilih
             count: summary.expired,
             color: 'text-destructive',
             bgColor: 'bg-destructive/10',
+            hoverBgColor: 'hover:bg-destructive/15',
             items: expired,
             badge: 'destructive',
             description: 'Perlu tindakan segera'
@@ -109,6 +110,7 @@ export function ArchiveLifecycleWidget({ className = "", unitKerjaId, perluPilih
             count: summary.willExpire,
             color: 'text-orange-600 dark:text-orange-400',
             bgColor: 'bg-orange-50 dark:bg-orange-500/15',
+            hoverBgColor: 'hover:bg-orange-100/80 dark:hover:bg-orange-500/20',
             items: willExpire,
             badge: 'outline',
             description: '30 hari lagi'
@@ -120,6 +122,7 @@ export function ArchiveLifecycleWidget({ className = "", unitKerjaId, perluPilih
             count: summary.alreadyInactive,
             color: 'text-blue-600 dark:text-blue-400',
             bgColor: 'bg-blue-50 dark:bg-blue-500/15',
+            hoverBgColor: 'hover:bg-blue-100/80 dark:hover:bg-blue-500/20',
             items: alreadyInactive,
             badge: 'secondary',
             description: 'Masa aktif berakhir'
@@ -129,8 +132,9 @@ export function ArchiveLifecycleWidget({ className = "", unitKerjaId, perluPilih
             title: 'Akan Inaktif',
             icon: FileWarning,
             count: summary.willBeInactive,
-            color: 'text-yellow-600 dark:text-yellow-400',
-            bgColor: 'bg-yellow-50 dark:bg-yellow-500/15',
+            color: 'text-amber-700 dark:text-amber-400',
+            bgColor: 'bg-amber-50 dark:bg-amber-500/15',
+            hoverBgColor: 'hover:bg-amber-100/80 dark:hover:bg-amber-500/20',
             items: willBeInactive,
             badge: 'outline',
             description: '30 hari lagi'
@@ -162,37 +166,37 @@ export function ArchiveLifecycleWidget({ className = "", unitKerjaId, perluPilih
                         <CollapsibleTrigger asChild>
                             <Button
                                 variant="ghost"
-                                className={`w-full justify-between p-3 h-auto ${section.bgColor} hover:${section.bgColor}`}
+                                className={`w-full flex-wrap justify-between gap-2 p-3 h-auto whitespace-normal text-left ${section.bgColor} ${section.hoverBgColor}`}
                             >
-                                <div className="flex items-center gap-2">
-                                    <section.icon className={`h-4 w-4 ${section.color}`} />
+                                <div className="flex min-w-0 items-center gap-2">
+                                    <section.icon className={`h-4 w-4 shrink-0 ${section.color}`} aria-hidden="true" />
                                     <span className="font-medium">{section.title}</span>
                                     <Badge variant={section.badge} className="text-xs">
                                         {section.count}
                                     </Badge>
                                 </div>
-                                <div className="flex items-center gap-2">
+                                <div className="flex shrink-0 items-center gap-2">
                                     <span className="text-xs text-muted-foreground">{section.description}</span>
                                     {expandedSections[section.key] ? (
-                                        <ChevronUp className="h-4 w-4" />
+                                        <ChevronUp className="h-4 w-4" aria-hidden="true" />
                                     ) : (
-                                        <ChevronDown className="h-4 w-4" />
+                                        <ChevronDown className="h-4 w-4" aria-hidden="true" />
                                     )}
                                 </div>
                             </Button>
                         </CollapsibleTrigger>
                         <CollapsibleContent>
                             {section.items?.length > 0 ? (
-                                <div className="mt-2 space-y-1 pl-8">
+                                <div className="mt-2 space-y-1 pl-3 sm:pl-8">
                                     {section.items.slice(0, 5).map((item) => (
-                                        <div key={item.id} className="text-sm p-2 bg-muted/50 rounded flex justify-between items-center">
-                                            <div>
+                                        <div key={item.id} className="text-sm p-2 bg-muted/50 rounded flex justify-between items-center gap-2">
+                                            <div className="min-w-0 flex-1">
                                                 <code className="text-xs">{item.nomorBerkas || item.kodeKlasifikasi}</code>
-                                                <p className="text-xs text-muted-foreground truncate max-w-[200px]">
+                                                <p className="text-xs text-muted-foreground truncate">
                                                     {item.uraianBerkas || item.perihalOriginal}
                                                 </p>
                                             </div>
-                                            <Badge variant="outline" className="text-xs">
+                                            <Badge variant="outline" className="text-xs shrink-0">
                                                 {item.hasilAkhir || '-'}
                                             </Badge>
                                         </div>

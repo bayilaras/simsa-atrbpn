@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
 import { useAuth } from '@/context/AuthContext'
 import { arsipTerjagaService } from '@/services/arsip-terjaga.service'
 import { Button } from '@/components/ui/button'
@@ -20,8 +20,10 @@ import ArsipTerjagaDetail from './ArsipTerjagaDetail'
 import ReportingDialog from './ReportingDialog'
 import { buildCreatePayload, buildUpdatePayload, formFromItem, galatPeriode, makeInitialForm } from './payload'
 import { useKunciSimpan } from '@/hooks/use-kunci-simpan'
+import { useDebouncedValue } from '@/hooks/use-debounced-value'
 import { useRequiredUnitKerjaScope } from '@/hooks/use-required-unit-kerja-scope'
 import { RequiredUnitKerjaScope } from '@/components/RequiredUnitKerjaScope'
+import { pesanGalat } from '@/lib/pesan-galat'
 import { GagalMuatDaftar } from '@/components/GagalMuatDaftar'
 import { unduhBlob } from '@/lib/unduh-blob'
 
@@ -46,8 +48,11 @@ export default function ArsipTerjaga() {
 
     // Filters
     const [search, setSearch] = useState('')
+    const debouncedSearch = useDebouncedValue(search, 300)
     const [filterKategori, setFilterKategori] = useState('')
     const [filterPelaporan, setFilterPelaporan] = useState('')
+    const loadSeqRef = useRef(0)
+    const statsSeqRef = useRef(0)
 
     // Dialogs
     const [showCreateDialog, setShowCreateDialog] = useState(false)
@@ -63,36 +68,58 @@ export default function ArsipTerjaga() {
     // Load Data
     const loadData = useCallback(async () => {
         if (!unitKerjaId) return
+        const seq = ++loadSeqRef.current
         setLoading(true)
         setGalatMuat(false)
         try {
             const res = await arsipTerjagaService.findAll({
-                unitKerjaId, page, limit: 10, search,
+                unitKerjaId, page, limit: 10, search: debouncedSearch,
                 kategoriTerjaga: filterKategori, statusPelaporan: filterPelaporan
             })
-            if (res.success) { setData(res.data); setTotalPages(res.totalPages || 1) }
+            if (seq !== loadSeqRef.current) return
+            if (res.success) {
+                const rows = Array.isArray(res.data) ? res.data : []
+                const nextTotalPages = Math.max(1, res.totalPages || 1)
+                if (rows.length === 0 && page > nextTotalPages) {
+                    setPage(nextTotalPages)
+                    return
+                }
+                setData(rows)
+                setTotalPages(nextTotalPages)
+            }
         } catch (err) {
+            if (seq !== loadSeqRef.current) return
             console.error(err)
             setGalatMuat(true)
             toast({ title: 'Gagal memuat data', description: err.message, variant: 'destructive' })
-        } finally { setLoading(false) }
-    }, [unitKerjaId, page, search, filterKategori, filterPelaporan, toast])
+        } finally {
+            if (seq === loadSeqRef.current) setLoading(false)
+        }
+    }, [unitKerjaId, page, debouncedSearch, filterKategori, filterPelaporan, toast])
 
     const loadStats = useCallback(async () => {
         if (!unitKerjaId) return
+        const seq = ++statsSeqRef.current
         setGalatStatistik(false)
         try {
             const resStats = await arsipTerjagaService.getStats(unitKerjaId)
-            setStats(resStats.data)
             const resDue = await arsipTerjagaService.getDueForReporting(unitKerjaId)
-            setDueReporting(resDue.data)
+            if (seq !== statsSeqRef.current) return
+            setStats(resStats.data)
+            setDueReporting(Array.isArray(resDue?.data) ? resDue.data : [])
         } catch (err) {
+            if (seq !== statsSeqRef.current) return
             console.error(err)
             setGalatStatistik(true)
         }
     }, [unitKerjaId])
 
-    useEffect(() => { loadData(); loadStats() }, [loadData, loadStats])
+    useEffect(() => {
+        async function fetchAll() {
+            await Promise.all([loadData(), loadStats()])
+        }
+        void fetchAll()
+    }, [loadData, loadStats])
 
     // Handlers
     const resetForm = () => setForm(makeInitialForm())
@@ -126,7 +153,8 @@ export default function ArsipTerjaga() {
                 if (metadata.kategoriTerjaga === selectedItem.kategoriTerjaga && KATEGORI_CONFIG[metadata.kategoriTerjaga]?.legacy) delete metadata.kategoriTerjaga
                 await arsipTerjagaService.update(selectedItem.id, metadata)
                 toast({ title: 'Berhasil', description: 'Data berhasil diperbarui' })
-                setShowDetailDialog(false); setIsEditing(false); loadData()
+                setShowDetailDialog(false); setIsEditing(false)
+                loadData(); loadStats()
             } catch (err) { toast({ title: 'Gagal', description: err.message, variant: 'destructive' }) }
         })
     }
@@ -166,7 +194,13 @@ export default function ArsipTerjaga() {
             }
             const blob = await arsipTerjagaService.printDaftar(unitKerjaId)
             unduhBlob(blob, `daftar-arsip-terjaga-${unitKerjaId}.pdf`)
-        } catch { toast({ title: 'Gagal', description: 'Gagal mencetak daftar arsip terjaga', variant: 'destructive' }) }
+        } catch (error) {
+            toast({
+                title: 'Gagal',
+                description: pesanGalat(error, 'Gagal mencetak daftar arsip terjaga'),
+                variant: 'destructive',
+            })
+        }
     }
 
     const getStatValue = (arr, key) => {
@@ -193,14 +227,14 @@ export default function ArsipTerjaga() {
                     <Button variant="outline" onClick={handlePrint} disabled={!unitKerjaId} className="gap-2">
                         <Printer className="h-4 w-4" /> Cetak Daftar
                     </Button>
-                    <Button disabled={!unitKerjaId} onClick={() => { resetForm(); setShowCreateDialog(true) }} className="gap-2 bg-purple-600 hover:bg-purple-700">
+                    <Button disabled={!unitKerjaId} onClick={() => { resetForm(); setShowCreateDialog(true) }} className="gap-2">
                         <Plus className="h-4 w-4" /> Tetapkan Arsip Terjaga
                     </Button>
                 </div>
             </div>
 
             {/* Summary Cards */}
-            <div className="grid grid-cols-1 lg:grid-cols-4 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                 <Card>
                     <CardContent className="p-6 flex items-center justify-between">
                         <div>
@@ -214,20 +248,20 @@ export default function ArsipTerjaga() {
                     <CardContent className="p-6 flex items-center justify-between">
                         <div>
                             <p className="text-sm font-medium text-muted-foreground">Bukti Diverifikasi Internal</p>
-                            <p className="text-3xl font-bold mt-2 text-emerald-600">
+                            <p className="text-3xl font-bold mt-2 text-emerald-600 dark:text-emerald-400">
                                 {getStatValue(stats?.byPelaporan, 'bukti_diverifikasi')}
                             </p>
                         </div>
-                        <div className="p-3 bg-emerald-100 dark:bg-emerald-500/15 rounded-full"><FileCheck className="h-6 w-6 text-emerald-600" /></div>
+                        <div className="p-3 bg-emerald-100 dark:bg-emerald-500/15 rounded-full"><FileCheck className="h-6 w-6 text-emerald-600 dark:text-emerald-400" /></div>
                     </CardContent>
                 </Card>
                 <Card>
                     <CardContent className="p-6 flex items-center justify-between">
                         <div>
                             <p className="text-sm font-medium text-muted-foreground">Belum Ada Bukti Pengiriman</p>
-                            <p className="text-3xl font-bold mt-2 text-red-600">{getStatValue(stats?.byPelaporan, 'belum_dilaporkan') + getStatValue(stats?.byPelaporan, 'dicatat')}</p>
+                            <p className="text-3xl font-bold mt-2 text-red-600 dark:text-red-400">{getStatValue(stats?.byPelaporan, 'belum_dilaporkan') + getStatValue(stats?.byPelaporan, 'dicatat')}</p>
                         </div>
-                        <div className="p-3 bg-red-100 dark:bg-red-500/15 rounded-full"><FileWarning className="h-6 w-6 text-red-600" /></div>
+                        <div className="p-3 bg-red-100 dark:bg-red-500/15 rounded-full"><FileWarning className="h-6 w-6 text-red-600 dark:text-red-400" /></div>
                     </CardContent>
                 </Card>
                 <Card>
@@ -253,7 +287,7 @@ export default function ArsipTerjaga() {
                     <TabsTrigger value="pelaporan" className="gap-2">
                         <Send className="h-4 w-4" /> Pelaporan ANRI
                         {dueReporting.length > 0 && (
-                            <Badge variant="destructive" className="ml-1 h-5 w-5 p-0 flex items-center justify-center rounded-full text-[10px]">
+                            <Badge variant="destructive" className="ml-1 min-w-5 h-5 px-1.5 flex items-center justify-center rounded-full text-xs">
                                 {dueReporting.length}
                             </Badge>
                         )}
@@ -291,7 +325,7 @@ export default function ArsipTerjaga() {
                             ) : dueReporting.length === 0 ? (
                                 <div className="text-center py-8">
                                     <div className="p-3 bg-emerald-100 dark:bg-emerald-500/15 rounded-full w-fit mx-auto mb-3">
-                                        <FileCheck className="h-6 w-6 text-emerald-600" />
+                                        <FileCheck className="h-6 w-6 text-emerald-600 dark:text-emerald-400" />
                                     </div>
                                     <p className="font-medium">Tidak ada jadwal pada daftar ini</p>
                                     <p className="text-muted-foreground text-sm">Daftar jadwal tidak menyatakan kelengkapan bukti pelaporan atau kepatuhan.</p>
@@ -343,9 +377,9 @@ export default function ArsipTerjaga() {
                                         const count = getStatValue(stats?.byKategori, k)
                                         if (count === 0) return null
                                         return (
-                                            <div key={k} className="flex justify-between items-center p-2 rounded-md hover:bg-muted/50 border">
-                                                <div className="flex items-center gap-2">
-                                                    <div className={`w-3 h-3 rounded-full ${v.color.split(' ')[0].replace('text-', 'bg-')}`}></div>
+                                            <div key={k} className="flex justify-between items-center gap-2 p-2 rounded-md hover:bg-muted/50 border">
+                                                <div className="flex items-center gap-2 min-w-0">
+                                                    <div className={`w-3 h-3 rounded-full shrink-0 ${v.dotColor || 'bg-muted-foreground'}`}></div>
                                                     <span className="text-sm font-medium">{v.label}</span>
                                                 </div>
                                                 <Badge variant="secondary">{count}</Badge>
@@ -360,9 +394,9 @@ export default function ArsipTerjaga() {
                                     {Object.entries(STATUS_PELAPORAN_CONFIG).map(([k, v]) => {
                                         const count = getStatValue(stats?.byPelaporan, k)
                                         return (
-                                            <div key={k} className="flex justify-between items-center p-2 rounded-md hover:bg-muted/50 border">
-                                                <div className="flex items-center gap-2">
-                                                    <div className={`w-3 h-3 rounded-full ${v.color.split(' ')[0].replace('text-', 'bg-')}`}></div>
+                                            <div key={k} className="flex justify-between items-center gap-2 p-2 rounded-md hover:bg-muted/50 border">
+                                                <div className="flex items-center gap-2 min-w-0">
+                                                    <div className={`w-3 h-3 rounded-full shrink-0 ${v.dotColor || 'bg-muted-foreground'}`}></div>
                                                     <span className="text-sm font-medium">{v.label}</span>
                                                 </div>
                                                 <Badge variant="secondary">{count}</Badge>

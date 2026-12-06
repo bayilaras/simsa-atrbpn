@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 
 // Simple toast state management
 let toastId = 0
@@ -50,19 +50,37 @@ function dismissToast(id) {
 }
 
 export function useToast() {
-    const [toasts, setToasts] = useState(toastState.toasts)
+    const [, forceRender] = useState(0)
+    // Hanya komponen yang benar-benar membaca `toasts` (mis. Toaster) yang perlu
+    // dirender ulang saat daftar pemberitahuan berubah. Puluhan pemanggil aksi
+    // `const { toast } = useToast()` tetap bebas dari render ulang.
+    const subscribedRef = useRef(false)
+    const lastSeenRef = useRef(toastState.toasts)
 
     useEffect(() => {
-        listeners.push(setToasts)
+        const listener = (nextToasts) => {
+            if (!subscribedRef.current) return
+            lastSeenRef.current = nextToasts
+            forceRender((count) => count + 1)
+        }
+        listeners.push(listener)
+        if (subscribedRef.current && lastSeenRef.current !== toastState.toasts) {
+            lastSeenRef.current = toastState.toasts
+            forceRender((count) => count + 1)
+        }
         return () => {
-            listeners = listeners.filter((l) => l !== setToasts)
+            listeners = listeners.filter((l) => l !== listener)
         }
     }, [])
 
     return {
         toast,
         dismiss: dismissToast,
-        toasts,
+        get toasts() {
+            subscribedRef.current = true
+            lastSeenRef.current = toastState.toasts
+            return toastState.toasts
+        },
     }
 }
 

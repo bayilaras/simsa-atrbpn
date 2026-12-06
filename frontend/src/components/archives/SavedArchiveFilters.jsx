@@ -11,15 +11,23 @@ const MAX_NAME_LENGTH = 60;
 
 function validatedFilters(value) {
     if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
-    const { tab, search, tahun, unitKerjaId, pageSize } = value;
+    const { tab, search, tahun, unitKerjaId, pageSize, lokasi } = value;
     if (!['masuk', 'keluar', 'lainnya'].includes(tab)
         || typeof search !== 'string' || search.length > 255
         || typeof tahun !== 'string'
         || (tahun !== 'all' && (!/^\d{4}$/.test(tahun) || Number(tahun) < 2000 || Number(tahun) > 2100))
         || typeof unitKerjaId !== 'string' || unitKerjaId.length > 100
+        || (lokasi !== undefined && (typeof lokasi !== 'string' || lokasi.length > 100))
         || ![10, 25, 50].includes(pageSize)) return null;
     // Copy only filter fields: archive records and other page state never enter storage.
-    return { tab, search, tahun, unitKerjaId, pageSize };
+    return {
+        tab,
+        search,
+        tahun,
+        unitKerjaId,
+        pageSize,
+        ...(lokasi ? { lokasi } : {}),
+    };
 }
 
 function nameKey(name) {

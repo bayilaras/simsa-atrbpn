@@ -43,7 +43,11 @@ export function useLacakSearch(term, { mode = 'lacak', jenis, tahun, enabled = t
     }, [cache, key, q, mode, jenis, tahunKunci, debounceMs, attempt])
 
     const retry = () => setAttempt(value => value + 1)
-    const bentuk = (status, data = null, error = null) => ({ status, loading: status === 'loading', data, error, q, retry })
+    const invalidate = () => {
+        cache.clear()
+        setAttempt(value => value + 1)
+    }
+    const bentuk = (status, data = null, error = null) => ({ status, loading: status === 'loading', data, error, q, retry, invalidate })
 
     if (!key) return bentuk(enabled && q.length > LACAK_MAX_CHARS ? 'invalid' : 'idle')
     const cached = cache.peek(key)

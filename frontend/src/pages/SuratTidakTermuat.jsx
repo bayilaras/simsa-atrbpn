@@ -22,7 +22,7 @@ export function SuratTidakTermuat({ galat, daftarPath, onCobaLagi }) {
     return (
         <div className="space-y-6">
             <Button variant="ghost" onClick={kembali}>
-                <ArrowLeft className="mr-2 h-4 w-4" />
+                <ArrowLeft className="mr-2 h-4 w-4" aria-hidden="true" />
                 Kembali
             </Button>
             <Card className="border-dashed">
@@ -30,7 +30,7 @@ export function SuratTidakTermuat({ galat, daftarPath, onCobaLagi }) {
                     <div className="bg-muted/50 p-4 rounded-full mb-4">
                         <AlertCircle className={`h-12 w-12 ${tidakDitemukan ? 'text-muted-foreground' : 'text-destructive'}`} aria-hidden="true" />
                     </div>
-                    <h2 className="text-xl font-semibold mb-2">{tidakDitemukan ? 'Surat Tidak Ditemukan' : 'Surat belum dapat dimuat'}</h2>
+                    <h1 className="text-xl font-semibold mb-2">{tidakDitemukan ? 'Surat Tidak Ditemukan' : 'Surat belum dapat dimuat'}</h1>
                     <p className="text-muted-foreground text-center max-w-sm">
                         {tidakDitemukan
                             ? 'Surat ini tidak tersedia. Mungkin sudah dihapus, atau Anda tidak memiliki akses untuk membukanya.'

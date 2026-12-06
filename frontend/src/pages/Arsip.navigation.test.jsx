@@ -42,7 +42,10 @@ describe('archive list navigation', () => {
         mocks.getAll.mockReset().mockResolvedValue(result())
         mocks.getStats.mockReset().mockResolvedValue({ total: 65, arsipMasuk: 65, arsipKeluar: 0 })
     })
-    afterEach(cleanup)
+    afterEach(() => {
+        vi.useRealTimers()
+        cleanup()
+    })
 
     it.each(['masuk', 'keluar'])('displays the canonical classification label in the %s archive list', async kind => {
         mocks.getAll.mockResolvedValue({ data: [{ id: 'archive-rules', uraianBerkas: 'Arsip beraturan', kodeKlasifikasi: 'BP.02.02', klasifikasiArsip: 'Bimbingan Teknis dan Supervisi' }], pagination: { total: 1 } })
@@ -112,7 +115,9 @@ describe('archive list navigation', () => {
         fireEvent.click(screen.getByRole('button', { name }))
         expect(screen.getByLabelText('Cari arsip')).toHaveValue('')
         // Leave the debounce time to put a stale draft back into the URL.
-        await act(() => new Promise(resolve => setTimeout(resolve, 400)))
+        vi.useFakeTimers()
+        await act(async () => { await vi.advanceTimersByTimeAsync(400) })
+        vi.useRealTimers()
         expect(screen.getByTestId('location').textContent).toBe('/arsip/masuk')
         expect(screen.getByLabelText('Cari arsip')).toHaveValue('')
         expect(mocks.getAll).toHaveBeenLastCalledWith(expect.objectContaining({ search: '', page: 1 }))

@@ -75,15 +75,24 @@ export default function StorageLocationDetail() {
                             ['Jumlah arsip (termasuk sub-lokasi)', [location.arsipCount ?? location.currentCount ?? 0, rincianArsipLokasi(location)].filter(bagian => bagian !== '').join(': ')],
                         ].map(([label, value]) => <div key={label}><dt className="text-sm text-muted-foreground">{label}</dt><dd className="mt-1 break-words font-medium whitespace-pre-line">{value}</dd></div>)}
                     </dl>
-                    {/* Daftar arsip tampil per jenis: satu tautan per jenis bila keduanya ada. */}
-                    {location.arsipMasukCount > 0 && location.arsipKeluarCount > 0 ? (
+                    {/* Daftar arsip tampil per jenis: satu tautan per jenis bila ada lebih dari satu jenis berisi arsip. */}
+                    {[location.arsipMasukCount > 0, location.arsipKeluarCount > 0, location.arsipLainnyaCount > 0].filter(Boolean).length > 1 ? (
                         <div className="mt-5 flex flex-wrap gap-2">
-                            <Button asChild variant="outline">
-                                <Link to={tautanArsipLokasi(location, unitKerjaId, 'masuk')}>Lihat arsip surat masuk ({location.arsipMasukCount})</Link>
-                            </Button>
-                            <Button asChild variant="outline">
-                                <Link to={tautanArsipLokasi(location, unitKerjaId, 'keluar')}>Lihat arsip surat keluar ({location.arsipKeluarCount})</Link>
-                            </Button>
+                            {location.arsipMasukCount > 0 && (
+                                <Button asChild variant="outline">
+                                    <Link to={tautanArsipLokasi(location, unitKerjaId, 'masuk')}>Lihat arsip surat masuk ({location.arsipMasukCount})</Link>
+                                </Button>
+                            )}
+                            {location.arsipKeluarCount > 0 && (
+                                <Button asChild variant="outline">
+                                    <Link to={tautanArsipLokasi(location, unitKerjaId, 'keluar')}>Lihat arsip surat keluar ({location.arsipKeluarCount})</Link>
+                                </Button>
+                            )}
+                            {location.arsipLainnyaCount > 0 && (
+                                <Button asChild variant="outline">
+                                    <Link to={tautanArsipLokasi(location, unitKerjaId, 'lainnya')}>Lihat arsip lainnya ({location.arsipLainnyaCount})</Link>
+                                </Button>
+                            )}
                         </div>
                     ) : (
                         <Button asChild variant="outline" className="mt-5">

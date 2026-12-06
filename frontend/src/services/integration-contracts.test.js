@@ -60,11 +60,13 @@ describe('frontend/API integration contracts', () => {
             1,
             '/api/bulk-upload/batch-1/process',
             {},
+            { timeoutMs: 260_000 },
         );
         expect(apiMock.post).toHaveBeenNthCalledWith(
             2,
             '/api/bulk-upload/batch-1/confirm',
             { items: [{ itemId: 'item-1', tahun: 2026, jenisArsip: 'masuk' }] },
+            { timeoutMs: 120_000 },
         );
     });
 

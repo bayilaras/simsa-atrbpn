@@ -64,7 +64,7 @@ describe('tautan ke modul opsional yang dimatikan', () => {
     it('daftar formulir menampilkan semua template; tombol hanya untuk formulir yang dibuat dari data aplikasi', () => {
         const page = show(<FormulirIndex />)
         const periksa = () => {
-            expect(screen.getAllByRole('button', { name: 'Lihat Template Kosong' })).toHaveLength(33)
+            expect(screen.getAllByRole('link', { name: /Lihat Template Kosong/ })).toHaveLength(33)
             expect(screen.getAllByRole('link', { name: 'Ekspor dari Arsip' })).toHaveLength(2)
             expect(screen.getByRole('link', { name: 'Buka Arsip Vital' })).toHaveAttribute('href', '/arsip-vital')
             expect(screen.getAllByText('Diisi manual dari template')).toHaveLength(30)

@@ -36,30 +36,30 @@ const Formulir6 = () => {
             <table className="form-table w-full text-xs">
                 <thead>
                     <tr>
-                        <th className="w-8">No</th>
-                        <th className="w-24">Kode Klasifikasi</th>
-                        <th>Uraian Informasi Arsip/Berkas</th>
-                        <th className="w-20">Kurun Waktu</th>
-                        <th className="w-20">Tingkat Perkembangan</th>
-                        <th className="w-16">Jumlah</th>
-                        <th className="w-32">Lokasi Simpan <br />(Rak/Boks/Folder)</th>
-                        <th className="w-24">Keamanan & Akses</th>
-                        <th className="w-24">Jangka Simpan & Nasib Akhir</th>
-                        <th className="w-24">Kategori Arsip</th>
-                        <th className="w-24">Ket.</th>
+                        <th scope="col" className="w-8">No</th>
+                        <th scope="col" className="w-24">Kode Klasifikasi</th>
+                        <th scope="col">Uraian Informasi Arsip/Berkas</th>
+                        <th scope="col" className="w-20">Kurun Waktu</th>
+                        <th scope="col" className="w-20">Tingkat Perkembangan</th>
+                        <th scope="col" className="w-16">Jumlah</th>
+                        <th scope="col" className="w-32">Lokasi Simpan <br />(Rak/Boks/Folder)</th>
+                        <th scope="col" className="w-24">Keamanan & Akses</th>
+                        <th scope="col" className="w-24">Jangka Simpan & Nasib Akhir</th>
+                        <th scope="col" className="w-24">Kategori Arsip</th>
+                        <th scope="col" className="w-24">Ket.</th>
                     </tr>
                     <tr className="italic text-xs font-normal bg-gray-100 print:bg-transparent">
-                        <th>(1)</th>
-                        <th>(2)</th>
-                        <th>(3)</th>
-                        <th>(4)</th>
-                        <th>(5)</th>
-                        <th>(6)</th>
-                        <th>(7)</th>
-                        <th>(8)</th>
-                        <th>(9)</th>
-                        <th>(10)</th>
-                        <th>(11)</th>
+                        <th scope="col">(1)</th>
+                        <th scope="col">(2)</th>
+                        <th scope="col">(3)</th>
+                        <th scope="col">(4)</th>
+                        <th scope="col">(5)</th>
+                        <th scope="col">(6)</th>
+                        <th scope="col">(7)</th>
+                        <th scope="col">(8)</th>
+                        <th scope="col">(9)</th>
+                        <th scope="col">(10)</th>
+                        <th scope="col">(11)</th>
                     </tr>
                 </thead>
                 <tbody>

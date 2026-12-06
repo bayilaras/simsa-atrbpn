@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from '@testing-library/react'
+import { act, cleanup, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 
@@ -38,18 +38,23 @@ const renderDetail = () => render(
 )
 
 beforeEach(() => vi.clearAllMocks())
-afterEach(cleanup)
+afterEach(() => {
+    vi.useRealTimers()
+    cleanup()
+})
 
 it('tidak membentuk loop fetch tanpa akhir saat AlurSuratPanel memuat rangkaian (F1)', async () => {
+    vi.useFakeTimers()
     // 20ms sesuai bukti temuan; getBySurat resolve ke null (sukses, seperti
     // rangkaian.service.js:14) secepat mungkin -- persis skenario pemicu loop.
     mocks.getById.mockImplementation(() => new Promise((resolve) => setTimeout(() => resolve({ ...surat }), 20)))
     mocks.getBySurat.mockResolvedValue(null)
     renderDetail()
-    await screen.findByRole('heading', { name: 'Detail Surat Masuk' })
-    // Beri waktu jauh lebih lama dari satu siklus muat (20ms) supaya, bila
-    // loop masih ada, ia sempat berputar banyak kali sebelum kita periksa.
-    await new Promise((resolve) => setTimeout(resolve, 500))
+    await act(async () => { await vi.advanceTimersByTimeAsync(25) })
+    expect(screen.getByRole('heading', { name: 'Detail Surat Masuk' })).toBeInTheDocument()
+    // Majukan jam jauh melewati satu siklus muat (20ms) supaya bila loop masih ada,
+    // ia sempat berputar banyak kali secara deterministik.
+    await act(async () => { await vi.advanceTimersByTimeAsync(500) })
     expect(mocks.getById).toHaveBeenCalledTimes(1)
     expect(mocks.getBySurat).toHaveBeenCalledTimes(1)
 }, 10_000)

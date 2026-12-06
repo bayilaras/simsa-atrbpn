@@ -5,12 +5,13 @@ import { FormField } from '@/components/ui/form-field'
 import { Textarea } from '@/components/ui/textarea'
 import { Badge } from '@/components/ui/badge'
 import {
-    Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter,
+    Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter,
 } from '@/components/ui/dialog'
 import {
     Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '@/components/ui/select'
 import { Edit, Loader2, Send } from 'lucide-react'
+import { formatTanggalSingkat } from '@/lib/format-tanggal'
 import { KATEGORI_CONFIG, STATUS_PELAPORAN_CONFIG } from './constants'
 import { PERIODE_MAKS, PERIODE_MIN } from './payload'
 
@@ -19,17 +20,18 @@ export default function ArsipTerjagaDetail({
     form, setForm, onUpdate, onOpenReport, menyimpan = false
 }) {
     return (
-        <Dialog open={open} onOpenChange={onOpenChange}>
+        <Dialog open={open} onOpenChange={(next) => { if (!menyimpan) onOpenChange(next) }}>
             <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
                 <DialogHeader>
                     <DialogTitle>{isEditing ? 'Edit Arsip Terjaga' : 'Detail Arsip Terjaga'}</DialogTitle>
+                    <DialogDescription className="sr-only">Informasi dan pengelolaan metadata arsip terjaga.</DialogDescription>
                 </DialogHeader>
                 {selectedItem && (
                     <div className="space-y-6">
                         {/* Arsip Info Header */}
                         <div className="bg-muted/50 p-4 rounded-lg border space-y-2">
-                            <div className="flex justify-between items-start">
-                                <div>
+                            <div className="flex flex-wrap justify-between items-start gap-2">
+                                <div className="min-w-0">
                                     <h3 className="font-semibold text-lg">{selectedItem.nomorBerkas || 'Tanpa Nomor Berkas'}</h3>
                                     <p className="text-muted-foreground text-sm">{selectedItem.uraianBerkas || selectedItem.perihalOriginal}</p>
                                 </div>
@@ -92,7 +94,7 @@ export default function ArsipTerjagaDetail({
                                     </div>
                                     <div>
                                         <p className="text-muted-foreground text-xs font-medium leading-none">Tanggal Pelaporan Terakhir</p>
-                                        <div className="font-medium mt-1">{selectedItem.tanggalPelaporan ? new Date(selectedItem.tanggalPelaporan).toLocaleDateString('id-ID') : '-'}</div>
+                                        <div className="font-medium mt-1">{formatTanggalSingkat(selectedItem.tanggalPelaporan)}</div>
                                     </div>
                                 </div>
                                 <div className="space-y-4">
@@ -107,7 +109,7 @@ export default function ArsipTerjagaDetail({
                                     <div className="grid grid-cols-2 gap-4">
                                         <div>
                                             <p className="text-muted-foreground text-xs font-medium leading-none">Tgl. Penetapan</p>
-                                            <div>{selectedItem.tanggalPenetapan ? new Date(selectedItem.tanggalPenetapan).toLocaleDateString('id-ID') : '-'}</div>
+                                            <div>{formatTanggalSingkat(selectedItem.tanggalPenetapan)}</div>
                                         </div>
                                         <div>
                                             <p className="text-muted-foreground text-xs font-medium leading-none">Periode Lapor</p>
@@ -115,7 +117,7 @@ export default function ArsipTerjagaDetail({
                                         </div>
                                     </div>
                                 </div>
-                                <div className="col-span-2">
+                                <div className="md:col-span-2">
                                     <p className="text-muted-foreground text-xs font-medium leading-none">Catatan</p>
                                     <div className="mt-1 p-2 bg-muted/20 rounded border">{selectedItem.catatan || '-'}</div>
                                 </div>
@@ -136,7 +138,7 @@ export default function ArsipTerjagaDetail({
                         <>
                             <Button variant="outline" onClick={() => onOpenChange(false)}>Tutup</Button>
                             {selectedItem && (
-                                <Button className="bg-primary hover:bg-primary" onClick={() => { onOpenChange(false); onOpenReport(selectedItem) }}>
+                                <Button onClick={() => { onOpenChange(false); onOpenReport(selectedItem) }}>
                                     <Send className="h-4 w-4 mr-2" /> Catatan pelaporan
                                 </Button>
                             )}

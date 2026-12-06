@@ -72,7 +72,7 @@ export default function LembarDisposisi() {
 
     if (muatan.status === 'memuat') {
         return (
-            <div role="status" className="flex min-h-[50vh] items-center justify-center gap-2 text-sm text-gray-600">
+            <div role="status" className="flex min-h-[50vh] items-center justify-center gap-2 text-sm text-muted-foreground">
                 <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" /> Memuat lembar disposisi…
             </div>
         )
@@ -135,44 +135,46 @@ export default function LembarDisposisi() {
             </table>
 
             <h2 className="mb-1 font-bold">Diteruskan kepada</h2>
-            <table className="mb-4 w-full border-collapse">
-                <thead>
-                    <tr>
-                        <th scope="col" className="w-8 border border-black px-1 py-1">No</th>
-                        <th scope="col" className="border border-black px-2 py-1 text-left">Unit tujuan</th>
-                        <th scope="col" className="border border-black px-2 py-1 text-left">Instruksi</th>
-                        <th scope="col" className="w-24 border border-black px-2 py-1 text-left">Batas waktu</th>
-                        <th scope="col" className="w-24 border border-black px-2 py-1 text-left">Status</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {disposisi.map((baris, indeks) => (
-                        <tr key={baris.id}>
-                            <td className="border border-black px-1 py-1.5 text-center align-top">{indeks + 1}</td>
-                            <td className="border border-black px-2 py-1.5 align-top">
-                                {baris.unitTujuan}
-                                {baris.penanggungJawab && <span className="block text-[11px] italic">Penanggung jawab</span>}
-                                {baris.tembusan && <span className="block text-[11px]">Tembusan: {baris.tembusan}</span>}
-                            </td>
-                            <td className="border border-black px-2 py-1.5 align-top whitespace-pre-line">{baris.instruksi || '-'}</td>
-                            <td className="border border-black px-2 py-1.5 align-top">{baris.batasWaktu}</td>
-                            <td className="border border-black px-2 py-1.5 align-top">
-                                {baris.status}
-                                <span className="block text-[11px]">dikirim {baris.dikirim}</span>
-                            </td>
+            <div className="mb-4 overflow-x-auto print:overflow-visible">
+                <table className="w-full min-w-[520px] border-collapse print:min-w-0">
+                    <thead>
+                        <tr>
+                            <th scope="col" className="w-8 border border-black px-1 py-1">No</th>
+                            <th scope="col" className="border border-black px-2 py-1 text-left">Unit tujuan</th>
+                            <th scope="col" className="border border-black px-2 py-1 text-left">Instruksi</th>
+                            <th scope="col" className="w-24 border border-black px-2 py-1 text-left">Batas waktu</th>
+                            <th scope="col" className="w-24 border border-black px-2 py-1 text-left">Status</th>
                         </tr>
-                    ))}
-                    {Array.from({ length: barisIsian }, (_, indeks) => (
-                        <tr key={`kosong-${indeks}`} aria-hidden="true">
-                            <td className="h-9 border border-black px-1 text-center">{disposisi.length + indeks + 1}</td>
-                            <td className="border border-black" />
-                            <td className="border border-black" />
-                            <td className="border border-black" />
-                            <td className="border border-black" />
-                        </tr>
-                    ))}
-                </tbody>
-            </table>
+                    </thead>
+                    <tbody>
+                        {disposisi.map((baris, indeks) => (
+                            <tr key={baris.id}>
+                                <td className="border border-black px-1 py-1.5 text-center align-top">{indeks + 1}</td>
+                                <td className="border border-black px-2 py-1.5 align-top">
+                                    {baris.unitTujuan}
+                                    {baris.penanggungJawab && <span className="block text-[11px] italic">Penanggung jawab</span>}
+                                    {baris.tembusan && <span className="block text-[11px]">Tembusan: {baris.tembusan}</span>}
+                                </td>
+                                <td className="border border-black px-2 py-1.5 align-top whitespace-pre-line">{baris.instruksi || '-'}</td>
+                                <td className="border border-black px-2 py-1.5 align-top">{baris.batasWaktu}</td>
+                                <td className="border border-black px-2 py-1.5 align-top">
+                                    {baris.status}
+                                    <span className="block text-[11px]">dikirim {baris.dikirim}</span>
+                                </td>
+                            </tr>
+                        ))}
+                        {Array.from({ length: barisIsian }, (_, indeks) => (
+                            <tr key={`kosong-${indeks}`} aria-hidden="true">
+                                <td className="h-9 border border-black px-1 text-center">{disposisi.length + indeks + 1}</td>
+                                <td className="border border-black" />
+                                <td className="border border-black" />
+                                <td className="border border-black" />
+                                <td className="border border-black" />
+                            </tr>
+                        ))}
+                    </tbody>
+                </table>
+            </div>
 
             <div className="grid grid-cols-3 gap-4">
                 <section className="col-span-2 border border-black p-2" aria-label="Catatan pimpinan">

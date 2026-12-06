@@ -5,6 +5,8 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { ResourcePagination } from '@/components/ResourcePagination'
+import { GagalMuatDaftar } from '@/components/GagalMuatDaftar'
+import { TableSkeleton } from '@/components/skeletons'
 import { DistributeDialog } from '@/components/DistributeDialog'
 import { AlasanDialog } from '@/components/surat/AlasanDialog'
 import { BerkaskanDialog } from '@/components/surat/BerkaskanDialog'
@@ -160,20 +162,28 @@ export function PerluDilengkapiTab() {
                 ))}
             </div>
             <label className="flex w-fit items-center gap-2 text-sm">
-                <input type="checkbox" checked={tampilkanDataLama} onChange={event => setTampilkanDataLama(event.target.checked)} />
+                <input type="checkbox" className="h-4 w-4 rounded border-input accent-primary" checked={tampilkanDataLama} onChange={event => setTampilkanDataLama(event.target.checked)} />
                 Tampilkan data lama
             </label>
 
-            {resource.error && <p role="alert" className="text-sm text-destructive">{resource.error.message || 'Gagal memuat daftar.'}</p>}
-            <ul aria-label="Daftar perlu dilengkapi" className="divide-y rounded-md border">
-                {resource.rows.map(baris => (
-                    <li key={baris.kunci} className="flex flex-col gap-3 p-3 sm:flex-row sm:items-center sm:justify-between">
-                        <InfoBaris item={baris} />
-                        <AksiBaris item={baris} onAksi={onAksi} />
-                    </li>
-                ))}
-            </ul>
-            {!resource.loading && !resource.error && resource.rows.length === 0 && (
+            {resource.loading ? (
+                <div className="rounded-md border">
+                    <TableSkeleton columns={4} rows={4} />
+                </div>
+            ) : resource.error && resource.rows.length === 0 ? (
+                <div className="rounded-md border">
+                    <GagalMuatDaftar judul="Daftar perlu dilengkapi gagal dimuat" onCobaLagi={reload} />
+                </div>
+            ) : resource.rows.length > 0 ? (
+                <ul aria-label="Daftar perlu dilengkapi" className="divide-y rounded-md border">
+                    {resource.rows.map(baris => (
+                        <li key={baris.kunci} className="flex flex-col gap-3 p-3 sm:flex-row sm:items-center sm:justify-between">
+                            <InfoBaris item={baris} />
+                            <AksiBaris item={baris} onAksi={onAksi} />
+                        </li>
+                    ))}
+                </ul>
+            ) : !resource.error && (
                 <p role="status" className="text-sm text-muted-foreground">Tidak ada yang perlu dilengkapi untuk filter ini.</p>
             )}
             <ResourcePagination resource={resource} label="perlu dilengkapi" />

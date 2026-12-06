@@ -1,10 +1,20 @@
 import api from '@/services/api';
 import { unduhBlob } from '@/lib/unduh-blob';
 
-/** Nama berkas dari header Content-Disposition; `cadangan` bila server tidak mengirimnya. */
+/** Nama berkas dari header Content-Disposition (prioritas RFC 8187 filename*); `cadangan` bila tidak ada. */
 export function namaBerkasUnduhan(contentDisposition, cadangan) {
-    const cocok = contentDisposition?.match(/filename[^;=\n]*=((['"]).*?\2|[^;\n]*)/);
-    const nama = cocok ? cocok[1].replace(/['"]/g, '') : '';
+    if (typeof contentDisposition !== 'string' || !contentDisposition) return cadangan;
+    const encodedMatch = contentDisposition.match(/filename\*\s*=\s*(?:UTF-8''|utf-8'')([^;]+)/i);
+    if (encodedMatch?.[1]) {
+        try {
+            const decoded = decodeURIComponent(encodedMatch[1].trim().replace(/^["']|["']$/g, ''));
+            if (decoded) return decoded;
+        } catch {
+            // Fall through to plain filename.
+        }
+    }
+    const cocok = contentDisposition.match(/(?:^|;)\s*filename\s*=\s*((['"]).*?\2|[^;\n]*)/i);
+    const nama = cocok ? cocok[1].trim().replace(/^['"]|['"]$/g, '') : '';
     return nama || cadangan;
 }
 
