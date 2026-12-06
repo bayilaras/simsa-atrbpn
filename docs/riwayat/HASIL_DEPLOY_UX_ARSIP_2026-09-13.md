@@ -38,7 +38,7 @@ Tab PWA yang sudah terbuka sempat memakai bundle sebelumnya. Satu muat ulang nor
 Jika pemulihan diperlukan, gunakan project frontend yang sama dan promosikan deployment sebelumnya:
 
 ```powershell
-vercel promote dpl_aw3g2Dsrh73KEFCuUKzsCux9ctyy --yes --scope bayilaras-projects --cwd "D:\Projects\New folder\simsa-atrbpn\output\archive-deployment-20260913\cli-frontend"
+vercel promote dpl_aw3g2Dsrh73KEFCuUKzsCux9ctyy --yes --scope <team-slug> --cwd "<repo-root>/output/archive-deployment-20260913/cli-frontend"
 ```
 
 Periksa kembali alias utama dan jalankan pemeriksaan layanan setelah rollback. Perintah rollback ini **belum dijalankan**.

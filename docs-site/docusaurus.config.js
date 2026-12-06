@@ -13,10 +13,10 @@ const config = {
   organizationName: 'bayilaras',
   projectName: 'simsa-atrbpn',
 
-  onBrokenLinks: 'warn',
+  onBrokenLinks: 'throw',
   markdown: {
     hooks: {
-      onBrokenMarkdownLinks: 'warn',
+      onBrokenMarkdownLinks: 'throw',
     },
   },
 

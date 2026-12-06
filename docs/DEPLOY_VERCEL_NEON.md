@@ -43,7 +43,7 @@ SIMSA_CLOUD_PLATFORM=local
 AUTH_PROVIDER=better-auth
 OBJECT_STORAGE_PROVIDER=vercel-blob
 MALWARE_SCANNER_MODE=clamav
-NODE_OPTIONS=--experimental-require-module
+TRUST_PROXY_HOPS=1
 CLAMAV_TRANSPORT=native
 MALWARE_SCAN_WORKER_ENABLED=true
 MALWARE_SCAN_WORKER_RUNTIME=on-demand
@@ -101,7 +101,7 @@ Pada **backend**, tetapkan nilai nonrahasia berikut secara eksplisit:
 ```dotenv
 SIMSA_VERCEL_METADATA_ENABLED=true
 NODE_ENV=production
-NODE_OPTIONS=--experimental-require-module
+TRUST_PROXY_HOPS=1
 APP_PROFILE=internal
 SIMSA_APP_MODE=full
 SIMSA_CLOUD_PLATFORM=local

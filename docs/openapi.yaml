@@ -1,0 +1,658 @@
+openapi: 3.1.0
+info:
+  title: SIMSA ATR/BPN REST API
+  version: 1.0.0
+  description: |
+    Kontrak API resmi Sistem Informasi Manajemen Surat dan Arsip (SIMSA) Ditjen PTPP,
+    Kementerian ATR/BPN. Seluruh permintaan mutasi (`POST`, `PUT`, `PATCH`, `DELETE`)
+    pada namespace `/api/*` wajib menyertakan cookie sesi Better Auth yang aktif serta
+    pasangan double-submit cookie & header `X-CSRF-Token`.
+  contact:
+    name: Tim Operasional SIMSA Ditjen PTPP
+servers:
+  - url: https://simsa-frontend.vercel.app
+    description: Produksi (proxy same-origin `/api/*` ke backend `simsa-backend`)
+  - url: http://localhost:3000
+    description: Pengembangan lokal (Vite proxy same-origin ke `http://localhost:3001`)
+
+security:
+  - betterAuthSessionCookie: []
+    csrfHeader: []
+
+tags:
+  - name: System
+    description: Probe kesehatan, kesiapan dependensi, dan kapabilitas publik
+  - name: Auth
+    description: Autentikasi Better Auth (email/kata sandi, Google OAuth, manajemen sesi)
+  - name: Persuratan
+    description: Surat masuk, surat keluar, surat terhapus, distribusi, persetujuan, rangkaian, dan lacak
+  - name: Kearsipan
+    description: Arsip aktif, dosir, lokasi simpan, peminjaman, arsip vital/terjaga/elektronik, tunjuk silang, autentikasi, layanan
+  - name: Tata Kelola & Retensi
+    description: Klasifikasi, JRA, versi regulasi (maker-checker), pemicu retensi, appraisal, legal hold, penyusutan, penyerahan permanen
+  - name: Berkas & Impor/Ekspor
+    description: Gateway berkas privat, unggah langsung Vercel Blob, unggah massal OCR, impor CSV/XLSX/Sheets, ekspor PDF/XLSX
+  - name: Administrasi & Pengawasan
+    description: Pengguna, unit kerja, persetujuan akses terkendali, audit log, notifikasi, dashboard, laporan, pengaturan, monitoring operasional, SRIKANDI
+
+components:
+  securitySchemes:
+    betterAuthSessionCookie:
+      type: apiKey
+      in: cookie
+      name: better-auth.session_token
+      description: Cookie sesi HttpOnly yang diterbitkan oleh Better Auth.
+    csrfHeader:
+      type: apiKey
+      in: header
+      name: X-CSRF-Token
+      description: Wajib pada metode mutasi (POST/PUT/PATCH/DELETE) selain `/api/auth/*`; nilainya cocok dengan cookie `csrf_token`.
+  headers:
+    X-Request-ID:
+      description: Pengenal korelasi permintaan yang dihasilkan server.
+      schema:
+        type: string
+  parameters:
+    PageParam:
+      name: page
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        default: 1
+    LimitParam:
+      name: limit
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
+    UnitKerjaParam:
+      name: unitKerjaId
+      in: query
+      description: Diabaikan atau wajib sama dengan unit akun non-super_admin; wajib eksplisit untuk aksi tulis super_admin.
+      schema:
+        type: string
+        maxLength: 50
+  schemas:
+    ErrorResponse:
+      type: object
+      required: [success, error, message]
+      properties:
+        success:
+          type: boolean
+          const: false
+        error:
+          type: string
+        message:
+          type: string
+        code:
+          type: string
+          examples: [VALIDATION_ERROR, UNAUTHORIZED, FORBIDDEN, NOT_FOUND, CONFLICT, PAYLOAD_TOO_LARGE, INTERNAL_ERROR]
+        requestId:
+          type: string
+    PaginationMeta:
+      type: object
+      required: [page, limit, total, totalPages]
+      properties:
+        page:
+          type: integer
+        limit:
+          type: integer
+        total:
+          type: integer
+        totalPages:
+          type: integer
+    CapabilitiesResponse:
+      type: object
+      properties:
+        profile:
+          type: string
+        capabilities:
+          type: object
+          additionalProperties: true
+        features:
+          type: object
+          additionalProperties:
+            type: boolean
+    LegalHoldPayload:
+      type: object
+      required: [unitKerjaId, reason]
+      properties:
+        unitKerjaId:
+          type: string
+        reason:
+          type: string
+          minLength: 10
+          maxLength: 2000
+  responses:
+    Unauthorized:
+      description: Sesi tidak ada, kedaluwarsa, atau pengguna dinonaktifkan.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Forbidden:
+      description: Peran tidak berwenang, pelanggaran CSRF/Origin, atau pemisahan tugas (SoD).
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    ValidationError:
+      description: Payload/query gagal validasi Zod atau magic-bytes berkas tidak valid.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    TooManyRequests:
+      description: Batas laju permintaan terlampaui; periksa header `Retry-After`.
+      headers:
+        Retry-After:
+          schema:
+            type: integer
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+
+paths:
+  /health:
+    get:
+      tags: [System]
+      summary: Liveness probe proses HTTP
+      security: []
+      responses:
+        '200':
+          description: Proses HTTP hidup
+  /ready:
+    get:
+      tags: [System]
+      summary: Readiness probe dependensi (database, migrasi, storage, antivirus)
+      security: []
+      responses:
+        '200':
+          description: Seluruh dependensi siap
+        '503':
+          description: Proses sedang shutdown atau dependensi utama belum siap
+  /api/health:
+    get:
+      tags: [System]
+      summary: Alias readiness probe di bawah prefix `/api` (tanpa cookie CSRF)
+      security: []
+      responses:
+        '200':
+          description: Seluruh dependensi siap
+        '503':
+          description: Proses sedang shutdown atau dependensi utama belum siap
+  /api/capabilities:
+    get:
+      tags: [System]
+      summary: Kapabilitas dan profil fitur publik aplikasi
+      security: []
+      responses:
+        '200':
+          description: Konfigurasi profil dan flag fitur aktif
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CapabilitiesResponse'
+
+  /api/auth/sign-in/email:
+    post:
+      tags: [Auth]
+      summary: Masuk menggunakan email dan kata sandi
+      security: []
+      responses:
+        '200':
+          description: Sesi dibuat dan cookie HttpOnly diterbitkan
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /api/auth/sign-out:
+    post:
+      tags: [Auth]
+      summary: Keluar dan mencabut sesi aktif di server
+      responses:
+        '200':
+          description: Sesi dicabut dan cookie dibersihkan
+  /api/auth/get-session:
+    get:
+      tags: [Auth]
+      summary: Membaca identitas pengguna dari sesi aktif
+      responses:
+        '200':
+          description: Data sesi dan profil pengguna aktif
+  /api/auth/change-password:
+    post:
+      tags: [Auth]
+      summary: Mengganti kata sandi (memaksa pencabutan seluruh sesi perangkat lain)
+      responses:
+        '200':
+          description: Kata sandi diperbarui dan sesi lain dicabut
+
+  /api/surat-masuk:
+    get:
+      tags: [Persuratan]
+      summary: Daftar surat masuk terpaginasi dan tersaring per unit/klasifikasi keamanan
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/LimitParam'
+        - $ref: '#/components/parameters/UnitKerjaParam'
+      responses:
+        '200':
+          description: Daftar surat masuk
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    post:
+      tags: [Persuratan]
+      summary: Mencatat surat masuk baru (Admin Unit / Super Admin)
+      responses:
+        '201':
+          description: Surat masuk tercatat
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/surat-keluar:
+    get:
+      tags: [Persuratan]
+      summary: Daftar surat keluar terpaginasi
+      responses:
+        '200':
+          description: Daftar surat keluar
+    post:
+      tags: [Persuratan]
+      summary: Mencatat surat keluar baru dengan penomoran otomatis atau manual
+      responses:
+        '201':
+          description: Surat keluar tercatat
+  /api/surat-terhapus:
+    get:
+      tags: [Persuratan]
+      summary: Daftar surat terhapus (khusus Super Admin) untuk peninjauan dan pemulihan
+      responses:
+        '200':
+          description: Daftar surat terhapus
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/distributions:
+    post:
+      tags: [Persuratan]
+      summary: Mendistribusikan surat masuk ke satu atau beberapa unit kerja tujuan
+      responses:
+        '201':
+          description: Disposisi terkirim
+  /api/approval/pending:
+    get:
+      tags: [Persuratan]
+      summary: Daftar permintaan persetujuan surat keluar yang menunggu penelaah
+      responses:
+        '200':
+          description: Daftar persetujuan tertunda
+  /api/rangkaian:
+    get:
+      tags: [Persuratan]
+      summary: Daftar berkas rangkaian surat dan endpoint lacak (`/lacak`, `/perlu-dilengkapi`, `/data-lama`)
+      responses:
+        '200':
+          description: Daftar rangkaian surat
+
+  /api/arsip:
+    get:
+      tags: [Kearsipan]
+      summary: Daftar arsip terpaginasi per unit kerja, tahun, dan lokasi simpan
+      responses:
+        '200':
+          description: Daftar arsip
+  /api/arsip-picker/klasifikasi/tree:
+    get:
+      tags: [Tata Kelola & Retensi]
+      summary: Pohon klasifikasi aktif untuk picker formulir
+      responses:
+        '200':
+          description: Pohon klasifikasi aktif
+  /api/arsip-picker/jra/{kode}:
+    get:
+      tags: [Tata Kelola & Retensi]
+      deprecated: true
+      summary: Dihentikan (410 Gone) — gunakan picker JRA canonical `/api/jra`
+      parameters:
+        - name: kode
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '410':
+          description: Endpoint legacy dihentikan (memuat header `Deprecation` & `Link`)
+  /api/arsip-picker/calculate-dates:
+    post:
+      tags: [Tata Kelola & Retensi]
+      deprecated: true
+      summary: Dihentikan (410 Gone) — perhitungan retensi dilakukan server-side via snapshot JRA
+      responses:
+        '410':
+          description: Endpoint legacy dihentikan
+  /api/storage-locations:
+    get:
+      tags: [Kearsipan]
+      summary: Daftar dan hierarki lokasi simpan fisik (gedung/ruang/rak/box)
+      responses:
+        '200':
+          description: Daftar lokasi simpan
+  /api/archive-lending:
+    get:
+      tags: [Kearsipan]
+      summary: Daftar peminjaman arsip dan boks (anti double-borrow dengan unique index 0058)
+      responses:
+        '200':
+          description: Daftar peminjaman
+  /api/dosir:
+    get:
+      tags: [Kearsipan]
+      summary: Daftar dosir pengelompokan surat dan arsip
+      responses:
+        '200':
+          description: Daftar dosir
+  /api/arsip-vital:
+    get:
+      tags: [Kearsipan]
+      summary: Daftar dan proteksi arsip vital
+      responses:
+        '200':
+          description: Daftar arsip vital
+  /api/arsip-terjaga:
+    get:
+      tags: [Kearsipan]
+      summary: Daftar dan pelaporan berbukti arsip terjaga
+      responses:
+        '200':
+          description: Daftar arsip terjaga
+  /api/arsip-elektronik:
+    get:
+      tags: [Kearsipan]
+      summary: Daftar arsip elektronik, alih media, QC gate, dan preservasi
+      responses:
+        '200':
+          description: Daftar arsip elektronik
+  /api/tunjuk-silang:
+    get:
+      tags: [Kearsipan]
+      summary: Relasi tunjuk silang antar-rekod arsip
+      responses:
+        '200':
+          description: Daftar tunjuk silang
+  /api/autentikasi:
+    get:
+      tags: [Kearsipan]
+      summary: Berita acara autentikasi (imutabel pasca-finalisasi PDF via trigger 0058)
+      responses:
+        '200':
+          description: Daftar autentikasi
+  /api/layanan-arsip:
+    get:
+      tags: [Kearsipan]
+      summary: Permintaan layanan penggandaan dan legalisasi arsip
+      responses:
+        '200':
+          description: Daftar layanan arsip
+
+  /api/klasifikasi:
+    get:
+      tags: [Tata Kelola & Retensi]
+      summary: Katalog klasifikasi arsip dari versi regulasi aktif
+      responses:
+        '200':
+          description: Daftar klasifikasi aktif
+  /api/jra:
+    get:
+      tags: [Tata Kelola & Retensi]
+      summary: Katalog Jadwal Retensi Arsip (JRA) dari versi regulasi aktif
+      responses:
+        '200':
+          description: Daftar JRA aktif
+  /api/mapping:
+    get:
+      tags: [Tata Kelola & Retensi]
+      summary: Pemetaan rekomendasi kode klasifikasi ke butir JRA aktif
+      responses:
+        '200':
+          description: Daftar pemetaan klasifikasi–JRA
+  /api/regulatory-rule-sets:
+    get:
+      tags: [Tata Kelola & Retensi]
+      summary: Pengelolaan versi katalog regulasi (clone, manifest, impact, SoD review/approve, aktivasi atomik)
+      responses:
+        '200':
+          description: Daftar versi regulasi
+  /api/retention:
+    get:
+      tags: [Tata Kelola & Retensi]
+      summary: Ringkasan, kandidat retensi, legal hold aktif, dan draf berita acara pemusnahan
+      responses:
+        '200':
+          description: Ringkasan retensi
+  /api/retention/{id}/hold:
+    put:
+      tags: [Tata Kelola & Retensi]
+      summary: Menerapkan legal hold pada arsip (wajib alasan ≥10 karakter)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LegalHoldPayload'
+      responses:
+        '200':
+          description: Legal hold diterapkan dan diaudit
+  /api/retention-governance:
+    get:
+      tags: [Tata Kelola & Retensi]
+      summary: Peristiwa pemicu retensi, kasus appraisal, dan manifest penyerahan permanen (maker-checker)
+      responses:
+        '200':
+          description: Data tata kelola retensi
+  /api/penyusutan:
+    get:
+      tags: [Tata Kelola & Retensi]
+      summary: Batch penyusutan (pemindahan, pemusnahan, alih media; penyerahan lama read-only) dengan SoD & trigger imutabilitas 0058
+      responses:
+        '200':
+          description: Daftar batch penyusutan
+
+  /api/files/{entityType}/{entityId}:
+    get:
+      tags: [Berkas & Impor/Ekspor]
+      summary: Gateway streaming berkas privat terautentikasi (validasi RBAC, grant klasifikasi, karantina ClamAV 423, header sandbox)
+      parameters:
+        - name: entityType
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: entityId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: "Aliran byte berkas dengan `Content-Security-Policy: sandbox`"
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '423':
+          description: Berkas sedang dikarantina atau terdeteksi berbahaya
+  /api/drive-file/{fileId}:
+    get:
+      tags: [Berkas & Impor/Ekspor]
+      deprecated: true
+      summary: Dihentikan (410 Gone) — digantikan oleh `/api/files/{entityType}/{entityId}`
+      parameters:
+        - name: fileId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '410':
+          description: Proxy legacy telah dinonaktifkan
+  /api/upload:
+    post:
+      tags: [Berkas & Impor/Ekspor]
+      summary: Unggah berkas multipart dengan pemeriksaan magic-bytes dan karantina pemindaian
+      responses:
+        '200':
+          description: Berkas tersimpan dalam status karantina hingga lulus pemindaian
+  /api/client-upload:
+    post:
+      tags: [Berkas & Impor/Ekspor]
+      summary: Penerbitan token unggah langsung Vercel Blob privat & webhook callback terverifikasi HMAC
+      responses:
+        '200':
+          description: Token unggahan atau konfirmasi callback diterima
+  /api/bulk-upload:
+    post:
+      tags: [Berkas & Impor/Ekspor]
+      summary: Unggah massal PDF & ekstraksi OCR terisolasi (child process)
+      responses:
+        '200':
+          description: Status batch OCR
+  /api/letter-prefill:
+    post:
+      tags: [Berkas & Impor/Ekspor]
+      summary: Ekstraksi bantuan isian formulir surat dari teks PDF yang dibaca klien
+      responses:
+        '200':
+          description: Saran field formulir surat
+  /api/import/berkas:
+    post:
+      tags: [Berkas & Impor/Ekspor]
+      summary: Pratinjau dan impor metadata surat/arsip dari berkas CSV/XLSX
+      responses:
+        '200':
+          description: Hasil pratinjau atau ringkasan impor
+  /api/import:
+    post:
+      tags: [Berkas & Impor/Ekspor]
+      summary: Impor metadata dari Google Sheets publik
+      responses:
+        '200':
+          description: Hasil impor Sheets
+  /api/migration:
+    post:
+      tags: [Berkas & Impor/Ekspor]
+      summary: Impor/migrasi CSV legacy terkendali
+      responses:
+        '200':
+          description: Ringkasan migrasi
+  /api/export:
+    get:
+      tags: [Berkas & Impor/Ekspor]
+      summary: Ekspor data surat/arsip ke Excel (XLSX) atau PDF terformat
+      responses:
+        '200':
+          description: Berkas ekspor biner
+
+  /api/search:
+    get:
+      tags: [Administrasi & Pengawasan]
+      summary: Pencarian teks penuh lintas surat & arsip (terbatas unit & grant OCR)
+      responses:
+        '200':
+          description: Hasil pencarian terurut berdasarkan relevansi
+  /api/dashboard:
+    get:
+      tags: [Administrasi & Pengawasan]
+      summary: Ringkasan metrik persuratan, retensi, dan perbandingan unit kerja
+      responses:
+        '200':
+          description: Statistik dashboard
+  /api/reports:
+    get:
+      tags: [Administrasi & Pengawasan]
+      summary: Laporan statistik surat, arsip, retensi, dan peminjaman
+      responses:
+        '200':
+          description: Data laporan
+  /api/notifications:
+    get:
+      tags: [Administrasi & Pengawasan]
+      summary: Notifikasi retensi, disposisi, dan persetujuan per pengguna
+      responses:
+        '200':
+          description: Daftar notifikasi
+  /api/unit-kerja:
+    get:
+      tags: [Administrasi & Pengawasan]
+      summary: Daftar unit kerja aktif
+      responses:
+        '200':
+          description: Daftar unit kerja
+  /api/users:
+    get:
+      tags: [Administrasi & Pengawasan]
+      summary: Manajemen akun pengguna, peran, dan status aktif (khusus Super Admin)
+      responses:
+        '200':
+          description: Daftar pengguna
+  /api/record-access-grants:
+    get:
+      tags: [Administrasi & Pengawasan]
+      summary: Pengajuan dan persetujuan akses berjangka untuk rekod Terbatas/Rahasia/Sangat Rahasia
+      responses:
+        '200':
+          description: Daftar permohonan akses
+  /api/audit-log:
+    get:
+      tags: [Administrasi & Pengawasan]
+      summary: Jejak audit imutabel (khusus Super Admin)
+      responses:
+        '200':
+          description: Daftar log audit
+  /api/supervision:
+    get:
+      tags: [Administrasi & Pengawasan]
+      summary: Pengawasan pengguna aktif dan kepatuhan unit kerja
+      responses:
+        '200':
+          description: Data supervisi
+  /api/settings:
+    get:
+      tags: [Administrasi & Pengawasan]
+      summary: Profil pengguna dan pengaturan sistem
+      responses:
+        '200':
+          description: Pengaturan aktif
+  /api/operations:
+    get:
+      tags: [Administrasi & Pengawasan]
+      summary: Panel monitoring operasional, metrik `/metrics`, dan probe `/probe` (khusus Super Admin / token monitor)
+      responses:
+        '200':
+          description: Status operasional sistem
+  /api/blob-test:
+    get:
+      tags: [Administrasi & Pengawasan]
+      summary: Diagnostik konektivitas penyimpanan Blob privat (khusus Super Admin)
+      responses:
+        '200':
+          description: Penyimpanan privat dapat dijangkau
+        '503':
+          description: Penyimpanan sementara tidak tersedia
+  /api/integrations/srikandi:
+    get:
+      tags: [Administrasi & Pengawasan]
+      summary: Status dan sinkronisasi integrasi opsional SRIKANDI (hanya aktif jika diaktifkan pada profil)
+      responses:
+        '200':
+          description: Status integrasi SRIKANDI

@@ -10,6 +10,10 @@ Gunakan Node 24.x sesuai `engines` dan lockfile yang sudah direview. Dari masing
 masing direktori jalankan:
 
 ```text
+root:     npm ci
+          node .github/scripts/secret-scan.mjs
+          npm test
+
 backend:  npm ci
           npm test
           npx tsc --noEmit
@@ -26,8 +30,15 @@ tidak menghabiskan memori saat frontend dan database juga berjalan. Ini tidak
 mengubah timeout/assertion maupun menyembunyikan tes gagal.
 
 Tes PostgreSQL nyata terpisah: `npm run test:postgres-locks` membutuhkan
-`TEST_POSTGRES_URL` dan principal fixture `TEST_DB_*` sesuai konfigurasi tes.
+`TEST_POSTGRES_URL` dan principal fixture `TEST_DB_*` sesuai konfigurasi tes
+(mencakup uji konkurensi `FOR UPDATE SKIP LOCKED`, balapan peminjaman arsip,
+`pg_advisory_xact_lock`, dan verifikasi katalog indeks/trigram migrasi `0059` di
+`backend/integration/concurrency-and-0059-indexes.postgres.test.ts`).
 Jalankan hanya pada database disposable, bukan target yang dipakai pengguna.
+
+Untuk uji browser E2E Golden Path menggunakan Playwright terhadap lingkungan
+lokal/staging, lihat panduan di [`e2e/README.md`](e2e/README.md) dan workflow
+manual `.github/workflows/e2e-staging.yml` (dibatasi khusus host non-produksi).
 
 ## Database dan aplikasi
 

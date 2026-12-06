@@ -204,3 +204,38 @@ rangkaian tidak pernah disentuh dan `updated_at` tidak berubah. Menjalankan
 ulang aman: surat yang sudah berpenanda dilewati. Untuk membatalkan penandaan
 satu gelombang, set `diimpor_at = NULL` pada surat yang entitasnya tercatat di
 audit tersebut.
+
+## Pengerasan integritas & optimasi indeks (migrasi 0058–0059)
+
+Dua migrasi terbaru (`0058_indeks_audit_dan_imutabilitas.sql` dan
+`0059_optimasi_indeks_performa.sql`) menegakkan integritas data dan menghilangkan
+full table scan pada kueri operasional utama:
+
+- **Pra-pemeriksaan migrasi 0058**: sebelum membuat indeks unik parsial/ekspresi
+  (`archive_lending_active_arsip_uidx`, `archive_lending_active_box_uidx`,
+  `users_email_lower_uidx`), blok `DO $$ ... $$` memeriksa duplikat peminjaman
+  aktif dan duplikat surel tanpa beda kapitalisasi. Jika migrasi 0058 gagal
+  dengan pesan pengecualian duplikat, selesaikan baris duplikat di database
+  terlebih dahulu lalu ulangi `npm run db:migrate`.
+- **Imutabilitas rekaman final (0058)**: trigger database memblokir `UPDATE` dan
+  `DELETE` (SQLSTATE `55000`) pada `penyusutan_items` milik batch berstatus
+  `executed` dan pada `autentikasi` yang telah memiliki `file_lampiran`.
+- **Optimasi indeks & HOT updates (0059)**: mengatur `fillfactor = 70` pada
+  `shared_rate_limits`, menambahkan indeks komposit/parsial (persetujuan,
+  distribusi, rangkaian, daftar surat/arsip/dosir, antrean pemindaian malware),
+  serta melengkapi indeks `pg_trgm` dan GIN `to_tsvector('simple', ...)` pada
+  tabel `arsip`.
+- **Catatan jendela rilis**: karena migrasi dijalankan terkelola oleh Drizzle
+  dalam transaksi, `CREATE INDEX` tidak memakai `CONCURRENTLY`. Terapkan pada
+  jendela pemeliharaan bertrafik rendah dan pastikan snapshot/branch Neon siap
+  sebelum migrasi dijalankan.
+
+## Kontrak API & pengujian E2E staging
+
+- **Kontrak OpenAPI 3.1**: spesifikasi kontrak HTTP backend dipelihara di
+  `docs/openapi.yaml` dan divalidasi otomatis terhadap seluruh mount `/api/*` di
+  `backend/src/app.ts` lewat `npm run test:ops` (`scripts/ops/openapi-contract.test.mjs`).
+- **Workflow E2E Staging**: skenario Playwright Golden Path di `e2e/` dapat
+  dijalankan manual lewat GitHub Actions `.github/workflows/e2e-staging.yml`
+  (hanya untuk target HTTPS non-produksi dengan guard host produksi aktif).
+
