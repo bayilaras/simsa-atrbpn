@@ -341,6 +341,37 @@ export const GUIDE_SECTIONS = [
     },
 ]
 
+export const MENU_HARIAN_TU = [
+    {
+        menu: 'Surat Masuk',
+        tujuan: '/surat/masuk',
+        kapanDipakai: 'Setiap kali menerima surat baru. Gunakan PDF berteks agar formulir terisi otomatis, atau klik "Simpan & Arsipkan" bila surat langsung selesai.',
+    },
+    {
+        menu: 'Distribusi',
+        tujuan: '/distribusi',
+        kapanDipakai: 'Saat mengirim, menerima, atau menandai disposisi antar unit kerja telah ditindaklanjuti.',
+    },
+    {
+        menu: 'Surat Keluar',
+        tujuan: '/surat/keluar',
+        kapanDipakai: 'Saat membuat draf surat keluar, mengajukan persetujuan, atau menyetujui surat keluar unit.',
+    },
+    {
+        menu: 'Arsip Aktif & Lacak Surat',
+        tujuan: '/surat/lacak',
+        kapanDipakai: 'Saat mencari nomor surat, melihat riwayat rangkaian surat, atau mengecek lokasi ordner/boks fisik arsip.',
+    },
+]
+
+export const BEDA_MENU_ARSIP = [
+    ['Arsip Aktif', 'Daftar utama berkas arsip harian yang masih sering dipakai unit kerja (asal Surat Masuk, Surat Keluar, atau input manual).'],
+    ['Dosir', 'Folder/map pengelompokan beberapa surat atau arsip yang membahas satu perkara/kegiatan yang sama.'],
+    ['Arsip Elektronik', 'Pengelolaan khusus integritas file digital (checksum/hash) dan tindakan preservasi jangka panjang — dipakai berkala, bukan tiap surat.'],
+    ['Layanan Arsip', 'Permohonan salinan atau permintaan akses arsip yang diajukan staf/unit lain.'],
+    ['Peminjaman Arsip', 'Catatan serah-terima fisik berkas atau boks arsip yang dipinjam keluar dari ruang simpan beserta tanggal jatuh temponya.'],
+]
+
 export const ROLE_FLOWS = [
     {
         role: 'super_admin',
@@ -410,6 +441,15 @@ export const TROUBLESHOOTING = [
     {
         problem: 'Unggah berkas PDF lama atau gagal',
         answer: 'Persentase unggahan tampil di bilah tombol di bagian bawah formulir surat selama berkas diunggah. Bila unggahan melewati batas waktu, periksa koneksi internet, kecilkan ukuran PDF (misalnya dengan fitur kompres PDF), pilih berkas yang sudah dikecilkan, lalu simpan kembali; isian formulir tetap ada.',
+    },
+    {
+        problem: 'Formulir surat tidak terisi otomatis saat memilih berkas PDF hasil scan',
+        answer: 'Fitur pengisian otomatis membaca lapisan teks di dalam PDF. Jika surat berasal dari mesin fotokopi/scanner sebagai gambar biasa tanpa teks, aktifkan opsi “Searchable PDF” atau “OCR” di pengaturan scanner kantor agar pindaian berikutnya langsung terisi otomatis. Untuk berkas yang sekarang, lanjutkan pengisian manual seperti biasa.',
+    },
+    {
+        problem: 'Ingin memindahkan data register dari SRIKANDI tanpa mengetik ulang',
+        answer: 'Ekspor register naskah masuk atau keluar dari SRIKANDI sebagai CSV atau Excel (.xlsx), lalu buka tombol Impor CSV/XLSX di halaman Surat Masuk atau Surat Keluar. SIMSA otomatis mengenali nama kolom ekspor SRIKANDI seperti Nomor Naskah, Tanggal Naskah, Hal, Instansi Pengirim, dan Sifat Naskah; Anda juga dapat mengunduh contoh template CSV langsung dari dialog impor.',
+        docs: { label: 'Aturan impor CSV/XLSX', path: '/panduan-pengguna#impor-daftar-csv-atau-xlsx' },
     },
 ]
 

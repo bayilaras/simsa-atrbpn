@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import { AlertCircle, FileSpreadsheet, Upload } from 'lucide-react'
+import { AlertCircle, Download, FileSpreadsheet, Upload } from 'lucide-react'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import ImportRowIssues from '@/components/ImportRowIssues'
@@ -13,6 +13,7 @@ import api from '@/services/api'
 import { addImportPart, emptyImportTotals, IMPORT_FILE_MAX_BYTES, IMPORT_FILE_TOO_LARGE, IMPORT_PART_TIMEOUT_MS } from '@/lib/google-sheets-import'
 import { runResumableImport, unfinishedImportNotice } from '@/lib/resumable-import'
 import { usePeringatanSaatSibuk } from '@/hooks/use-peringatan-saat-sibuk'
+import { unduhTemplateCsv } from '@/lib/template-impor'
 
 /**
  * ImportFileDialog — imports surat masuk/keluar from an uploaded CSV or XLSX
@@ -179,9 +180,18 @@ function ImportFileFlow({ type, unitKerjaId, onImportComplete, onBusyChange, onD
                 Maksimal 4 MiB, 1.000 baris data, dan 64 kolom per berkas.
             </p>
             <p className="break-words rounded-md bg-muted p-3 text-sm">
-                Judul kolom pada lima baris pertama dikenali seperti impor Google Sheets, misalnya Hal → Perihal, Sifat Surat → Sifat surat,
-                dan Get link → Tautan dokumen. Tanggal Excel dibaca sebagai tanggal; sel bertautan dibaca sebagai teksnya, kecuali pada kolom tautan dokumen yang memakai alamat tautannya.
+                Judul kolom pada lima baris pertama dikenali otomatis, termasuk format ekspor <strong>SRIKANDI</strong> maupun Google Sheets
+                (misalnya Nomor Naskah → Nomor surat, Tanggal Naskah → Tanggal surat, Hal → Perihal, Instansi Pengirim → Pengirim,
+                Sifat Naskah → Sifat surat, dan Get link → Tautan dokumen). Tanggal Excel dibaca sebagai tanggal; sel bertautan dibaca sebagai teksnya,
+                kecuali pada kolom tautan dokumen yang memakai alamat tautannya.
             </p>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs text-muted-foreground">Belum punya format berkas? Unduh contoh template CSV siap pakai.</span>
+                <Button type="button" variant="outline" size="sm" onClick={() => unduhTemplateCsv(type)}>
+                    <Download aria-hidden="true" className="mr-1.5 h-3.5 w-3.5" />
+                    Unduh Template CSV
+                </Button>
+            </div>
             <div className="space-y-2">
                 <label htmlFor={inputId} className="text-sm font-medium">Berkas CSV atau XLSX</label>
                 <input id={inputId} type="file" accept={ACCEPT} disabled={busy} onChange={chooseFile}

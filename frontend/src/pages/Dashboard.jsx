@@ -4,7 +4,7 @@ import { usePersetujuanMenungguCount } from '@/hooks/use-persetujuan-menunggu-co
 import { useMenungguKeputusanCount } from '@/hooks/use-menunggu-keputusan-count'
 import {
     MailOpen, Send, Archive, AlertTriangle, Clock, Loader2, RefreshCw, Plus,
-    FolderArchive, ArrowRight, Building2, CalendarClock, FileBarChart, Inbox, ArrowUpRight,
+    FolderArchive, ArrowRight, Building2, CalendarClock, FileBarChart, Inbox, ArrowUpRight, Search,
 } from 'lucide-react'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -30,6 +30,7 @@ import { buatOpsiGrafikDasar } from '@/lib/opsi-grafik'
 import { TabelDataGrafik } from '@/components/TabelDataGrafik'
 import { muatHalaman } from '@/lib/muat-halaman'
 import { DashboardPrioritySection, DashboardSecondaryWidgets } from '@/components/dashboard/DashboardSecondaryWidgets'
+import { MulaiCepatHarian } from '@/components/dashboard/MulaiCepatHarian'
 
 // Chart.js dimuat terpisah: kartu statistik dan daftar tampil tanpa menunggu
 // berkas grafik (components/dashboard/GrafikDashboard.jsx) maupun tab Pengawasan.
@@ -364,15 +365,19 @@ export default function Dashboard() {
                 {isAdmin ? <>
                     <Button onClick={() => navigate('/surat/masuk/tambah')}><MailOpen aria-hidden="true" className="mr-2 h-4 w-4" />Catat Surat Masuk</Button>
                     <Button variant="outline" onClick={() => navigate('/surat/keluar/tambah')}><Send aria-hidden="true" className="mr-2 h-4 w-4" />Catat Surat Keluar</Button>
+                    <Button variant="outline" onClick={() => navigate('/distribusi')}><Inbox aria-hidden="true" className="mr-2 h-4 w-4" />Disposisi Masuk</Button>
                     <Button variant="outline" onClick={() => navigate('/surat/keluar/inisiatif')}><Plus aria-hidden="true" className="mr-2 h-4 w-4" />Buat Surat Inisiatif</Button>
                 </> : <>
                     <Button variant="outline" onClick={() => navigate('/surat/masuk')}><MailOpen aria-hidden="true" className="mr-2 h-4 w-4" />Lihat Surat Masuk</Button>
                     <Button variant="outline" onClick={() => navigate('/surat/keluar')}><Send aria-hidden="true" className="mr-2 h-4 w-4" />Lihat Surat Keluar</Button>
                 </>}
+                <Button variant="outline" onClick={() => navigate('/surat/lacak')}><Search aria-hidden="true" className="mr-2 h-4 w-4" />Lacak Surat</Button>
                 <Button variant={isAdmin ? 'outline' : 'default'} onClick={() => navigate('/arsip/masuk')}><Archive aria-hidden="true" className="mr-2 h-4 w-4" />Cari Arsip</Button>
                 <Button variant="outline" onClick={() => navigate('/laporan')}><FileBarChart aria-hidden="true" className="mr-2 h-4 w-4" />Laporan</Button>
                 {isAdmin && capabilities.fileUploads && capabilities.bulkOcr !== false && <Button variant="outline" onClick={() => navigate('/bulk-upload')}><FolderArchive aria-hidden="true" className="mr-2 h-4 w-4" />Unggah Massal</Button>}
             </section>
+
+            <MulaiCepatHarian isAdmin={isAdmin} onNavigate={navigate} />
 
             {refreshing && <p role="status" className="text-sm text-muted-foreground">Memperbarui ringkasan unit kerja…</p>}
             {(error || widgetError) && <div role="alert" className="rounded-lg border border-destructive/40 bg-destructive/5 p-4">

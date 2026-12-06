@@ -1,7 +1,7 @@
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { KemajuanUnggah, StatusDrafIsian } from '@/components/surat/DrafIsianFormulir';
-import { AlertCircle, CheckCircle2, Loader2, Save } from 'lucide-react';
+import { AlertCircle, Archive, CheckCircle2, Loader2, Save } from 'lucide-react';
 
 export function AlertHasilFormulirSurat({
     error,
@@ -50,6 +50,9 @@ export function BilahSimpanSurat({
     isSubmitting,
     success,
     isEditMode,
+    labelSimpanDanLanjut,
+    onSimpanDanLanjut,
+    ikonSimpanDanLanjut: IkonSimpanDanLanjut = Archive,
     kelasTombolSimpan = 'min-w-[140px] bg-primary hover:bg-primary/90 rounded-full px-8 shadow-lg shadow-primary/20 hover:shadow-primary/40 transition-all',
 }) {
     return (
@@ -68,6 +71,19 @@ export function BilahSimpanSurat({
             ) : (
                 <Button type="button" variant="outline" size="lg" disabled={saveLocked} onClick={onBatal} className="rounded-full px-6">
                     Batal
+                </Button>
+            )}
+            {!isEditMode && !success && labelSimpanDanLanjut && onSimpanDanLanjut && (
+                <Button
+                    type="button"
+                    variant="secondary"
+                    size="lg"
+                    disabled={submitDisabled}
+                    onClick={onSimpanDanLanjut}
+                    className="rounded-full border border-primary/25 px-6"
+                >
+                    <IkonSimpanDanLanjut className="mr-2 h-4 w-4" aria-hidden="true" />
+                    {labelSimpanDanLanjut}
                 </Button>
             )}
             <Button

@@ -1,11 +1,12 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import { Upload } from 'lucide-react'
+import { Download, Upload } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import api from '@/services/api'
 import { IMPORT_FILE_MAX_BYTES, IMPORT_FILE_TOO_LARGE, IMPORT_PART_TIMEOUT_MS } from '@/lib/google-sheets-import'
 import { outcomeUnknown, runResumableImport } from '@/lib/resumable-import'
 import { usePeringatanSaatSibuk } from '@/hooks/use-peringatan-saat-sibuk'
+import { unduhTemplateCsv } from '@/lib/template-impor'
 
 const labels = { 'surat-masuk': 'Surat Masuk', 'surat-keluar': 'Surat Keluar', arsip: 'Arsip' }
 // Arsip tidak dapat dihapus dari aplikasi (DELETE /api/arsip/:id dinonaktifkan)
@@ -140,6 +141,13 @@ function CsvImportForm({ type, unitKerjaId, onImportComplete, onBusyChange }) {
             Kolom utama: {type === 'arsip' ? 'Nomor Berkas, Tanggal, Uraian, Jenis Arsip (masuk/keluar/lainnya)' : 'Nomor Surat, Tanggal Surat, Perihal, Dari, Kepada'}.
             {type === 'arsip' && ' Kolom lokasi (boleh dikosongkan): No. Filing Cabinet, No. Laci, No. Folder, dan Kode Lokasi Simpan (kode dari menu Lokasi Simpan unit ini).'}
         </p>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-xs text-muted-foreground">Butuh contoh struktur kolom?</span>
+            <Button type="button" variant="outline" size="sm" onClick={() => unduhTemplateCsv(type)}>
+                <Download aria-hidden="true" className="mr-1.5 h-3.5 w-3.5" />
+                Unduh Template CSV
+            </Button>
+        </div>
         <div className="space-y-2">
             <label htmlFor={inputId} className="text-sm font-medium">Berkas CSV</label>
             <input id={inputId} type="file" accept=".csv,text/csv" disabled={busy} onChange={chooseFile}

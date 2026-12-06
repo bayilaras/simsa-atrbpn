@@ -33,6 +33,7 @@ function show({ route = '/', expanded = true } = {}) {
     return render(<MemoryRouter initialEntries={[route]}><SidebarProvider defaultOpen={expanded}><AppSidebar /><RouteControl /></SidebarProvider></MemoryRouter>)
 }
 beforeEach(() => {
+    window.localStorage.clear()
     state.role = 'super_admin'
     perlu.total = 0
     perlu.opsi.length = 0
@@ -203,5 +204,37 @@ describe('sidebar task groups', () => {
         show({ route: '/surat/keluar' })
         expect(persetujuan.opsi.at(-1)).toEqual({ enabled: false })
         expect(screen.getByRole('link', { name: 'Surat Keluar', exact: true })).toHaveAttribute('href', '/surat/keluar')
+    })
+
+    it('menyediakan Mode ringkas (4 menu) untuk admin dan menyembunyikan menu lanjutan sampai dibuka lagi', () => {
+        state.role = 'admin_unit'
+        persetujuan.total = 4
+        perlu.total = 2
+        const pertama = show({ route: '/' })
+
+        const toggle = screen.getByRole('button', { name: 'Mode ringkas (4 menu)' })
+        expect(toggle).toHaveAttribute('aria-pressed', 'false')
+        fireEvent.click(toggle)
+
+        expect(screen.getByRole('button', { name: 'Tampilkan semua menu' })).toHaveAttribute('aria-pressed', 'true')
+        expect(screen.getByRole('link', { name: 'Surat Masuk', exact: true })).toBeVisible()
+        expect(screen.getByRole('link', { name: 'Surat Keluar (4 menunggu keputusan Anda)' })).toBeVisible()
+        expect(screen.getByRole('link', { name: 'Lacak Surat (2 perlu dilengkapi)' })).toBeVisible()
+        expect(screen.getByRole('link', { name: 'Distribusi', exact: true })).toBeVisible()
+        expect(screen.getByRole('link', { name: 'Arsip Aktif', exact: true })).toHaveAttribute('href', '/arsip/masuk')
+        expect(screen.queryByRole('button', { name: 'Siklus Hidup Arsip', exact: true })).toBeNull()
+        pertama.unmount()
+
+        // Preferensi tersimpan lintas mount, dan bisa dikembalikan ke semua menu.
+        const kedua = show({ route: '/' })
+        const bukaSemua = screen.getByRole('button', { name: 'Tampilkan semua menu' })
+        fireEvent.click(bukaSemua)
+        expect(screen.getByRole('button', { name: 'Siklus Hidup Arsip', exact: true })).toBeInTheDocument()
+        kedua.unmount()
+
+        // Staf baca-saja tidak menampilkan tombol Mode ringkas.
+        state.role = 'staff'
+        show({ route: '/' })
+        expect(screen.queryByRole('button', { name: /Mode ringkas|Tampilkan semua menu/ })).toBeNull()
     })
 })

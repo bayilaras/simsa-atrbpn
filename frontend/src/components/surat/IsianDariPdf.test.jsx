@@ -49,6 +49,9 @@ describe('panel Isi dari berkas PDF', () => {
         tampil({ status, terbaca: hasil })
         expect(screen.getByRole('status')).toHaveTextContent(pesan)
         expect(screen.getByRole('status')).toHaveTextContent('Isi formulir seperti biasa.')
+        if (status === 'tanpa-teks') {
+            expect(screen.getByRole('status')).toHaveTextContent('Searchable PDF / OCR')
+        }
         expect(screen.queryByRole('button', { name: 'Isi formulir' })).toBeNull()
     })
 
