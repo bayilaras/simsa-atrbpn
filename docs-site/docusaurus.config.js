@@ -25,6 +25,8 @@ const config = {
     locales: ['id'],
   },
 
+  plugins: ['./plugins/local-search'],
+
   presets: [
     [
       'classic',
@@ -64,6 +66,20 @@ const config = {
             label: 'Panduan',
           },
           {
+            to: '/mulai-cepat',
+            label: 'Mulai Cepat 5 Menit',
+            position: 'left',
+          },
+          {
+            to: '/pemecahan-masalah',
+            label: 'FAQ & Kendala',
+            position: 'left',
+          },
+          {
+            type: 'search',
+            position: 'right',
+          },
+          {
             href: 'https://simsa-frontend.vercel.app',
             label: 'Buka SIMSA',
             position: 'right',
@@ -77,14 +93,17 @@ const config = {
             title: 'Panduan',
             items: [
               { label: 'Selamat Datang', to: '/' },
+              { label: 'Mulai Cepat 5 Menit', to: '/mulai-cepat' },
               { label: 'Surat Masuk', to: '/manajemen-surat/surat-masuk' },
               { label: 'Arsip Aktif', to: '/siklus-arsip/arsip-aktif' },
             ],
           },
           {
-            title: 'Akses',
+            title: 'Bantuan',
             items: [
-              { label: 'Login Google', to: '/akses-simsa/login-google' },
+              { label: 'FAQ & Pemecahan Masalah', to: '/pemecahan-masalah' },
+              { label: 'Kamus Istilah', to: '/glosarium' },
+              { label: 'Perubahan Desember 2026', to: '/perubahan-desember-2026' },
               { label: 'Role & Hak Akses', to: '/tutorial-dasar/role-hak-akses' },
             ],
           },
@@ -98,7 +117,7 @@ const config = {
             ],
           },
         ],
-        copyright: `© ${new Date().getFullYear()} Kementerian Agraria dan Tata Ruang / BPN — SIMSA v1.0.0`,
+        copyright: `© ${new Date().getFullYear()} Kementerian Agraria dan Tata Ruang / BPN — SIMSA (Aplikasi Internal Ditjen PTPP)`,
       },
       prism: {
         theme: prismThemes.github,

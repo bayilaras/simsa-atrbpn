@@ -27,13 +27,14 @@ Admin membuka **Manajemen Surat → Surat → Surat Masuk** atau **Surat Keluar*
 
 *Contoh tampilan: dialog Impor dari Google Sheets meminta tautan lembar kerja.*
 
-Jika sudah memiliki daftar dalam CSV atau Excel (.xlsx):
+Jika sudah memiliki daftar dalam CSV, Excel (`.xlsx`), atau **berkas ekspor register dari SRIKANDI**:
 
 1. Buka daftar surat yang sesuai. Super Admin memilih **satu unit kerja**, bukan Semua Unit Kerja (selama Semua Unit Kerja terpilih, tombol impor nonaktif).
-2. Klik **Impor CSV/XLSX**, pilih **Berkas CSV atau XLSX**, lalu **Pratinjau**. Untuk XLSX dengan beberapa lembar, pilih lembar kerja lalu **Pratinjau** lagi.
-3. Periksa pemetaan kolom, contoh baris, dan kotak peringatan bila ada. Pratinjau memeriksa setiap baris seperti impor dan menyebut baris yang akan ditolak beserta alasannya. Judul kolom dikenali seperti impor Google Sheets; bila kolom wajib belum ditemukan, perbaiki judul pada berkas sumber.
-4. Klik **Impor**. Berkas panjang diimpor per bagian; periksa hasil sebelum mengulang. Baris yang berhasil tetap tersimpan walaupun baris lain gagal, dan baris yang sudah tersimpan dikenali sebagai duplikat saat impor ulang.
-5. Periksa **Rincian hasil impor per baris** (filter "Perlu dicek" menampilkan baris yang ganda di sumber, cocok dengan surat yang sudah dihapus, atau ditolak, beserta alasannya) atau simpan dengan **Unduh laporan (CSV)**, lalu perbaiki baris yang ditolak pada sumbernya.
+2. Klik **Impor CSV/XLSX**. Jika belum punya contoh format, klik **Unduh Template CSV** di dalam dialog untuk mendapatkan berkas contoh siap isi.
+3. Pilih **Berkas CSV atau XLSX**, lalu klik **Pratinjau**. Untuk XLSX dengan beberapa lembar, pilih lembar kerja lalu **Pratinjau** lagi.
+4. Periksa pemetaan kolom, contoh baris, dan kotak peringatan bila ada. SIMSA **otomatis mengenali judul kolom ekspor SRIKANDI** (seperti *Nomor Naskah*, *Tanggal Naskah*, *Tanggal Registrasi*, *Jenis Naskah Dinas*, *Sifat Naskah*, *Instansi Pengirim*, *Tujuan Naskah*, *Hal Naskah*, dan *Kode Klasifikasi Arsip*) maupun judul standar Google Sheets. Pratinjau memeriksa setiap baris seperti impor dan menyebut baris yang akan ditolak beserta alasannya.
+5. Klik **Impor**. Berkas panjang diimpor per bagian; periksa hasil sebelum mengulang. Baris yang berhasil tetap tersimpan walaupun baris lain gagal, dan baris yang sudah tersimpan dikenali sebagai duplikat saat impor ulang.
+6. Periksa **Rincian hasil impor per baris** (filter "Perlu dicek" menampilkan baris yang ganda di sumber, cocok dengan surat yang sudah dihapus, atau ditolak, beserta alasannya) atau simpan dengan **Unduh laporan (CSV)**, lalu perbaiki baris yang ditolak pada sumbernya.
 
 Pada surat masuk, kolom Sifat Surat sekaligus menjadi klasifikasi keamanan. Baris bersifat **Rahasia** atau **Sangat Rahasia** hanya dapat diimpor oleh Super Admin. Bila Admin Unit Kerja, Admin Dirjen, atau Admin Sesditjen mengimpornya, baris itu ditolak dengan keterangan "Klasifikasi keamanan melebihi kewenangan pengguna…" dan baris lain tetap tersimpan. Minta Super Admin mengimpor atau mencatat surat tersebut.
 
@@ -52,7 +53,7 @@ Tanggal selalu dibaca dengan urutan **hari, bulan, tahun**: `03/11/2026`, `3-11-
 Pilih alur sesuai sumber data:
 
 - **Surat yang sudah tercatat:** buka detail surat yang selesai diproses, lalu **Arsipkan**. Isi Nomor Berkas, uraian, klasifikasi/JRA yang sesuai, item, jumlah, serta **No. Filing Cabinet**, **No. Laci**, dan **No. Folder** sesuai lokasi fisik. Bila daftar lokasi sudah dibuat, pilih juga **Lokasi Simpan** (gedung, ruang, rak, atau boks). Surat keluar harus disetujui admin lain sebelum dapat diarsipkan. Pengarsipan bersifat permanen: surat terkunci, berkas PDF tidak dapat lagi ditambahkan dari halaman surat, dan arsip tidak dapat dihapus, sehingga lengkapi hasil pindai sebelum mengarsipkan dan centang pernyataan di dialog sebelum **Simpan Arsip**.
-- **Daftar arsip yang sudah ada:** buka **Siklus Hidup Arsip → Arsip Aktif → Arsip Surat Masuk** atau **Arsip Surat Keluar**, pilih unit kerja, lalu **Impor CSV**. Kolom utama: `Nomor Berkas`, `Tanggal`, `Uraian`, `Jenis Arsip`; isi jenis dengan `masuk` atau `keluar`. Tanggal ditulis dengan urutan hari, bulan, tahun seperti pada impor surat. Pemisah kolom boleh koma, titik koma, atau tab, dan CSV biasa dari Excel dapat dibaca; maksimal 1.000 rekod dan 4 MiB per berkas. Klik **Pratinjau**, perbaiki baris yang ditolak pada CSV sumber, centang pernyataan bahwa impor ini permanen, lalu **Impor data valid**. Arsip yang diimpor tidak dapat dihapus dari aplikasi dan impor tidak dapat dibatalkan.
+- **Daftar arsip yang sudah ada:** buka **Siklus Hidup Arsip → Arsip Aktif → Arsip Surat Masuk** atau **Arsip Surat Keluar**, pilih unit kerja, lalu **Impor CSV** (tombol **Unduh Template CSV** tersedia langsung di dalam dialog). Kolom utama: `Nomor Berkas`, `Tanggal`, `Uraian`, `Jenis Arsip`; isi jenis dengan `masuk` atau `keluar`. Tanggal ditulis dengan urutan hari, bulan, tahun seperti pada impor surat. Pemisah kolom boleh koma, titik koma, atau tab, dan CSV biasa dari Excel dapat dibaca; maksimal 1.000 rekod dan 4 MiB per berkas. Klik **Pratinjau**, perbaiki baris yang ditolak pada CSV sumber, centang pernyataan bahwa impor ini permanen, lalu **Impor data valid**. Arsip yang diimpor tidak dapat dihapus dari aplikasi dan impor tidak dapat dibatalkan.
 
 Isi `Jenis Arsip` dengan `lainnya` untuk dokumen yang bukan surat (SK, laporan, notula, berkas kegiatan). Lokasi fisik ikut diimpor dari kolom **No. Filing Cabinet**, **No. Laci**, **No. Folder**, dan **Kode Lokasi Simpan** bila ada. Buat lokasinya lebih dahulu di **Layanan & Fisik → Lokasi Simpan**: kode yang tidak ditemukan di unit itu membuat barisnya ditolak. Kolom lain yang tidak dikenali tidak disimpan; catatan tambahan dapat ditaruh di `Keterangan`.
 
@@ -76,4 +77,4 @@ Gunakan tata naskah dinas, klasifikasi arsip, JRA, serta klasifikasi keamanan da
 
 Kewajiban instansi menerapkan SRIKANDI tetap berlaku dalam lingkup [Peraturan ANRI Nomor 4 Tahun 2021, Pasal 2–3](https://jdih.anri.go.id/storage/rules/January2024/GfOD5OlHAJWvwmMcHY4O.pdf). Hal itu dibedakan dari aktivasi konektor API di SIMSA. SIMSA membantu inventaris internal dan tidak dinyatakan menggantikan SRIKANDI. Integrasi atau migrasi mengikuti mekanisme resmi instansi; status konektor nonaktif bukan pembebasan kewajiban instansi.
 
-Untuk langkah lanjutan, buka menu **Panduan** di aplikasi atau [Panduan Pengguna Lengkap](./panduan-pengguna.md).
+Untuk ringkasan 4 menu harian tata usaha, baca [Mulai Cepat 5 Menit](./mulai-cepat.md). Untuk langkah lanjutan, buka menu **Panduan** di aplikasi atau [Panduan Pengguna Lengkap](./panduan-pengguna.md).

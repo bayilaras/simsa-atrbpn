@@ -13,7 +13,7 @@ Panduan lengkap cara mengelola surat masuk di SIMSA.
 
 ### Langkah 2: Lihat Daftar Surat
 
-Kamu akan melihat tabel daftar surat masuk:
+Anda akan melihat tabel daftar surat masuk:
 
 [![Halaman daftar Surat Masuk](/img/panduan/surat-masuk-daftar.png)](/img/panduan/surat-masuk-daftar.png)
 
@@ -67,7 +67,7 @@ Form terbagi menjadi beberapa bagian:
 | **Tanggal Diterima** | Tanggal surat sampai di kantor. Saat menambah surat terisi tanggal hari ini; ubah bila surat diterima di hari lain. Tidak boleh setelah hari ini atau sebelum Tanggal Surat. Boleh dikosongkan; surat yang dicatat sebelum isian ini ada belum punya tanggal diterima | ❌ |
 | **No. Agenda** | Hanya saat menambah surat. Kosongkan (tertulis *Otomatis*) untuk nomor agenda otomatis; di bawahnya tampil *Nomor otomatis berikutnya: N*. Isi bila ingin melanjutkan nomor dari buku agenda kantor. Nomor milik surat yang sudah dihapus boleh dipakai lagi | ❌ |
 | **Perihal** | Subjek / topik surat | ✅ |
-| **Nomor Referensi (surat kita)** | Diisi bila surat ini membalas surat keluar unit kamu. Hanya ada saat menambah surat | ❌ |
+| **Nomor Referensi (surat kita)** | Diisi bila surat ini membalas surat keluar unit Anda. Hanya ada saat menambah surat | ❌ |
 | **Dari (Pengirim)** | Nama instansi / perorangan pengirim | ✅ |
 | **Kepada (Penerima)** | Unit kerja / pejabat penerima | ✅ |
 | **Keterangan** | Pilihan keterangan, misalnya Tembusan | ❌ |
@@ -78,7 +78,7 @@ Form terbagi menjadi beberapa bagian:
 
 [![Form Tambah Surat Masuk yang sudah diisi](/img/panduan/surat-masuk-tambah.png)](/img/panduan/surat-masuk-tambah.png)
 
-*Contoh tampilan: form Tambah Surat Masuk yang sudah diisi. Tombol Batal dan Simpan ada di bagian bawah.*
+*Contoh tampilan: form Tambah Surat Masuk yang sudah diisi. Tombol Batal, Simpan, dan Simpan & Arsipkan ada di bagian bawah.*
 
 :::tip Tampilan Form Tambah Surat Masuk
 Form ini berisi lima bagian bernomor:
@@ -88,7 +88,7 @@ Form ini berisi lima bagian bernomor:
 4. **Klasifikasi Arsip**
 5. **Lampiran Dokumen** (Link Dokumen dan Upload Berkas)
 
-Tombol **"Batal"** dan **"Simpan"** ada di bagian bawah. Bagian Lampiran Dokumen hanya tampil bila penyimpanan berkas sudah disiapkan operator.
+Tombol **"Batal"**, **"Simpan"**, dan **"Simpan & Arsipkan"** ada di bagian bawah. Bagian Lampiran Dokumen hanya tampil bila penyimpanan berkas sudah disiapkan operator.
 :::
 
 ### Mengisi Form dari Berkas PDF (Bila Tersedia)
@@ -97,14 +97,14 @@ Bila operator mengaktifkan fitur ini, di atas form tampil kotak **Punya PDF sura
 
 1. Klik **Pilih berkas PDF**, lalu pilih PDF surat. Berkas yang sama menjadi lampiran surat.
 2. Tunggu tulisan *Membaca isian dari berkas…* selesai. Kotak itu lalu menampilkan **Isian terbaca dari berkas**: Jenis Surat, Nomor Surat, Tanggal Surat, Perihal, Dari (Pengirim), dan Kepada (Penerima) yang ditemukan.
-3. Periksa isinya, lalu klik **Isi formulir**. Hanya isian yang masih kosong yang diisi; isian yang sudah kamu ketik tidak diubah.
+3. Periksa isinya, lalu klik **Isi formulir**. Hanya isian yang masih kosong yang diisi; isian yang sudah Anda ketik tidak diubah.
 4. Periksa kembali form, lengkapi isian lain, lalu simpan seperti biasa.
 
 Hal yang perlu diketahui:
 
-- **Sifat Surat tidak pernah diisi dari berkas.** Sifat menentukan siapa yang boleh membuka surat, jadi tetap kamu pilih sendiri.
+- **Sifat Surat tidak pernah diisi dari berkas.** Sifat menentukan siapa yang boleh membuka surat, jadi tetap Anda pilih sendiri.
 - Hasil baca adalah usulan. Nomor, tanggal, atau nama yang terbaca bisa keliru; cocokkan dengan suratnya sebelum menyimpan.
-- PDF hasil pindai (foto atau scan tanpa teks) tidak dapat dibaca. Tampil keterangan *Berkas ini tidak memuat teks yang dapat dibaca*; isi form seperti biasa, berkasnya tetap dapat dilampirkan.
+- **PDF hasil pindai (foto atau scan tanpa teks)** tidak dapat dibaca otomatis. Tampil keterangan bahwa berkas tidak memuat teks beserta **tips mengaktifkan Searchable PDF / OCR** di pengaturan scanner kantor agar pindaian berikutnya langsung terbaca otomatis. Untuk berkas sekarang, tetap isi formulir seperti biasa dan lampirkan berkasnya.
 - Fitur ini hanya ada saat menambah surat, tidak saat mengedit.
 
 ### Langkah 3: Lampiran (Opsional)
@@ -113,13 +113,15 @@ Hal yang perlu diketahui:
 2. Berkas yang didukung hanya **PDF**, satu berkas per surat. Saat menyimpan, kemajuan unggah tampil di bilah tombol, misalnya *Mengunggah berkas: 45%*, lalu *Berkas terunggah. Menyimpan surat…*. Bila unggahan melewati batas waktu, periksa koneksi, kecilkan ukuran PDF (misalnya dengan fitur kompres PDF), pilih ulang berkasnya, lalu simpan kembali.
 3. Di bagian ini tertulis *Catatan: Link dokumen dan berkas tidak wajib diisi.* Selama keduanya masih kosong, tampil juga petunjuk *Surat dapat disimpan tanpa lampiran; hasil pindai dapat ditambahkan nanti lewat menu Edit Surat.*
 
-### Langkah 4: Simpan
+### Langkah 4: Simpan (atau Simpan & Arsipkan dalam 1 Langkah)
 
 1. Periksa kembali semua data yang sudah diisi.
-2. Klik tombol **"Simpan"**.
+2. Pilih tombol simpan sesuai kebutuhan:
+   - **Simpan** — menyimpan surat masuk lalu kembali ke daftar surat.
+   - **Simpan & Arsipkan** *(hemat klik)* — menyimpan surat masuk lalu **langsung membuka halaman detail beserta dialog Arsipkan Surat** sehingga Anda bisa langsung mengarsipkannya dalam satu alur tanpa harus mencari surat itu lagi di daftar.
 3. Bila **Disposisi ke** belum diisi, SIMSA bertanya **Simpan tanpa disposisi?**. Pilih **Simpan tanpa disposisi** untuk tetap menyimpan, atau **Kembali ke formulir** untuk mengisi disposisi.
 4. Bila **No. Agenda** yang diisi lebih dari 100 di atas nomor otomatis berikutnya, SIMSA bertanya **Simpan dengan nomor ini?**, karena nomor otomatis berikutnya akan melanjutkan dari angka itu dan tidak dapat diturunkan lagi. Pilih **Ubah nomor** bila salah ketik.
-5. Jika berhasil, tampil pesan *Berhasil! Surat masuk telah disimpan ke sistem.* dan surat baru muncul di daftar.
+5. Jika berhasil, tampil pesan *Berhasil! Surat masuk telah disimpan ke sistem.* dan surat baru tersimpan.
 
 Isian boleh memuat tanda kurung sudut, misalnya `Luas < 5 ha` atau alamat email di dalam tanda kurung sudut; teks disimpan seperti diketik dan hanya tag HTML yang dibuang. Baris baru pada perihal tetap tampil di halaman detail.
 
@@ -164,7 +166,7 @@ Halaman **Detail Surat Masuk** menampilkan informasi surat, pratinjau berkas, pa
 | Tombol | Fungsi | Akses |
 |--------|--------|-------|
 | **Edit** | Ubah data surat | Super Admin, Admin Unit Kerja |
-| **Tindak Lanjut** | Menu berisi **Saya Balas**, **Buat Nota Dinas**, **Buat ND Penjelas**, **Disposisi ke Direktorat**, **Terima Disposisi**, **Penyelesaian**, dan **Tautkan ke Rangkaian**. Pilihan yang tampil mengikuti kewenangan kamu atas surat itu | Sesuai kewenangan |
+| **Tindak Lanjut** | Menu berisi **Saya Balas**, **Buat Nota Dinas**, **Buat ND Penjelas**, **Disposisi ke Direktorat**, **Terima Disposisi**, **Penyelesaian**, dan **Tautkan ke Rangkaian**. Pilihan yang tampil mengikuti kewenangan Anda atas surat itu | Sesuai kewenangan |
 | **Arsipkan** | Pindahkan ke arsip | Super Admin, Admin Unit Kerja |
 | **Cetak Disposisi** | Buka Lembar Disposisi di tab baru untuk dicetak dan dilampirkan pada surat fisik | Semua yang dapat membuka surat |
 
@@ -178,13 +180,13 @@ Pada menu **Tindak Lanjut**, **Buat Nota Dinas** bekerja seperti **Saya Balas**:
 
 ### Jika Tampil "Perlu persetujuan akses"
 
-Surat berkelas Terbatas tetap tampil di daftar, tetapi isinya baru dapat dibuka setelah permohonan akses kamu disetujui Super Admin. Surat Rahasia atau Sangat Rahasia tidak tampil bagi Admin Unit Kerja, Admin Dirjen, atau Admin Sesditjen tanpa persetujuan akses rekod. Halaman detail lalu menampilkan judul **Perlu persetujuan akses** beserta nomor dan perihal surat.
+Surat berkelas Terbatas tetap tampil di daftar, tetapi isinya baru dapat dibuka setelah permohonan akses Anda disetujui Super Admin. Surat Rahasia atau Sangat Rahasia tidak tampil bagi Admin Unit Kerja, Admin Dirjen, atau Admin Sesditjen tanpa persetujuan akses rekod. Halaman detail lalu menampilkan judul **Perlu persetujuan akses** beserta nomor dan perihal surat.
 
 1. Klik **Minta Akses**. Halaman permohonan terbuka dengan surat itu sudah terpilih.
 2. Pilih mode akses, tulis tujuan kedinasan, lalu kirim.
 3. Pantau statusnya di menu **Persetujuan Akses Arsip**.
 
-Memilih **Edit Surat** pada surat seperti ini juga membawa kamu ke halaman yang sama. Bila yang tampil **Surat Tidak Ditemukan**, surat itu milik unit lain, berada di atas kewenangan kelas peran kamu, atau memang tidak ada. Langkah lengkapnya ada di [Persetujuan Akses](../administrasi/persetujuan-akses.md).
+Memilih **Edit Surat** pada surat seperti ini juga membawa Anda ke halaman yang sama. Bila yang tampil **Surat Tidak Ditemukan**, surat itu milik unit lain, berada di atas kewenangan kelas peran Anda, atau memang tidak ada. Langkah lengkapnya ada di [Persetujuan Akses](../administrasi/persetujuan-akses.md).
 
 ---
 
@@ -208,7 +210,7 @@ Klik **Tindak Lanjut**, lalu pilih **Saya Balas**.
 
 ### Langkah 3: Form Otomatis Terisi
 
-Kamu akan diarahkan ke form **Tambah Surat Keluar** dengan data otomatis terisi:
+Anda akan diarahkan ke form **Tambah Surat Keluar** dengan data otomatis terisi:
 
 | Kolom | Isi Otomatis |
 |-------|-------------|
@@ -235,7 +237,7 @@ Setelah disimpan, status surat masuk otomatis berubah menjadi **"Sudah Dibalas"*
 
 Bila tanggal surat diubah ke tahun lain, formulir menulis *Tahun berubah. Surat akan mendapat nomor agenda baru di tahun …; nomor surat yang dibuat otomatis ikut diperbarui.* Nomor surat yang diketik sendiri tidak berubah.
 
-Bila surat sudah diubah orang lain sejak kamu membukanya, penyimpanan ditolak dengan pesan *Data ini sudah diubah pengguna lain sejak Anda membukanya. Muat ulang halaman untuk melihat perubahan terbaru, lalu ulangi perubahan Anda.* Klik **Muat ulang**, lalu ulangi perubahan.
+Bila surat sudah diubah orang lain sejak Anda membukanya, penyimpanan ditolak dengan pesan *Data ini sudah diubah pengguna lain sejak Anda membukanya. Muat ulang halaman untuk melihat perubahan terbaru, lalu ulangi perubahan Anda.* Klik **Muat ulang**, lalu ulangi perubahan.
 
 Sifat Rahasia atau Sangat Rahasia yang sudah tersimpan boleh dipertahankan. Bila diganti lalu disimpan, sifat itu hanya dapat dipilih kembali oleh Super Admin.
 
@@ -251,7 +253,7 @@ Bila surat sudah menjadi bagian dari rangkaian, perubahan nomor, perihal, atau s
 
 Bila surat ternyata sudah dihapus orang lain, tampil *Surat tidak ditemukan atau sudah dihapus. Muat ulang daftar.*
 
-> ⚠️ **Perhatian:** Surat yang dihapus hilang dari semua daftar dan hanya dapat dipulihkan oleh Super Admin. Pastikan kamu yakin sebelum menghapus.
+> ⚠️ **Perhatian:** Surat yang dihapus hilang dari semua daftar dan hanya dapat dipulihkan oleh Super Admin. Pastikan Anda yakin sebelum menghapus.
 
 ---
 

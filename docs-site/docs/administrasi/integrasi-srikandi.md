@@ -1,12 +1,22 @@
 # ☁️ Integrasi SRIKANDI
 
+:::info Untuk pegawai tata usaha & admin unit
+Halaman ini adalah **panel teknis khusus administrator sistem** dan saat ini **nonaktif** pada penerapan produksi.
+
+Jika Anda ingin memindahkan daftar surat dari SRIKANDI ke SIMSA tanpa mengetik ulang, Anda **tidak memerlukan halaman ini** — cukup ekspor daftar naskah dari SRIKANDI ke format **CSV atau Excel (`.xlsx`)**, lalu impor lewat tombol **Impor CSV/XLSX** di halaman [Surat Masuk](/manajemen-surat/surat-masuk) atau [Surat Keluar](/manajemen-surat/surat-keluar). SIMSA sudah otomatis mengenali judul kolom standar ekspor SRIKANDI. Lihat [langkah impor di Mulai Inventaris Internal](/mulai-inventaris-internal#2-catat-surat-atau-impor-daftar-yang-sudah-ada).
+:::
+
 Halaman **Integrasi SRIKANDI** adalah panel operasional outbox SIMSA. Halaman ini tidak mengaktifkan integrasi secara otomatis dan tidak menggantikan SRIKANDI.
 
 Inventaris metadata dan arsip fisik dapat digunakan tanpa mengaktifkan konektor API ini. Kewajiban instansi menerapkan SRIKANDI tetap berlaku dan dibedakan dari aktivasi konektor SIMSA; label internal bukan pengecualian. Integrasi atau migrasi mengikuti mekanisme resmi instansi. Lihat [Profil Aplikasi Internal](/profil-aplikasi-internal).
 
+---
+
+## Bagian Khusus Administrator Sistem (Teknis)
+
 > Outbound harus tetap nonaktif sampai endpoint, autentikasi, kontrak payload, field ACK, dan ID resmi telah disahkan serta diuji di sandbox bersama pengelola SRIKANDI.
 
-## Status konfigurasi
+### Status konfigurasi
 
 Empat indikator ditampilkan tanpa membocorkan endpoint atau kredensial:
 
@@ -20,7 +30,7 @@ boleh diaktifkan dengan `SRIKANDI_PRODUCER_ENABLED=true`, profil
 `simsa-record-v1`, nama event surat masuk/keluar dari kontrak resmi, serta versi
 kontrak yang sama. Pengiriman jaringan tetap memerlukan `SRIKANDI_ENABLED=true`.
 
-## Status outbox
+### Status outbox
 
 | Status | Arti |
 |---|---|
@@ -32,7 +42,7 @@ kontrak yang sama. Pengiriman jaringan tetap memerlukan `SRIKANDI_ENABLED=true`.
 
 HTTP 2xx saja tidak pernah dianggap sebagai bukti sinkronisasi. Status berhasil hanya diberikan setelah ACK dan ID resmi sesuai kontrak tervalidasi.
 
-## Operasi administrator
+### Operasi administrator
 
 - Gunakan filter unit dan status untuk memeriksa queue.
 - **Kirim** memproses satu pesan dengan idempotency key yang sama.
@@ -42,7 +52,7 @@ HTTP 2xx saja tidak pernah dianggap sebagai bukti sinkronisasi. Status berhasil 
 
 Setiap enqueue, claim, keberhasilan, retry, dead-letter, dan manual retry dicatat pada audit append-only dalam transaksi yang sama dengan perubahan status.
 
-## Syarat kondisional sebelum mengaktifkan outbound
+### Syarat kondisional sebelum mengaktifkan outbound
 
 Daftar ini memblokir aktivasi connector SRIKANDI, bukan penggunaan profil internal inti. Bila tidak ada mandat integrasi, pertahankan outbound nonaktif.
 

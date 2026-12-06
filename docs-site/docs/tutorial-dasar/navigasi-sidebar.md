@@ -1,6 +1,6 @@
 # 🧭 Navigasi Sidebar
 
-Sidebar adalah menu navigasi utama di sisi kiri layar SIMSA. Dari sini kamu bisa mengakses semua fitur yang tersedia.
+Sidebar adalah menu navigasi utama di sisi kiri layar SIMSA. Dari sini Anda bisa mengakses semua fitur yang tersedia, atau mengaktifkan **Mode ringkas (4 menu)** agar layar hanya menampilkan menu kerja harian.
 
 ---
 
@@ -58,11 +58,26 @@ Tautan **📖 Panduan** ada di bagian bawah sidebar.
 
 ---
 
+## Mode Ringkas (4 Menu Harian)
+
+Bagi **Admin Unit Kerja** dan **Super Admin**, di bagian atas sidebar tersedia tombol 1-klik **Mode ringkas (4 menu)** untuk menyederhanakan tampilan menu agar tidak terlalu penuh:
+
+1. Klik **Mode ringkas (4 menu)** di bagian atas sidebar.
+2. Sidebar otomatis menyembunyikan menu lanjutan dan hanya menampilkan menu kerja harian: **Beranda (Dashboard)**, **Surat** (Surat Masuk, Surat Keluar, Lacak Surat), **Distribusi**, dan **Arsip Aktif**.
+3. Pilihan ini tersimpan otomatis di peramban Anda (tetap ringkas saat halaman dimuat ulang).
+4. Kapan saja Anda memerlukan menu lain (seperti Dosir, Lokasi Simpan, Laporan, atau Administrasi), klik tombol **Tampilkan semua menu** di tempat yang sama.
+
+:::tip Cocok untuk pegawai baru & tata usaha
+Gunakan Mode ringkas saat bekerja sehari-hari agar tidak bingung memilih di antara puluhan menu. Lihat juga [Mulai Cepat 5 Menit](/mulai-cepat).
+:::
+
+---
+
 ## Cara Menggunakan Sidebar
 
 ### Membuka Menu
 
-1. **Menu biasa** — Klik langsung pada nama menu, kamu akan diarahkan ke halaman tersebut.
+1. **Menu biasa** — Klik langsung pada nama menu, Anda akan diarahkan ke halaman tersebut.
 2. **Menu dengan sub-menu** (ada ikon ▼) — Klik untuk membuka/tutup sub-menu, lalu klik sub-menu yang diinginkan.
 
 ### Melipat Sidebar
@@ -92,7 +107,7 @@ Menu yang ditandai 🔒 **hanya tersedia** untuk Super Admin:
 
 Akun lama Admin Dirjen dan Admin Sesditjen melihat menu yang sama dengan Admin Unit Kerja. Akun lama Staff dan Auditor hanya melihat Dashboard, Surat, Arsip Aktif, Layanan Arsip, Laporan, Formulir, Persetujuan Akses Arsip, dan Pengaturan (tab Profil dan Preferensi); Auditor lama juga melihat Tata Kelola Retensi.
 
-> 💡 Jika kamu tidak melihat menu tertentu di sidebar, artinya role kamu tidak memiliki akses ke menu tersebut.
+> 💡 Jika Anda tidak melihat menu tertentu di sidebar, pastikan Anda tidak sedang dalam **Mode ringkas (4 menu)**; jika masih tidak muncul, berarti peran akun Anda tidak memiliki akses ke menu tersebut atau modulnya nonaktif.
 
 ---
 
@@ -115,7 +130,7 @@ Akun lama Admin Dirjen dan Admin Sesditjen melihat menu yang sama dengan Admin U
 
 - Menu yang sedang **aktif** (halaman yang sedang dibuka) akan ditandai dengan **highlight** berwarna.
 - Bagi Super Admin dan Admin Unit Kerja, sub-menu **Lacak Surat** menampilkan angka bila ada surat yang perlu dilengkapi.
-- Sub-menu **Surat Keluar** menampilkan angka bila ada surat keluar yang menunggu keputusan kamu sebagai penyetuju. Menu ini tetap membuka daftar lengkap surat keluar.
+- Sub-menu **Surat Keluar** menampilkan angka bila ada surat keluar yang menunggu keputusan Anda sebagai penyetuju. Menu ini tetap membuka daftar lengkap surat keluar.
 
 ---
 

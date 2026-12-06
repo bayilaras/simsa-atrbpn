@@ -1,12 +1,12 @@
 # 🌐 Login Dengan Google
 
-Cara Login ke SIMSA menggunakan akun Google kamu.
+Cara Login ke SIMSA menggunakan akun Google Anda.
 
 ---
 
 ## Syarat:
 
-- ✅ Kamu punya akun Google aktif dengan email terverifikasi.
+- ✅ Anda punya akun Google aktif dengan email terverifikasi.
 - ✅ Bila email tersebut sudah terdaftar di SIMSA, akunnya belum dinonaktifkan.
 - ✅ Bila email belum terdaftar, login pertama membuat akun yang **menunggu persetujuan Super Admin**. Akses baru tersedia setelah disetujui (lihat [Langkah 5](#langkah-5-tunggu-persetujuan-super-admin)).
 
@@ -15,7 +15,7 @@ Cara Login ke SIMSA menggunakan akun Google kamu.
 ## Langkah 1: Buka Halaman Login
 
 1. Buka browser dan akses `https://simsa-frontend.vercel.app/`.
-2. Kamu akan melihat halaman login SIMSA.
+2. Anda akan melihat halaman login SIMSA.
 
 ---
 
@@ -38,14 +38,14 @@ Di bawah form login, terdapat pembatas **"atau"** dan tombol **"Masuk dengan Goo
 ## Langkah 3: Pilih Akun Google
 
 1. Browser akan membuka halaman autentikasi Google dan menampilkan daftar akun yang tersedia.
-2. Pilih akun yang ingin kamu gunakan untuk login.
-3. Jika diminta, masukkan password akun Google kamu.
+2. Pilih akun yang ingin Anda gunakan untuk login.
+3. Jika diminta, masukkan password akun Google Anda.
 
 ---
 
 ## Langkah 4: Login Berhasil
 
-1. Jika email Google kamu sudah terdaftar di SIMSA dan akunnya aktif, kamu akan **otomatis diarahkan ke Dashboard** SIMSA. Peran dan unit kerja akun tidak berubah.
+1. Jika email Google Anda sudah terdaftar di SIMSA dan akunnya aktif, Anda akan **otomatis diarahkan ke Dashboard** SIMSA. Peran dan unit kerja akun tidak berubah.
 2. Jika ini login Google pertama dengan email yang belum terdaftar, SIMSA membuat akun baru tanpa peran dan unit kerja. Lanjutkan ke Langkah 5.
 3. Login ditolak bila akun dinonaktifkan. Halaman masuk lalu menampilkan *Akun Anda tidak aktif atau belum disetujui. Hubungi Super Admin.*
 
@@ -56,7 +56,7 @@ Di bawah form login, terdapat pembatas **"atau"** dan tombol **"Masuk dengan Goo
 Langkah ini hanya untuk akun baru.
 
 1. SIMSA menampilkan halaman **Menunggu persetujuan administrator**. Dashboard, menu data, dan arsip belum dapat dibuka.
-2. Hubungi Super Admin dan sebutkan email Google yang kamu pakai. Super Admin memastikan langsung kepada kamu bahwa email itu milikmu, lalu menyetujui akun dengan menetapkan peran, serta unit kerja untuk **Admin Unit Kerja**. Super Admin juga melihat jumlah akun yang menunggu di samping menu **Manajemen Pengguna** dan di Dashboard, tetapi SIMSA tidak mengirim email pemberitahuan.
+2. Hubungi Super Admin dan sebutkan email Google yang Anda pakai. Super Admin memastikan langsung kepada Anda bahwa email itu milik Anda, lalu menyetujui akun dengan menetapkan peran, serta unit kerja untuk **Admin Unit Kerja**. Super Admin juga melihat jumlah akun yang menunggu di samping menu **Manajemen Pengguna** dan di Dashboard, tetapi SIMSA tidak mengirim email pemberitahuan.
 3. Setelah disetujui, sesi lama ditutup. Klik **Periksa ulang akses** atau **Keluar**, lalu masuk lagi dengan **Masuk dengan Google**.
 
 ---

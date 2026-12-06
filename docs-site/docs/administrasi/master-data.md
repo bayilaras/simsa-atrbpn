@@ -55,5 +55,5 @@ Klasifikasi arsip dan Jadwal Retensi Arsip (JRA) disimpan sebagai edisi aturan b
 
 ---
 
-> 🎉 **Selamat!** Kamu sudah selesai membaca seluruh panduan SIMSA.\
-> Jika ada pertanyaan, hubungi **Super Admin** di unit kerja kamu.
+> 🎉 **Selamat!** Anda sudah selesai membaca seluruh panduan SIMSA.\
+> Jika ada pertanyaan, buka [FAQ & Pemecahan Masalah](../pemecahan-masalah.md) atau hubungi **Super Admin** di unit kerja Anda.

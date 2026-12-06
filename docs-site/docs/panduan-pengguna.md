@@ -12,7 +12,7 @@ Panduan ini membantu pegawai mempelajari **Sistem Informasi Manajemen Surat & Ar
 
 > **Batas penggunaan:** SIMSA adalah aplikasi internal/beta untuk membantu pengelolaan administrasi dan arsip di lingkungan Direktorat Jenderal Pengadaan Tanah dan Pengembangan Pertanahan. Aplikasi ini bukan sertifikasi kepatuhan, bukan pengganti penetapan pejabat berwenang, dan bukan pengganti pemeriksaan Unit Kearsipan atau ketentuan hukum yang berlaku.
 
-Ringkasan perubahan terbaru ada di [Perubahan November 2026](./perubahan-november-2026.md).
+Ringkasan pembaruan terbaru ada di [Perubahan Desember 2026](./perubahan-desember-2026.md) (dan arsip [Perubahan November 2026](./perubahan-november-2026.md)). Untuk pegawai baru yang ingin langsung bekerja dalam 5 menit, baca [Mulai Cepat 5 Menit](./mulai-cepat.md).
 
 ## 1. Akses cepat untuk pengguna baru
 
@@ -87,6 +87,7 @@ Bila masuk dengan Google ditolak, halaman masuk menampilkan sebabnya:
 Menu dikelompokkan menjadi **Utama**, **Manajemen Surat**, **Siklus Hidup Arsip**, **Layanan & Fisik**, **Media & Autentikasi**, dan **Administrasi**. Menu yang muncul mengikuti role. Tidak munculnya sebuah menu biasanya berarti role Anda tidak memiliki akses, bukan kerusakan aplikasi.
 
 - Klik ikon menu di kiri atas untuk membuka atau melipat sidebar.
+- Bagi admin, tombol **Mode ringkas (4 menu)** di bagian atas sidebar menyederhanakan daftar menu agar hanya menampilkan pekerjaan harian (Beranda, Surat, Distribusi, Arsip Aktif); klik **Tampilkan semua menu** kapan saja untuk kembali ke tampilan lengkap.
 - Menu dengan tanda panah memiliki sub-menu.
 - Breadcrumb di atas isi halaman menunjukkan posisi Anda dan dapat diklik untuk kembali ke bagian sebelumnya.
 - Tautan **Panduan** di bagian bawah sidebar membuka pusat panduan di dalam aplikasi.
@@ -192,7 +193,7 @@ Prinsip yang harus selalu dipakai:
 
 *Contoh tampilan: panel Notifikasi yang terbuka dari ikon lonceng.*
 
-Dashboard merangkum jumlah surat, arsip, tren bulanan, aktivitas terbaru, arsip yang mendekati batas retensi, dan widget pengelolaan arsip. Super Admin dapat memilih **Semua Unit Kerja** atau unit tertentu dan membuka tab **Pengawasan**.
+Dashboard merangkum jumlah surat, arsip, tren bulanan, aktivitas terbaru, arsip yang mendekati batas retensi, dan widget pengelolaan arsip. Bagi admin dan pengguna baru, tersedia kartu **Mulai Cepat** (4 langkah harian yang bisa disembunyikan/dibuka ulang) serta pintasan cepat **Disposisi Masuk** dan **Lacak Surat**. Super Admin dapat memilih **Semua Unit Kerja** atau unit tertentu dan membuka tab **Pengawasan**.
 
 Bagi admin, bagian **Perlu ditindaklanjuti** menampilkan baris *N surat keluar menunggu keputusan Anda* dengan tombol **Tinjau surat yang menunggu** bila ada surat keluar yang diajukan kepada Anda sebagai penyetuju.
 
@@ -223,7 +224,8 @@ Untuk admin:
 2. Isi jenis dan sifat surat, nomor, tanggal surat, perihal, pengirim, penerima, disposisi bila ada, klasifikasi, dan metadata lain yang tersedia. Nomor boleh dikosongkan agar dibuat otomatis dari template unit. Sifat surat terdiri atas Biasa, Segera, Sangat Segera, Terbatas, Rahasia, Sangat Rahasia, Undangan, dan Penting. Terbatas, Rahasia, dan Sangat Rahasia adalah kelas keamanan surat: admin dapat memilih Terbatas, sedangkan sifat Rahasia dan Sangat Rahasia hanya dapat ditetapkan oleh Super Admin. Surat Terbatas, Rahasia, atau Sangat Rahasia hanya dapat dibuka atau diubah dengan persetujuan akses berjangka, juga oleh pencatatnya; ajukan persetujuan akses setelah menyimpan.
 3. **No. Agenda** boleh dikosongkan agar nomor dibuat otomatis; di bawahnya tertulis *Nomor otomatis berikutnya: N*. Isi hanya bila ingin melanjutkan nomor dari buku agenda kantor. Nomor yang sudah dipakai surat lain di unit itu pada tahun yang sama ditolak; nomor milik surat yang sudah dihapus boleh dipakai lagi. Nomor yang lebih dari 100 di atas nomor otomatis berikutnya meminta konfirmasi **Simpan dengan nomor ini?**, karena nomor otomatis sesudahnya melanjutkan dari angka itu dan tidak dapat diturunkan lagi.
 4. Isi **Link Dokumen** atau unggah berkas PDF bila ada dan fasilitas penyimpanan file tersedia. Keduanya tidak wajib; hasil pindai dapat ditambahkan nanti lewat **Edit Surat**. Link dokumen harus berupa alamat lengkap, misalnya `https://contoh.go.id/berkas`. Saat menyimpan dengan berkas PDF, kemajuan unggah tampil di bilah tombol, misalnya *Mengunggah berkas: 45%*.
-5. Periksa nomor, tanggal, pengirim, perihal, unit, dan file sebelum menyimpan. Bila nomor surat yang diketik sudah tercatat, formulir menampilkan **Nomor sudah terdaftar**; periksa apakah suratnya sama. Peringatan ini tidak menghalangi penyimpanan. Surat yang disimpan tanpa disposisi meminta konfirmasi **Simpan tanpa disposisi?**.
+5. Periksa nomor, tanggal, pengirim, perihal, unit, dan file sebelum menyimpan. Bila nomor surat yang diketik sudah tercatat, formulir menampilkan **Nomor sudah terdaftar**; periksa apakah suratnya sama. Peringatan ini tidak menghalangi penyimpanan. Jika surat langsung selesai dan ingin segera diarsipkan, klik **Simpan & Arsipkan** agar dialog **Arsipkan Surat** terbuka otomatis di halaman detail. Surat yang disimpan tanpa disposisi meminta konfirmasi **Simpan tanpa disposisi?**.
+   - Jika memakai kotak **Punya PDF suratnya?** tetapi PDF hasil pindai tidak memuat teks, SIMSA menampilkan petunjuk mengaktifkan **Searchable PDF / OCR** pada pengaturan scanner kantor agar pindaian berikutnya langsung terbaca otomatis.
 6. Bila ada isian yang ditolak, pesannya tampil di bawah isian terkait dan ringkasannya berbunyi *Surat belum dapat disimpan. Periksa isian berikut: ...*
 7. Di daftar, status surat adalah **Belum Diproses** atau **Sudah Dibalas**. Tindakan per surat ada di menu tiga titik (⋯): **Detail & File**, **Edit Surat**, **Distribusi**, **Arsipkan**, dan **Hapus Surat**. Di halaman detail, gunakan **Edit**, menu **Tindak Lanjut** (misalnya **Saya Balas** atau **Disposisi ke Direktorat**), dan **Arsipkan** sesuai kewenangan.
 
@@ -242,7 +244,7 @@ Di daftar Surat Masuk, pilihan **Urutkan** menyediakan **Terakhir dicatat**, **T
 1. Buka **Surat > Surat Keluar** lalu klik **Buat Surat Inisiatif**, atau pilih **Tindak Lanjut Surat Masuk…** dari menu panah di sampingnya.
 2. Isi jenis naskah dinas, nomor, tanggal, tujuan, perihal, klasifikasi, dan klasifikasi keamanan sesuai dokumen sumber. **No. Urut** boleh dikosongkan agar nomor dibuat otomatis, atau diisi untuk melanjutkan nomor urut dari buku agenda kantor; aturannya sama dengan No. Agenda surat masuk. Link dokumen dan berkas tidak wajib, tetapi hanya dapat ditambahkan selama surat masih draf atau ditolak, yaitu sebelum diajukan untuk persetujuan.
 3. Untuk membalas surat masuk, buka detail surat masuk, klik **Tindak Lanjut**, lalu pilih **Saya Balas** agar referensi asal tetap terhubung.
-4. Simpan surat sebagai draft, lalu buka halaman detail dan periksa seluruh metadata.
+4. Simpan surat sebagai draft, lalu buka halaman detail dan periksa seluruh metadata. Anda juga dapat menekan **Simpan & Ajukan Persetujuan** untuk menyimpan draf sekaligus langsung membuka dialog pemilihan penyetuju di halaman detail.
 5. Klik **Ajukan Persetujuan**, pilih administrator aktif lain sebagai penyetuju, isi catatan bila perlu, lalu kirim.
 6. Penyetuju yang ditunjuk membuka surat itu dari Dashboard, dari kartu *surat menunggu keputusan Anda* di halaman Surat Keluar, atau dari penyaring **Menunggu keputusan saya**, lalu memilih **Setujui** atau **Tolak**. Alasan wajib diisi saat menolak.
 7. Surat yang ditolak dapat diperbaiki dan diajukan ulang. Surat yang telah disetujui final dapat diarsipkan melalui halaman detail.
@@ -282,7 +284,7 @@ Super Admin membuka tab **Surat Terhapus** di atas daftar Surat Masuk atau Surat
 
 *Contoh tampilan: dialog Impor CSV/XLSX.*
 
-Admin dapat memilih **Impor CSV/XLSX** pada daftar Surat Masuk atau Surat Keluar. Super Admin memilih satu unit kerja terlebih dahulu. Pilih berkas `.csv` atau `.xlsx`, klik **Pratinjau** (untuk XLSX dengan beberapa lembar, pilih lembar kerja lalu **Pratinjau** lagi), periksa pemetaan kolom dan contoh baris, lalu klik **Impor**. Judul kolom dikenali seperti impor Google Sheets, misalnya `Hal` → Perihal dan `Get link` → Tautan dokumen. Maksimal 1.000 baris data dan 4 MiB per berkas; berkas panjang diimpor per bagian secara otomatis, dan baris yang sudah tersimpan dikenali sebagai duplikat saat impor ulang. Selama pemilih unit menunjukkan Semua Unit Kerja, tombol impor nonaktif.
+Admin dapat memilih **Impor CSV/XLSX** pada daftar Surat Masuk atau Surat Keluar. Super Admin memilih satu unit kerja terlebih dahulu. Anda dapat menekan **Unduh Template CSV** langsung dari dialog impor untuk melihat contoh format. Pilih berkas `.csv` atau `.xlsx` (termasuk berkas ekspor register dari **SRIKANDI**), klik **Pratinjau** (untuk XLSX dengan beberapa lembar, pilih lembar kerja lalu **Pratinjau** lagi), periksa pemetaan kolom dan contoh baris, lalu klik **Impor**. SIMSA otomatis mengenali nama kolom standar ekspor SRIKANDI (misalnya `Nomor Naskah`, `Tanggal Naskah`, `Tanggal Registrasi`, `Jenis Naskah Dinas`, `Sifat Naskah`, `Instansi Pengirim`, `Tujuan Naskah`, `Hal Naskah`, `Kode Klasifikasi Arsip`) maupun judul kolom Google Sheets seperti `Hal` → Perihal dan `Get link` → Tautan dokumen. Maksimal 1.000 baris data dan 4 MiB per berkas; berkas panjang diimpor per bagian secara otomatis, dan baris yang sudah tersimpan dikenali sebagai duplikat saat impor ulang. Selama pemilih unit menunjukkan Semua Unit Kerja, tombol impor nonaktif.
 
 Kolom **No**, **No. Agenda**, atau **Nomor Agenda** pada sumber disimpan sebagai nomor agenda surat masuk atau nomor urut surat keluar bila nomor itu belum dipakai di unit dan tahun yang sama. Pada pemetaan kolom tertulis **No. Agenda (disimpan bila belum dipakai)** atau **No. Urut (disimpan bila belum dipakai)**. Bila nomornya sudah terpakai atau bukan angka, baris tetap disimpan dengan nomor berikutnya dan keterangannya menyebut, misalnya, *Nomor agenda sumber 12 sudah dipakai; diberi nomor 57.* Karena itu, **impor register lama lebih dahulu** sebelum mencatat surat baru untuk tahun yang sama. Kolom yang dikenali tetapi tidak disimpan, misalnya **ID sumber** dan **Status sumber**, ditandai **(tidak disimpan)** pada pemetaan. Pada surat keluar, **Klasifikasi arsip** dan **Kode klasifikasi** hanya disimpan bila ada kolom **Jenis klasifikasi**, dan sebaliknya.
 
@@ -598,6 +600,8 @@ Kartu **Antrean pemindaian** menunjukkan jumlah berkas **Menunggu**, **Terlambat
 
 ## 17. Pemecahan masalah
 
+> Untuk versi ringkas yang dikelompokkan berdasarkan kendala harian (termasuk PDF hasil scan dan impor SRIKANDI), lihat halaman khusus [FAQ & Pemecahan Masalah](./pemecahan-masalah.md).
+
 | Gejala | Pemeriksaan dan tindakan |
 |---|---|
 | Tombol **Masuk dengan Google** kembali ke login/gagal | Baca pesan di halaman masuk (lihat [Login Google bila tersedia](#login-google-bila-tersedia)). Pastikan akun Google yang dipilih sama dengan email yang diprovisi. Coba jendela privat, izinkan cookie/redirect untuk domain aplikasi, lalu hubungi Super Admin bila tetap gagal. |
@@ -626,6 +630,8 @@ Kartu **Antrean pemindaian** menunjukkan jumlah berkas **Menunggu**, **Terlambat
 Saat melapor, sertakan role, unit kerja, waktu kejadian, halaman/menu, ID atau nomor rekod, langkah sebelum error, dan teks pesan error. Jangan mengirim password, OTP, token, atau seluruh dokumen sensitif.
 
 ## 18. Glosarium singkat
+
+> Versi kamus istilah yang dikelompokkan untuk pengguna awam tersedia di halaman khusus [Kamus Istilah (Glosarium)](./glosarium.md).
 
 | Istilah | Arti dalam aplikasi |
 |---|---|

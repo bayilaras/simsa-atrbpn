@@ -8,7 +8,7 @@ Panduan mengelola lokasi penyimpanan arsip fisik.
 
 ## Apa Itu Lokasi Simpan?
 
-Lokasi simpan adalah **daftar tempat penyimpanan fisik** arsip di unit kerja kamu, disusun bertingkat:
+Lokasi simpan adalah **daftar tempat penyimpanan fisik** arsip di unit kerja Anda, disusun bertingkat:
 
 - **Gedung**
 - **Ruang**
@@ -36,7 +36,7 @@ Pada setiap baris terlihat:
 | **Isi: N / kapasitas** | Khusus boks: jumlah arsip yang tertaut dibanding kapasitasnya |
 | **Arsip: N** | Tingkat lain: jumlah arsip di lokasi itu, termasuk sub-lokasinya |
 
-Angka dihitung dari arsip yang benar-benar tertaut ke lokasi itu, sesuai unit kerja dan kewenangan kelas kamu. Di layar lebar, di sampingnya tampil rincian jumlah arsip surat masuk dan arsip surat keluar.
+Angka dihitung dari arsip yang benar-benar tertaut ke lokasi itu, sesuai unit kerja dan kewenangan kelas Anda. Di layar lebar, di sampingnya tampil rincian jumlah arsip surat masuk dan arsip surat keluar.
 
 Tombol ikon **Lihat arsip di lokasi ini** membuka daftar Arsip yang sudah tersaring untuk lokasi tersebut.
 
@@ -75,7 +75,7 @@ Lokasi yang masih ditautkan arsip tidak dapat dihapus:
 
 Ikon **QR Code** pada baris lokasi menampilkan kode yang dapat diunduh lewat **Unduh Kode QR** dan ditempel pada rak atau boks. Memindai kode itu membuka halaman detail lokasi.
 
-Halaman detail menampilkan kode, jenis lokasi, unit kerja, keterangan, kapasitas, dan **Jumlah arsip (termasuk sub-lokasi)**, misalnya *4: 3 arsip surat masuk, 1 arsip surat keluar*. Dari sini kamu dapat membuka daftar arsipnya: satu tombol **Lihat arsip di lokasi ini**, atau dua tombol terpisah untuk arsip surat masuk dan arsip surat keluar bila lokasi menyimpan keduanya.
+Halaman detail menampilkan kode, jenis lokasi, unit kerja, keterangan, kapasitas, dan **Jumlah arsip (termasuk sub-lokasi)**, misalnya *4: 3 arsip surat masuk, 1 arsip surat keluar*. Dari sini Anda dapat membuka daftar arsipnya: satu tombol **Lihat arsip di lokasi ini**, atau dua tombol terpisah untuk arsip surat masuk dan arsip surat keluar bila lokasi menyimpan keduanya.
 
 ---
 

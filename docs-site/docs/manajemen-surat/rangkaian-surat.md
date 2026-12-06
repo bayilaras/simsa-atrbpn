@@ -9,7 +9,7 @@ Rangkaian Surat menyatukan surat masuk, disposisi, tindak lanjut, dan surat kelu
 *Contoh tampilan: hasil Lacak Surat dikelompokkan per rangkaian.*
 
 1. Buka **Surat ▸ Lacak Surat**. Halaman terbuka pada tab **Lacak**.
-2. Ketik nomor surat (misalnya `B-12/PTPP.1/IX/2024`) atau kata dalam perihal (minimal 3 karakter). Hasil memuat surat masuk dan surat keluar yang boleh kamu lihat beserta rangkaian tindak lanjutnya.
+2. Ketik nomor surat (misalnya `B-12/PTPP.1/IX/2024`) atau kata dalam perihal (minimal 3 karakter). Hasil memuat surat masuk dan surat keluar yang boleh Anda lihat beserta rangkaian tindak lanjutnya.
 3. Klik kartu rangkaian untuk melihat panel **Alur Surat**.
 
 Halaman Lacak Surat punya tiga tab:
@@ -17,12 +17,12 @@ Halaman Lacak Surat punya tiga tab:
 | Tab | Isi |
 |-----|-----|
 | **Lacak** | Pencarian surat masuk dan surat keluar beserta rangkaiannya |
-| **Berkas Rangkaian** | Daftar rangkaian surat yang dapat kamu lihat |
-| **Perlu Dilengkapi** | Surat dan rangkaian dalam jangkauan kamu yang rantainya belum lengkap, misalnya surat masuk yang belum ditindaklanjuti atau disposisi yang belum selesai. Bagi admin, angka pada menu **Lacak Surat** di sidebar menunjukkan jumlahnya |
+| **Berkas Rangkaian** | Daftar rangkaian surat yang dapat Anda lihat |
+| **Perlu Dilengkapi** | Surat dan rangkaian dalam jangkauan Anda yang rantainya belum lengkap, misalnya surat masuk yang belum ditindaklanjuti atau disposisi yang belum selesai. Bagi admin, angka pada menu **Lacak Surat** di sidebar menunjukkan jumlahnya |
 
 ## Daftar Perlu Dilengkapi
 
-Tab **Perlu Dilengkapi** adalah daftar kerja. Setiap baris punya tombol untuk langkah berikutnya, misalnya **Tindak Lanjut**, **Disposisi**, **Berkaskan ke Direktorat**, **Tandai Inisiatif**, atau **Tautkan**. Tombol hanya tampil bila kamu berwenang atas surat itu. Surat yang tidak boleh kamu baca tampil sebagai "Dikecualikan".
+Tab **Perlu Dilengkapi** adalah daftar kerja. Setiap baris punya tombol untuk langkah berikutnya, misalnya **Tindak Lanjut**, **Disposisi**, **Berkaskan ke Direktorat**, **Tandai Inisiatif**, atau **Tautkan**. Tombol hanya tampil bila Anda berwenang atas surat itu. Surat yang tidak boleh Anda baca tampil sebagai "Dikecualikan".
 
 ### Menandai surat masuk selesai tanpa balasan
 
@@ -38,7 +38,7 @@ Yang terjadi setelah itu:
 
 - Surat pindah ke kelompok **Siap diberkaskan**. Dari sana klik **Berkaskan ke Direktorat** bila berkasnya sudah lengkap.
 - Status surat masuk menjadi **Sudah Dibalas**, karena surat dianggap sudah ditangani.
-- Surat mendapat kode rangkaian `RS-YYYY-NNNNNN`. Catatanmu tersimpan dan tindakan ini tercatat di Audit Log.
+- Surat mendapat kode rangkaian `RS-YYYY-NNNNNN`. Catatan Anda tersimpan dan tindakan ini tercatat di Audit Log.
 - Bila ternyata surat perlu ditindaklanjuti, buka rangkaiannya dan klik **Buka Kembali**; surat tampil lagi di **Surat masuk belum ditindaklanjuti**. Mengirim disposisi atau membuat tindak lanjut juga membuka rangkaiannya kembali. Tulisan status **Sudah Dibalas** pada daftar surat tidak ikut berubah saat rangkaian dibuka kembali.
 
 Tombol **Tandai Selesai** pada baris hanya tampil bagi admin unit pemilik surat (atau Super Admin) dan hanya untuk surat yang belum punya rangkaian. Surat yang sudah punya rangkaian, misalnya karena disposisinya ditolak, ditandai selesai dari panel **Alur Surat** rangkaian itu. Mengarsipkan surat tidak mengeluarkannya dari daftar ini; surat yang sudah diarsipkan tetap dapat ditandai selesai.
@@ -59,7 +59,7 @@ Bila sebuah surat berkaitan dengan surat lain tetapi belum berada dalam satu ran
 1. Buka detail surat masuk atau surat keluar, klik **Tindak Lanjut**, lalu pilih **Tautkan ke Rangkaian**.
 2. Pada dialog **Tautkan ke Rangkaian**, pilih surat yang dirujuk surat ini, lalu klik **Tautkan**.
 
-Pilihan ini hanya tampil bila kamu berwenang atas surat itu.
+Pilihan ini hanya tampil bila Anda berwenang atas surat itu.
 
 ## Memberkaskan ke Direktorat
 1. Pastikan tidak ada disposisi terbuka dan tidak ada surat keluar draf/menunggu/ditolak di rangkaian.
