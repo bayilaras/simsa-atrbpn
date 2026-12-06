@@ -10,8 +10,8 @@ const load = async name => {
   const source = await readFile(resolve(import.meta.dirname, '../../.github/workflows', name), 'utf8');
   return { source, workflow: yaml.load(source) };
 };
-const monitor = await load('operations-monitor.yml'), recovery = await load('operations-recovery.yml');
-const cases = [['operations-monitor.yml', monitor, 'monitor'], ['operations-recovery.yml', recovery, 'recovery']];
+const monitor = await load('operations-monitor.yml'), recovery = await load('operations-recovery.yml'), fixity = await load('operations-fixity.yml');
+const cases = [['operations-monitor.yml', monitor, 'monitor'], ['operations-recovery.yml', recovery, 'recovery'], ['operations-fixity.yml', fixity, 'fixity']];
 
 for (const [name, { source, workflow }, main] of cases) {
   test(`${name}: a failed or timed-out run opens or updates the failure issue`, () => {
@@ -44,9 +44,10 @@ for (const [name, { source, workflow }, main] of cases) {
   });
 }
 
-test('the hourly monitor limits repeat comments; the daily recovery reports every failure', () => {
+test('the hourly monitor limits repeat comments; daily recovery and fixity report every failure', () => {
   assert.equal(monitor.workflow.jobs['notify-failure'].steps.at(-1).env.FAILURE_ISSUE_MIN_HOURS, '6');
   assert.equal(recovery.workflow.jobs['notify-failure'].steps.at(-1).env.FAILURE_ISSUE_MIN_HOURS, undefined);
+  assert.equal(fixity.workflow.jobs['notify-failure'].steps.at(-1).env.FAILURE_ISSUE_MIN_HOURS, undefined);
 });
 
 test('the daily recovery backup is scheduled at 22:30 WIB, after office hours', () => {
@@ -67,6 +68,11 @@ test('the Google Drive copy runs only when enabled, after a verified run, with o
     ['GDRIVE_BACKUP_CLIENT_ID', 'GDRIVE_BACKUP_CLIENT_SECRET', 'GDRIVE_BACKUP_REFRESH_TOKEN']);
   assert.match(step.run, /node scripts\/operations-offsite-drive\.mjs upload/);
   assert.equal(steps[artifact].if, 'always()');
+  // Public GitHub Actions artifacts must contain only sanitized proof/status JSON, never encrypted bundles.
+  const artifactPath = String(steps[artifact].with?.path ?? '');
+  assert.match(artifactPath, /recovery-proof\.json/);
+  assert.match(artifactPath, /recovery-status-v1\.json/);
+  assert.doesNotMatch(artifactPath, /simsa-recovery-delivery\s*$/m);
 });
 
 test('the recovery workflow passes the optional document budget settings and allows time for the default budget', () => {

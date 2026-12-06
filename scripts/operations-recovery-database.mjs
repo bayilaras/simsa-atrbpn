@@ -6,7 +6,7 @@ import { openNeonBundle,migrationManifest,loadNeonEvidenceSql,appliedMigrations 
 import { neonBackupHelperHashes } from './neon-backup.mjs';
 import { POLICY_ROLES,loadNeonGrantPolicy,verifyNeonRuntime,restoreTargetRoles } from './neon-database-policy.mjs';
 import { NEON_RESTORE_OWNERS_SQL } from './neon-backup-role.mjs';
-import { normalizeEvidence,sha256 } from './local-backup-drill-core.mjs';
+import { MAX_ARCHIVE_BYTES, MAX_EVIDENCE_BYTES, normalizeEvidence, sha256 } from './local-backup-drill-core.mjs';
 import { createRecoveryTarget } from './operations-recovery-target.mjs';
 const {Client}=createRequire(new URL('../backend/package.json',import.meta.url))('pg');
 const check=(value,code)=>{if(!value)throw Object.assign(new Error(code),{safeCode:code});};
@@ -16,7 +16,7 @@ export async function authenticatedDatabaseBundle(backup,workspace){
  for(const file of [backup.key_file,...['manifest.json','database.dump.aesgcm','source.evidence.aesgcm'].map(name=>join(backup.bundle,name))])await workspace.verifyPrivate(file,'file');
  const record=JSON.parse(await boundedFile(backup.key_file,2048)),key=Buffer.from(record.key_base64,'base64');
  let plain;
- try{plain=openNeonBundle({manifest:JSON.parse(await boundedFile(join(backup.bundle,'manifest.json'),65536)),archive:await boundedFile(join(backup.bundle,'database.dump.aesgcm'),100*1024*1024),evidence:await boundedFile(join(backup.bundle,'source.evidence.aesgcm'),20*1024*1024)},key);
+ try{plain=openNeonBundle({manifest:JSON.parse(await boundedFile(join(backup.bundle,'manifest.json'),65536)),archive:await boundedFile(join(backup.bundle,'database.dump.aesgcm'),MAX_ARCHIVE_BYTES+1024*1024),evidence:await boundedFile(join(backup.bundle,'source.evidence.aesgcm'),MAX_EVIDENCE_BYTES+1024*1024)},key);
   check(record.run_id===plain.body.run_id && JSON.stringify(plain.body.helpers)===JSON.stringify(await neonBackupHelperHashes()) && JSON.stringify(plain.body.migrations)===JSON.stringify(migrationManifest()),'BUNDLE_HELPER_OR_JOURNAL_MISMATCH');return plain;
  }catch(error){plain?.archive.fill(0);plain?.evidence.fill(0);throw error;}finally{key.fill(0);}
 }

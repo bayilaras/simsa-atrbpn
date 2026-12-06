@@ -1,0 +1,97 @@
+name: Staging Golden Path E2E (Playwright)
+
+on:
+  workflow_dispatch:
+    inputs:
+      base_url:
+        description: URL HTTPS lingkungan staging (bukan produksi) untuk pengujian E2E
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: simsa-e2e-staging
+  cancel-in-progress: false
+
+env:
+  PLAYWRIGHT_PACKAGE: '@playwright/test@1.52.0'
+
+jobs:
+  e2e-staging:
+    name: Golden Path Browser E2E (Staging)
+    environment: staging-e2e
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+
+      - name: Validate non-production HTTPS staging URL
+        env:
+          TARGET_BASE_URL: ${{ inputs.base_url }}
+        run: |
+          set -euo pipefail
+          node -e '
+            const raw = (process.env.TARGET_BASE_URL || "").trim();
+            const parsed = new URL(raw);
+            if (parsed.protocol !== "https:") {
+              throw new Error("base_url wajib menggunakan protokol HTTPS.");
+            }
+            const forbidden = new Set([
+              "simsa-frontend.vercel.app",
+              "simsa-backend.vercel.app",
+              "simsa-atrbpn.vercel.app",
+            ]);
+            if (forbidden.has(parsed.hostname.toLowerCase())) {
+              throw new Error("E2E staging dilarang dijalankan terhadap host produksi.");
+            }
+            if (parsed.pathname !== "/" && parsed.pathname !== "") {
+              throw new Error("base_url harus berupa origin tanpa path tambahan.");
+            }
+          '
+
+      - name: Install isolated Playwright runner outside repository lockfiles
+        env:
+          PLAYWRIGHT_DIR: ${{ runner.temp }}/simsa-playwright
+          PLAYWRIGHT_PKG: ${{ env.PLAYWRIGHT_PACKAGE }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$PLAYWRIGHT_DIR"
+          npm install --prefix "$PLAYWRIGHT_DIR" --no-audit --no-fund --ignore-scripts "$PLAYWRIGHT_PKG"
+          "$PLAYWRIGHT_DIR/node_modules/.bin/playwright" install --with-deps chromium
+
+      - name: Run Golden Path Playwright E2E suite against staging
+        env:
+          PLAYWRIGHT_DIR: ${{ runner.temp }}/simsa-playwright
+          E2E_BASE_URL: ${{ inputs.base_url }}
+          E2E_ADMIN_EMAIL: ${{ secrets.E2E_STAGING_ADMIN_EMAIL }}
+          E2E_ADMIN_PASSWORD: ${{ secrets.E2E_STAGING_ADMIN_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -z "$E2E_ADMIN_EMAIL" ] || [ -z "$E2E_ADMIN_PASSWORD" ]; then
+            echo "::error::Secrets E2E_STAGING_ADMIN_EMAIL dan E2E_STAGING_ADMIN_PASSWORD wajib diisi pada environment staging-e2e."
+            exit 1
+          fi
+          NODE_PATH="$PLAYWRIGHT_DIR/node_modules" \
+            "$PLAYWRIGHT_DIR/node_modules/.bin/playwright" test --config=e2e/playwright.config.mjs
+
+      - name: Upload Playwright test report on failure
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: simsa-e2e-staging-${{ github.run_id }}-${{ github.run_attempt }}
+          path: test-results/
+          if-no-files-found: ignore
+          retention-days: 7
+          include-hidden-files: false

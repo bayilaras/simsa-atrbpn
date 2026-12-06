@@ -3,11 +3,44 @@ node_modules/
 .pnp
 .pnp.js
 
-# Environment variables
+# Environment variables (deny-by-default; keep only *.example templates)
 .env
-.env.local
-.env.production
-.env.*.local
+.env.*
+*.env
+!.env.example
+!*.env.example
+
+# Private keys, certificates, and OAuth/service-account credentials
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.p8
+id_rsa*
+id_ed25519*
+service-account*.json
+*credentials*.json
+client_secret*.json
+.simsa-*-private/
+
+# Database dumps, encrypted recovery bundles, and ad-hoc SQL files
+*.dump
+*.tar
+*.tar.gz
+*.tgz
+*.enc
+*.aesgcm
+*.gpg
+*.age
+*.bak
+*.sql.gz
+*.sql.bz2
+*.sqlite
+*.db
+/*.sql
+backups/
+dumps/
 
 # Build output
 dist/
@@ -48,8 +81,11 @@ verify_output.txt
 cors_test*.txt
 **/testsprite_tests/tmp/
 
-# Local agent scratch
+# Local agent scratch and stray local directories
 .superpowers/
+.claude/
+/AppData/
+/spark/
 
 # Regulation PDFs are linked from docs/PROFIL_APLIKASI_INTERNAL.md, not committed
 /*.pdf
@@ -75,13 +111,14 @@ uploads/
 # Coverage
 coverage/
 .vercel
-.env*.local
 
 # Generated Python bytecode from local workflow validators
 __pycache__/
 *.py[cod]
 # Isolated Vercel builds and generated assets.
 /frontend/dist-vercel-metadata/
+/frontend/dist-cloud-metadata/
 /backend/dist-vercel/
+/backend/dist-cloud-metadata/
 /backend/native-clamav-assets/
 /backend/laporan-rangkaian-lama/

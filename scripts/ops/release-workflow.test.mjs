@@ -47,11 +47,20 @@ test('candidates deploy backend then frontend without a domain; only the approve
   // A failed promotion, alias check or production smoke restores the recorded pair, frontend first.
   const rollback = steps('promote').find(step => /Roll back automatically/.test(step.name ?? ''));
   for (const id of ['promote_backend', 'smoke_backend', 'promote_frontend', 'smoke_frontend']) {
-    assert.ok(steps('promote').some(step => step.id === id), id); assert.match(rollback.if, new RegExp(`steps\\.${id}\\.outcome == 'failure'`));
+    const step = steps('promote').find(entry => entry.id === id);
+    assert.ok(step, id);
+    assert.ok(step['timeout-minutes'] >= 5 && step['timeout-minutes'] <= 10, `${id} timeout`);
+    assert.match(rollback.if, new RegExp(`steps\\.${id}\\.outcome == 'failure'`));
+    assert.match(rollback.if, new RegExp(`steps\\.${id}\\.outcome == 'cancelled'`));
   }
-  assert.match(rollback.if, /^failure\(\) && /);
+  assert.match(rollback.if, /^\(failure\(\) \|\| cancelled\(\)\) && /);
   assert.ok(rollback.run.indexOf('rollback frontend') < rollback.run.indexOf('rollback backend'));
+  assert.match(rollback.run, /--scope \$VERCEL_ORG_ID/);
   assert.match(rollback.run, /exit 1\s*$/);
+  for (const name of ['backend-candidate', 'frontend-candidate', 'promote']) {
+    assert.match(runs(name), /npm install --prefix "\$RUNNER_TEMP\/vercel-cli" --ignore-scripts/);
+    assert.doesNotMatch(runs(name), /npm install --global/);
+  }
   const final = steps('promote').indexOf(rollback);
   assert.ok(steps('promote').findIndex(step => step.id === 'smoke_frontend') < final);
   for (const name of ['backend-candidate', 'frontend-candidate']) {

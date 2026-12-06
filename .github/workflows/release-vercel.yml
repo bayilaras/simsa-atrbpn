@@ -99,7 +99,7 @@ jobs:
 
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 24
+          node-version-file: .nvmrc
 
       - name: Verify main HEAD, merged PR, approvals and required checks
         env:
@@ -157,6 +157,8 @@ jobs:
     needs: source
     if: needs.source.outputs.backend == 'true'
     runs-on: ubuntu-24.04
+    # VERCEL_TOKEN is team-scoped; configure Required Reviewers on this
+    # environment as well so candidate deployments share the approval boundary.
     environment: production-candidate
     timeout-minutes: 45
     outputs:
@@ -170,7 +172,7 @@ jobs:
           fetch-depth: 1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 24
+          node-version-file: .nvmrc
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: ${{ needs.source.outputs.artifact }}
@@ -183,7 +185,8 @@ jobs:
           set -Eeuo pipefail
           verified="$(node scripts/ops/release-source.mjs extract --dir "$RUNNER_TEMP/artifact/release" | jq -r '.manifestSha256')"
           [ "$verified" = "$MANIFEST_SHA256" ] || { echo '::error::Frozen source manifest changed between jobs.'; exit 1; }
-          npm install --global --no-audit --no-fund "$VERCEL_CLI_PACKAGE"
+          npm install --prefix "$RUNNER_TEMP/vercel-cli" --ignore-scripts --no-audit --no-fund --no-save "$VERCEL_CLI_PACKAGE"
+          echo "$RUNNER_TEMP/vercel-cli/node_modules/.bin" >> "$GITHUB_PATH"
           mkdir -p "$RUNNER_TEMP/release-evidence"
 
       - name: Deploy candidate with the build-time source gate
@@ -258,6 +261,8 @@ jobs:
       needs.source.result == 'success' && !cancelled() && needs.source.outputs.frontend == 'true'
       && contains(fromJSON('["success","skipped"]'), needs.backend-candidate.result)
     runs-on: ubuntu-24.04
+    # VERCEL_TOKEN is team-scoped; configure Required Reviewers on this
+    # environment as well so candidate deployments share the approval boundary.
     environment: production-candidate
     timeout-minutes: 30
     outputs:
@@ -271,7 +276,7 @@ jobs:
           fetch-depth: 1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 24
+          node-version-file: .nvmrc
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: ${{ needs.source.outputs.artifact }}
@@ -286,7 +291,8 @@ jobs:
           [ "$verified" = "$MANIFEST_SHA256" ] || { echo '::error::Frozen source manifest changed between jobs.'; exit 1; }
           # The CLI evaluates frontend/vercel.mjs locally, which imports @vercel/config.
           npm ci --prefix "$RUNNER_TEMP/artifact/release/source/frontend" --ignore-scripts --no-audit --no-fund
-          npm install --global --no-audit --no-fund "$VERCEL_CLI_PACKAGE"
+          npm install --prefix "$RUNNER_TEMP/vercel-cli" --ignore-scripts --no-audit --no-fund --no-save "$VERCEL_CLI_PACKAGE"
+          echo "$RUNNER_TEMP/vercel-cli/node_modules/.bin" >> "$GITHUB_PATH"
           mkdir -p "$RUNNER_TEMP/release-evidence"
 
       - name: Deploy candidate with the build-time source gate
@@ -382,10 +388,11 @@ jobs:
           fetch-depth: 1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 24
+          node-version-file: .nvmrc
       - name: Install the pinned CLI before loading credentials
         run: |
-          npm install --global --no-audit --no-fund "$VERCEL_CLI_PACKAGE"
+          npm install --prefix "$RUNNER_TEMP/vercel-cli" --ignore-scripts --no-audit --no-fund --no-save "$VERCEL_CLI_PACKAGE"
+          echo "$RUNNER_TEMP/vercel-cli/node_modules/.bin" >> "$GITHUB_PATH"
           mkdir -p "$RUNNER_TEMP/release-evidence"
 
       - name: Require promotion credentials before changing any alias
@@ -435,14 +442,15 @@ jobs:
             echo 'If this release must be undone, promote the previous deployments (frontend first, then backend) and repeat the smoke checks:'
             echo
             echo '```'
-            echo "vercel promote ${FRONTEND_REPLACES:-$frontend_now} --yes   # simsa-frontend"
-            echo "vercel promote ${BACKEND_REPLACES:-$backend_now} --yes   # simsa-backend"
+            echo "vercel promote ${FRONTEND_REPLACES:-$frontend_now} --yes --scope $VERCEL_ORG_ID   # simsa-frontend"
+            echo "vercel promote ${BACKEND_REPLACES:-$backend_now} --yes --scope $VERCEL_ORG_ID   # simsa-backend"
             echo '```'
           } | tee "$evidence/rollback.md" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Promote backend candidate
         id: promote_backend
         if: env.BACKEND_RELEASED == 'true'
+        timeout-minutes: 8
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
           VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
@@ -466,11 +474,13 @@ jobs:
       - name: Smoke production backend
         id: smoke_backend
         if: env.BACKEND_RELEASED == 'true'
+        timeout-minutes: 8
         run: node scripts/ops/release-smoke.mjs backend https://simsa-backend.vercel.app
 
       - name: Promote frontend candidate
         id: promote_frontend
         if: env.FRONTEND_RELEASED == 'true'
+        timeout-minutes: 8
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
           VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
@@ -484,6 +494,7 @@ jobs:
       - name: Smoke production frontend
         id: smoke_frontend
         if: env.FRONTEND_RELEASED == 'true'
+        timeout-minutes: 8
         run: node scripts/ops/release-smoke.mjs frontend https://simsa-frontend.vercel.app
 
       # Restores the exact pre-release pair whenever a promotion, alias check or
@@ -491,8 +502,13 @@ jobs:
       # back to the recorded deployment, frontend before backend. Always fails.
       - name: Roll back automatically after a failed promotion or smoke check
         if: >-
-          failure() && (steps.promote_backend.outcome == 'failure' || steps.smoke_backend.outcome == 'failure'
-          || steps.promote_frontend.outcome == 'failure' || steps.smoke_frontend.outcome == 'failure')
+          (failure() || cancelled()) && (
+            steps.promote_backend.outcome == 'failure' || steps.promote_backend.outcome == 'cancelled'
+            || steps.smoke_backend.outcome == 'failure' || steps.smoke_backend.outcome == 'cancelled'
+            || steps.promote_frontend.outcome == 'failure' || steps.promote_frontend.outcome == 'cancelled'
+            || steps.smoke_frontend.outcome == 'failure' || steps.smoke_frontend.outcome == 'cancelled'
+          )
+        timeout-minutes: 8
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
           VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
@@ -509,7 +525,7 @@ jobs:
             local component=$1 candidate=$2 target=$3 project=$4 serving
             [ -n "$candidate" ] || return 0
             if ! serving="$(node scripts/ops/vercel-release.mjs current --component "$component" | jq -r .id)"; then
-              echo "::error::Cannot read the $component alias; check it manually and run: vercel promote $target --yes"
+              echo "::error::Cannot read the $component alias; check it manually and run: vercel promote $target --yes --scope $VERCEL_ORG_ID"
               failed=1
               return 0
             fi
@@ -518,7 +534,7 @@ jobs:
               && node scripts/ops/vercel-release.mjs serving --component "$component" --deployment "$target" > "$evidence/rolled-back-$component.json"; then
               rolled+=("$component -> $target")
             else
-              echo "::error::AUTOMATIC ROLLBACK OF $component FAILED. Run now: vercel promote $target --yes"
+              echo "::error::AUTOMATIC ROLLBACK OF $component FAILED. Run now: vercel promote $target --yes --scope $VERCEL_ORG_ID"
               failed=1
             fi
           }

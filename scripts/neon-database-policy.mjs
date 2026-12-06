@@ -188,6 +188,8 @@ export async function loadNeonGrantPolicy() {
   // Its preceding GCP IAM/backup-global-role contract is replaced by the exact
   // Neon SQL login/ownership checks above, never by fictional IAM identities.
   return 'BEGIN;\nSET LOCAL search_path=pg_catalog, public;\n'
+    + "SET LOCAL lock_timeout = '10s';\nSET LOCAL statement_timeout = '60s';\n"
+    + "SELECT pg_advisory_xact_lock(hashtextextended('simsa:database-migrations', 0));\n"
     + 'REVOKE ALL ON ALL TABLES IN SCHEMA drizzle FROM simsa_backup_reader;\nREVOKE ALL ON ALL SEQUENCES IN SCHEMA drizzle FROM simsa_backup_reader;\n'
     + body.replace(defaultAclScope, defaultAclScope + providerDefaultException).replace(/COMMIT;\n$/, NEON_BACKUP_GRANTS + '\nCOMMIT;\n');
 }

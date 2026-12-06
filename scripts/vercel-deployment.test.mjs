@@ -6,6 +6,21 @@ import { cloudMetadataEnvironment } from './cloud-metadata-config.mjs';
 
 const database = 'postgresql://simsa_api:synthetic-password@ep-test.region.aws.neon.tech/neondb?sslmode=verify-full';
 const handler = () => {};
+for (const relativePath of ['vercel.json', 'docs-site/vercel.json']) {
+    test(`applies security headers and --include=dev installCommand on ${relativePath}`, () => {
+        const configuration = JSON.parse(readFileSync(new URL(`../${relativePath}`, import.meta.url), 'utf8'));
+        assert.match(configuration.installCommand, /npm\b.*\bci\b.*--include=dev/);
+        const catchAll = configuration.headers?.find((entry) => entry.source === '/(.*)');
+        assert.ok(catchAll, `${relativePath} missing /(.*) security headers`);
+        const map = Object.fromEntries(catchAll.headers.map(({ key, value }) => [key, value]));
+        assert.equal(map['X-Frame-Options'], 'DENY');
+        assert.equal(map['X-Content-Type-Options'], 'nosniff');
+        assert.match(map['Content-Security-Policy'], /frame-ancestors 'none'/);
+        assert.match(map['Strict-Transport-Security'], /max-age=31536000/);
+        assert.ok(map['Permissions-Policy']);
+        assert.equal(map['Cross-Origin-Resource-Policy'], 'same-origin');
+    });
+}
 for (const relativePath of ['vercel.json', 'backend/vercel.json', 'docs-site/vercel.json']) {
     test(`requires explicit Production promotion for the ${relativePath} project root`, () => {
         const configuration = JSON.parse(readFileSync(new URL(`../${relativePath}`, import.meta.url), 'utf8'));
@@ -57,8 +72,12 @@ test('Vercel routes explicitly use the gated Node function and Fluid Compute', (
     assert.deepEqual(config.crons, [...hours.map(hour => ({ path: '/api/operations/scanner-wake', schedule: `7 ${hour} * * *` })),
         { path: '/api/operations/upload-reconcile', schedule: '37 18 * * *' }]);
     for (const { schedule } of config.crons) assert.match(schedule, /^\d{1,2} \d{1,2} \* \* \*$/, 'Hobby crons must run at most once a day');
+    assert.equal(config.functions['api/index.js'].maxDuration, 300);
     assert.equal(config.functions['api/internal-malware-scan.js'].maxDuration, 300);
-    assert.equal(config.functions['api/internal-malware-scan.js'].includeFiles, '{dist-vercel/workers,native-clamav-assets}/**');
+    assert.equal(
+        config.functions['api/internal-malware-scan.js'].includeFiles,
+        '{dist-vercel/workers/malware-scan-on-demand.js,dist-vercel/workers/native-clamav-process.js,native-clamav-assets/**}',
+    );
     assert.deepEqual(readdirSync(new URL('../backend/api/', import.meta.url)).filter(name => !name.startsWith('.')), ['index.js', 'internal-malware-scan.js'],
         'named-only helpers must not be discovered as bare Vercel functions');
     const workerEntry = readFileSync(new URL('../backend/api/internal-malware-scan.js', import.meta.url), 'utf8');

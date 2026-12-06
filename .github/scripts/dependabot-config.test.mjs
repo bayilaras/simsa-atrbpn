@@ -39,13 +39,13 @@ function parseUpdates(text) {
 }
 
 const gatedProjects = () => [...new Set([...read('.github/workflows/ci.yml')
-    .matchAll(/npm-audit-gate\.mjs ([a-z0-9-]+)/g)].map((m) => m[1]))].sort();
+    .matchAll(/npm-audit-gate\.mjs ([a-z0-9.-]+)/g)].map((m) => m[1]))].sort();
 
 test('setiap proyek npm di gerbang audit dicakup Dependabot', () => {
     const updates = parseUpdates(read('.github/dependabot.yml'));
     const npmDirectories = updates.filter((u) => u.ecosystem === 'npm').map((u) => u.directory).sort();
-    assert.deepEqual(gatedProjects(), ['backend', 'docs-site', 'frontend']);
-    assert.deepEqual(npmDirectories, gatedProjects().map((project) => `/${project}`));
+    assert.deepEqual(gatedProjects(), ['.', 'backend', 'docs-site', 'frontend']);
+    assert.deepEqual(npmDirectories, gatedProjects().map((project) => (project === '.' ? '/' : `/${project}`)));
 });
 
 test('backend, frontend, dan GitHub Actions diperiksa mingguan', () => {
