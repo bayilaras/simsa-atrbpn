@@ -79,7 +79,12 @@ describe('toast feedback and timer lifecycle', () => {
 
     it('does not broadcast or log an already dismissed message', () => {
         let renders = 0
-        renderHook(() => { renders += 1; return useToast() })
+        renderHook(() => {
+            renders += 1
+            const api = useToast()
+            void api.toasts
+            return api
+        })
         let id
         act(() => { id = notify({ title: 'Feedback', description: 'Visible in the toaster', duration: 0 }) })
         act(() => { dismiss(id) })
@@ -88,5 +93,19 @@ describe('toast feedback and timer lifecycle', () => {
         expect(renders).toBe(completedRenders)
         expect(console.log).not.toHaveBeenCalled()
         expect(console.error).not.toHaveBeenCalled()
+    })
+
+    it('does not re-render action-only callers that only destructure toast', () => {
+        let actionOnlyRenders = 0
+        renderHook(() => {
+            actionOnlyRenders += 1
+            const { toast: notifyToast } = useToast()
+            return notifyToast
+        })
+        expect(actionOnlyRenders).toBe(1)
+        let id
+        act(() => { id = notify({ title: 'Tanpa render ulang', duration: 0 }) })
+        act(() => { dismiss(id) })
+        expect(actionOnlyRenders).toBe(1)
     })
 })

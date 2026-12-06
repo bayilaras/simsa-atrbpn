@@ -1,5 +1,5 @@
-import React, { useId, useLayoutEffect, useRef, useState } from 'react';
-import { Download, FileSpreadsheet, FileText, ChevronDown } from 'lucide-react';
+import React, { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { Download, FileSpreadsheet, FileText, ChevronDown, Loader2 } from 'lucide-react';
 import { unduhEkspor } from '@/lib/unduh-ekspor';
 
 // Server menolak Formulir 6 tanpa arsip inaktif; itu keterangan, bukan kegagalan.
@@ -50,6 +50,18 @@ const ExportButton = ({ type, filters = {} }) => {
         return () => window.removeEventListener('resize', posisikan);
     }, [showDropdown]);
 
+    useEffect(() => {
+        if (!showDropdown) return undefined;
+        const onKeyDown = (event) => {
+            if (event.key === 'Escape') {
+                setShowDropdown(false);
+                triggerRef.current?.focus();
+            }
+        };
+        document.addEventListener('keydown', onKeyDown);
+        return () => document.removeEventListener('keydown', onKeyDown);
+    }, [showDropdown]);
+
     const handleExport = async (format, formulirType = null) => {
         setIsExporting(true);
         setShowDropdown(false);
@@ -90,17 +102,21 @@ const ExportButton = ({ type, filters = {} }) => {
         <div ref={containerRef} className="relative inline-block">
             <button
                 ref={triggerRef}
+                type="button"
+                data-slot="button"
+                aria-expanded={showDropdown}
+                aria-haspopup="true"
                 onClick={() => setShowDropdown(!showDropdown)}
                 disabled={isExporting}
-                className="inline-flex items-center gap-2 px-4 py-2 bg-primary text-primary-foreground rounded-md hover:bg-primary/90 disabled:opacity-50 transition-colors text-sm font-medium shadow-sm"
+                className="inline-flex items-center gap-2 px-4 py-2 bg-primary text-primary-foreground rounded-md hover:bg-primary/90 disabled:opacity-50 transition-colors text-sm font-medium shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
             >
                 {isExporting ? (
-                    <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                    <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
                 ) : (
-                    <Download className="w-4 h-4" />
+                    <Download className="w-4 h-4" aria-hidden="true" />
                 )}
                 Ekspor
-                <ChevronDown className="w-3 h-3" />
+                <ChevronDown className="w-3 h-3" aria-hidden="true" />
             </button>
 
             {/* Wadah status selalu ada: pembaca layar hanya mengumumkan perubahan
@@ -129,17 +145,19 @@ const ExportButton = ({ type, filters = {} }) => {
                                     <p className="mt-0.5 text-xs text-muted-foreground">Arsip yang belum tercatat inaktif, termasuk yang JRA atau pemicu retensinya belum terverifikasi.</p>
                                 </div>
                                 <button
+                                    type="button"
                                     onClick={() => handleExport('excel', 'formulir4')}
-                                    className="flex items-center gap-3 w-full px-4 py-2.5 text-sm text-foreground hover:bg-emerald-50 dark:hover:bg-emerald-500/15 hover:text-emerald-700 dark:hover:text-emerald-300 transition-colors"
+                                    className="flex items-center gap-3 w-full px-4 py-2.5 text-sm text-foreground hover:bg-emerald-50 dark:hover:bg-emerald-500/15 hover:text-emerald-700 dark:hover:text-emerald-300 focus-visible:outline-none focus-visible:bg-accent transition-colors"
                                 >
-                                    <FileSpreadsheet className="w-4 h-4 text-green-600 dark:text-green-400" />
+                                    <FileSpreadsheet className="w-4 h-4 text-green-600 dark:text-green-400" aria-hidden="true" />
                                     Excel (.xlsx)
                                 </button>
                                 <button
+                                    type="button"
                                     onClick={() => handleExport('pdf', 'formulir4')}
-                                    className="flex items-center gap-3 w-full px-4 py-2.5 text-sm text-foreground hover:bg-red-50 dark:hover:bg-red-500/15 hover:text-red-700 dark:hover:text-red-300 transition-colors"
+                                    className="flex items-center gap-3 w-full px-4 py-2.5 text-sm text-foreground hover:bg-red-50 dark:hover:bg-red-500/15 hover:text-red-700 dark:hover:text-red-300 focus-visible:outline-none focus-visible:bg-accent transition-colors"
                                 >
-                                    <FileText className="w-4 h-4 text-red-600" />
+                                    <FileText className="w-4 h-4 text-red-600 dark:text-red-400" aria-hidden="true" />
                                     PDF
                                 </button>
                             </div>
@@ -150,17 +168,19 @@ const ExportButton = ({ type, filters = {} }) => {
                                     <p className="mt-0.5 text-xs text-muted-foreground">Arsip yang masa aktifnya sudah berakhir menurut JRA terverifikasi, atau yang pemindahannya sudah dicatat di SIMSA.</p>
                                 </div>
                                 <button
+                                    type="button"
                                     onClick={() => handleExport('excel', 'formulir6')}
-                                    className="flex items-center gap-3 w-full px-4 py-2.5 text-sm text-foreground hover:bg-emerald-50 dark:hover:bg-emerald-500/15 hover:text-emerald-700 dark:hover:text-emerald-300 transition-colors"
+                                    className="flex items-center gap-3 w-full px-4 py-2.5 text-sm text-foreground hover:bg-emerald-50 dark:hover:bg-emerald-500/15 hover:text-emerald-700 dark:hover:text-emerald-300 focus-visible:outline-none focus-visible:bg-accent transition-colors"
                                 >
-                                    <FileSpreadsheet className="w-4 h-4 text-green-600 dark:text-green-400" />
+                                    <FileSpreadsheet className="w-4 h-4 text-green-600 dark:text-green-400" aria-hidden="true" />
                                     Excel (.xlsx)
                                 </button>
                                 <button
+                                    type="button"
                                     onClick={() => handleExport('pdf', 'formulir6')}
-                                    className="flex items-center gap-3 w-full px-4 py-2.5 text-sm text-foreground hover:bg-red-50 dark:hover:bg-red-500/15 hover:text-red-700 dark:hover:text-red-300 transition-colors"
+                                    className="flex items-center gap-3 w-full px-4 py-2.5 text-sm text-foreground hover:bg-red-50 dark:hover:bg-red-500/15 hover:text-red-700 dark:hover:text-red-300 focus-visible:outline-none focus-visible:bg-accent transition-colors"
                                 >
-                                    <FileText className="w-4 h-4 text-red-600" />
+                                    <FileText className="w-4 h-4 text-red-600 dark:text-red-400" aria-hidden="true" />
                                     PDF
                                 </button>
                             </div>
@@ -169,17 +189,19 @@ const ExportButton = ({ type, filters = {} }) => {
                         <>
                             {/* Surat Masuk / Surat Keluar */}
                             <button
+                                type="button"
                                 onClick={() => handleExport('excel')}
-                                className="flex items-center gap-3 w-full px-4 py-3 text-sm text-foreground hover:bg-emerald-50 dark:hover:bg-emerald-500/15 hover:text-emerald-700 dark:hover:text-emerald-300 transition-colors"
+                                className="flex items-center gap-3 w-full px-4 py-3 text-sm text-foreground hover:bg-emerald-50 dark:hover:bg-emerald-500/15 hover:text-emerald-700 dark:hover:text-emerald-300 focus-visible:outline-none focus-visible:bg-accent transition-colors"
                             >
-                                <FileSpreadsheet className="w-4 h-4 text-green-600 dark:text-green-400" />
+                                <FileSpreadsheet className="w-4 h-4 text-green-600 dark:text-green-400" aria-hidden="true" />
                                 Ekspor Excel (.xlsx)
                             </button>
                             <button
+                                type="button"
                                 onClick={() => handleExport('pdf')}
-                                className="flex items-center gap-3 w-full px-4 py-3 text-sm text-foreground hover:bg-red-50 dark:hover:bg-red-500/15 hover:text-red-700 dark:hover:text-red-300 transition-colors border-t"
+                                className="flex items-center gap-3 w-full px-4 py-3 text-sm text-foreground hover:bg-red-50 dark:hover:bg-red-500/15 hover:text-red-700 dark:hover:text-red-300 focus-visible:outline-none focus-visible:bg-accent transition-colors border-t"
                             >
-                                <FileText className="w-4 h-4 text-red-600" />
+                                <FileText className="w-4 h-4 text-red-600 dark:text-red-400" aria-hidden="true" />
                                 Ekspor PDF
                             </button>
                         </>

@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { globalSearchService } from '../services/global-search.service';
 import { authMiddleware, AuthRequest } from '../middlewares/auth.middleware';
-import { ocrLimiter } from '../middlewares/rate-limiter.middleware';
+import { lacakLimiter, ocrLimiter } from '../middlewares/rate-limiter.middleware';
 import { resolveUnitKerjaId } from '../utils/resolve-unit-kerja.js';
 import { allowedSecurityClassifications } from '../services/record-access.service.js';
 import { validateQuery } from '../middlewares/validate.middleware.js';
@@ -21,15 +21,15 @@ router.use(authMiddleware);
  * - limit: results per page (default 20)
  * - page: page number (default 1)
  */
-router.get('/', validateQuery(pencarianQuerySchema), async (req: AuthRequest, res, next) => {
+router.get('/', lacakLimiter, validateQuery(pencarianQuerySchema), async (req: AuthRequest, res, next) => {
     try {
         const { q, modules, tahun, limit, page } = req.query;
 
-        if (!q || typeof q !== 'string') {
+        if (!q || typeof q !== 'string' || q.trim().length < 2 || q.length > 200) {
             return res.status(400).json({
                 success: false,
-                error: 'Query parameter "q" is required',
-                message: 'Kata kunci pencarian wajib diisi.',
+                error: 'Query parameter "q" must be between 2 and 200 characters',
+                message: 'Kata kunci pencarian harus terdiri dari 2 hingga 200 karakter.',
             });
         }
 
@@ -66,11 +66,11 @@ router.get('/content', ocrLimiter, async (req: AuthRequest, res, next) => {
     try {
         const { q } = req.query;
 
-        if (!q || typeof q !== 'string') {
+        if (!q || typeof q !== 'string' || q.trim().length < 2 || q.length > 200) {
             return res.status(400).json({
                 success: false,
-                error: 'Query parameter "q" is required',
-                message: 'Kata kunci pencarian wajib diisi.',
+                error: 'Query parameter "q" must be between 2 and 200 characters',
+                message: 'Kata kunci pencarian harus terdiri dari 2 hingga 200 karakter.',
             });
         }
 
@@ -97,7 +97,7 @@ router.get('/content', ocrLimiter, async (req: AuthRequest, res, next) => {
  * Query params:
  * - q: partial query (required)
  */
-router.get('/suggestions', async (req: AuthRequest, res, next) => {
+router.get('/suggestions', lacakLimiter, async (req: AuthRequest, res, next) => {
     try {
         const { q } = req.query;
 

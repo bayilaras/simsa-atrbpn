@@ -1,5 +1,6 @@
 import { NextFunction, Router, Response } from 'express';
 import multer from 'multer';
+import { z } from 'zod';
 import { authMiddleware, AuthRequest } from '../middlewares/auth.middleware';
 import { canWriteMiddleware } from '../middlewares/role.middleware';
 import { canAccessUnit, type Role } from '../config/permissions';
@@ -15,6 +16,10 @@ import { resolveRecordUnitScope } from '../utils/record-unit-scope';
 import { uuidParamValidator } from '../middlewares/validate.middleware';
 import { badanGalatValidasi } from '../utils/galat-validasi.js';
 import { confirmBulkUploadSchema } from '../validators/schemas';
+import { scheduleMalwareScanWake } from '../services/malware-scan-dispatch.service.js';
+import { publicErrorResponse, publicErrorStatus } from '../utils/public-error.js';
+import { trackBackgroundTask } from '../utils/shutdown-hooks.js';
+import { boundedMulterLimits, sanitizeUploadFileName } from '../utils/upload-security.js';
 
 const log = createLogger('BulkUploadRoutes');
 
@@ -119,7 +124,10 @@ function resolveActiveBatchUnit(req: AuthRequest, res: Response): string | undef
  * their request. Returning false is deliberately surfaced as 404 so batch IDs
  * cannot be used to enumerate work belonging to another user or unit.
  */
-function canAccessBatch(req: AuthRequest, batch: BulkUploadBatch): boolean {
+function canAccessBatch(
+    req: AuthRequest,
+    batch: Pick<BulkUploadBatch, 'unitKerjaId' | 'createdBy'>,
+): boolean {
     if (!req.user || !batch.unitKerjaId) return false;
 
     const role = req.user.role as Role;
@@ -165,6 +173,10 @@ const aggregateMemoryStorage: multer.StorageEngine = {
             if (aggregateBytes > BULK_UPLOAD_LIMITS.maxBatchBytes) {
                 aggregateExceeded = true;
                 chunks.length = 0;
+                finish(Object.assign(new Error('Bulk upload aggregate limit exceeded'), {
+                    code: 'LIMIT_BATCH_SIZE',
+                }));
+                file.stream.resume();
                 return;
             }
             if (!aggregateExceeded) chunks.push(bytes);
@@ -186,15 +198,20 @@ const aggregateMemoryStorage: multer.StorageEngine = {
     },
 };
 
+const MAX_CONCURRENT_BULK_UPLOADS = 3;
+let activeBulkUploads = 0;
+
 // Retain at most 100 MB across the whole request, even when each individual
 // file is below its own 10 MiB limit.
 const upload = multer({
     storage: aggregateMemoryStorage,
-    limits: {
+    limits: boundedMulterLimits({
         fileSize: BULK_UPLOAD_LIMITS.maxFileBytes,
         files: BULK_UPLOAD_LIMITS.maxFiles,
+        fields: 2,
+        fieldSize: 4 * 1024,
         parts: BULK_UPLOAD_LIMITS.maxFiles + 2,
-    },
+    }),
     fileFilter: (_req, file, callback) => {
         if (file.mimetype === 'application/pdf' && /\.pdf$/i.test(file.originalname)) {
             callback(null, true);
@@ -205,11 +222,36 @@ const upload = multer({
 });
 
 function receiveBulkUpload(req: AuthRequest, res: Response, next: NextFunction) {
+    if (activeBulkUploads >= MAX_CONCURRENT_BULK_UPLOADS) {
+        res.setHeader('Retry-After', '5');
+        res.status(503).json({
+            success: false,
+            error: 'Server sedang sibuk memproses unggahan massal lain. Silakan coba lagi beberapa saat lagi.',
+            code: 'SERVICE_UNAVAILABLE',
+            retryAfterSeconds: 5,
+        });
+        return;
+    }
+    activeBulkUploads += 1;
+    let released = false;
+    const release = () => {
+        if (released) return;
+        released = true;
+        activeBulkUploads = Math.max(0, activeBulkUploads - 1);
+    };
+    res.once('finish', release);
+    res.once('close', release);
     upload.array('files', BULK_UPLOAD_LIMITS.maxFiles)(req, res, (error: unknown) => {
         if (!error) {
+            if (Array.isArray(req.files)) {
+                for (const file of req.files) {
+                    file.originalname = sanitizeUploadFileName(file.originalname, 'arsip.pdf');
+                }
+            }
             next();
             return;
         }
+        release();
         const errorCode = (error as { code?: string }).code;
         const message = errorCode === 'LIMIT_BATCH_SIZE'
             ? 'Ukuran total satu batch tidak boleh melebihi 100 MB'
@@ -255,7 +297,8 @@ router.post(
             if (!validation.valid) {
                 return res.status(400).json({
                     success: false,
-                    errors: validation.errors
+                    message: validation.errors.join('; '),
+                    errors: validation.errors,
                 });
             }
 
@@ -265,9 +308,11 @@ router.post(
 
             // OCR is advanced by authenticated status polling below. This avoids
             // relying on background work after a serverless response has ended.
-            void bulkUploadService.cleanupOldBatches().catch(error => {
-                log.error({ err: error }, 'Expired bulk batch cleanup error:');
-            });
+            trackBackgroundTask(
+                bulkUploadService.cleanupOldBatches().catch(error => {
+                    log.error({ err: error }, 'Expired bulk batch cleanup error:');
+                }),
+            );
 
             res.json({
                 success: true,
@@ -280,7 +325,7 @@ router.post(
             });
         } catch (error) {
             log.error({ err: error }, 'Bulk upload error:');
-            const trusted = error instanceof BulkUploadError;
+            const trusted = error instanceof BulkUploadError && error.statusCode < 500;
             let activeBatch: BulkUploadBatch | null = null;
             if (
                 trusted
@@ -297,14 +342,82 @@ router.post(
                     log.error({ err: lookupError }, 'Active batch conflict lookup failed:');
                 }
             }
-            res.status(trusted ? error.statusCode : 500).json({
-                success: false,
-                error: trusted ? error.message : 'Upload gagal diproses',
-                ...(activeBatch ? { data: { activeBatch } } : {}),
-            });
+            if (trusted) {
+                res.status(error.statusCode).json({
+                    success: false,
+                    error: error.message,
+                    ...(activeBatch ? { data: { activeBatch } } : {}),
+                });
+                return;
+            }
+            const status = publicErrorStatus(error);
+            if (status === 503) {
+                res.status(503).json(publicErrorResponse(error, res.locals?.requestId));
+                return;
+            }
+            res.status(500).json({ success: false, error: 'Upload gagal diproses' });
         }
     }
 );
+
+const initDirectBatchSchema = z.object({
+    unitKerjaId: z.string().trim().min(1).max(100).optional(),
+    files: z.array(z.object({
+        fileName: z.string().trim().min(1).max(200),
+        mimeType: z.literal('application/pdf'),
+        sizeBytes: z.number().int().positive().max(BULK_UPLOAD_LIMITS.maxFileBytes),
+    }).strict()).min(1).max(BULK_UPLOAD_LIMITS.maxFiles),
+}).strict();
+
+const finalizeDirectBatchSchema = z.object({
+    items: z.array(z.object({
+        index: z.number().int().min(0).max(BULK_UPLOAD_LIMITS.maxFiles - 1),
+        fileName: z.string().trim().min(1).max(200),
+        mimeType: z.literal('application/pdf'),
+    }).strict()).min(1).max(BULK_UPLOAD_LIMITS.maxFiles),
+}).strict();
+
+// Direct-to-private-Blob batch reservation (bypasses Vercel Functions 4.5 MB request body limit).
+router.post('/init', authMiddleware, canWriteMiddleware(), uploadLimiter, async (req: AuthRequest, res: Response) => {
+    let targetUnitKerjaId: string | undefined;
+    try {
+        targetUnitKerjaId = resolveUploadUnit(req, res);
+        if (!targetUnitKerjaId) return;
+
+        const parsed = initDirectBatchSchema.safeParse(req.body);
+        if (!parsed.success) {
+            return res.status(400).json(badanGalatValidasi(parsed.error.issues));
+        }
+
+        const data = await bulkUploadService.initDirectBatch(
+            parsed.data.files,
+            targetUnitKerjaId,
+            req.user!.id,
+        );
+        res.status(201).json({ success: true, data });
+    } catch (error) {
+        log.error({ err: error }, 'Bulk upload direct init error:');
+        const trusted = error instanceof BulkUploadError && error.statusCode < 500;
+        let activeBatch: BulkUploadBatch | null = null;
+        if (trusted && error.statusCode === 409 && targetUnitKerjaId && req.user?.id) {
+            try {
+                activeBatch = await bulkUploadService.getLatestActiveBatch(req.user.id, targetUnitKerjaId);
+            } catch (lookupError) {
+                log.error({ err: lookupError }, 'Active batch conflict lookup failed:');
+            }
+        }
+        if (trusted) {
+            res.status(error.statusCode).json({
+                success: false,
+                error: error.message,
+                ...(activeBatch ? { data: { activeBatch } } : {}),
+            });
+            return;
+        }
+        const status = publicErrorStatus(error);
+        res.status(status).json(publicErrorResponse(error, res.locals?.requestId));
+    }
+});
 
 /**
  * Return the caller's latest unfinished batch so a durable upload can be
@@ -323,14 +436,62 @@ router.get('/active', authMiddleware, canWriteMiddleware(), async (req: AuthRequ
         res.json({ success: true, data: batch });
     } catch (error) {
         log.error({ err: error }, 'Get active batch error:');
-        res.status(500).json({
-            success: false,
-            error: 'Gagal memulihkan batch aktif',
-        });
+        res.status(publicErrorStatus(error)).json(publicErrorResponse(error, res.locals?.requestId));
     }
 });
 
-router.get('/:batchId', authMiddleware, async (req: AuthRequest, res: Response) => {
+router.post('/:batchId/finalize', authMiddleware, canWriteMiddleware(), uploadLimiter, async (req: AuthRequest, res: Response) => {
+    try {
+        const batchMeta = typeof bulkUploadService.getBatchAccessMeta === 'function'
+            ? await bulkUploadService.getBatchAccessMeta(req.params.batchId as string)
+            : await bulkUploadService.getBatch(req.params.batchId as string);
+        if (!batchMeta || !canAccessBatch(req, batchMeta)) {
+            return res.status(404).json({ success: false, error: 'Batch tidak ditemukan' });
+        }
+
+        const parsed = finalizeDirectBatchSchema.safeParse(req.body);
+        if (!parsed.success) {
+            return res.status(400).json(badanGalatValidasi(parsed.error.issues));
+        }
+
+        const batch = await bulkUploadService.finalizeDirectBatch(
+            batchMeta.batchId,
+            parsed.data.items,
+            batchMeta.createdBy,
+            batchMeta.unitKerjaId,
+        );
+
+        trackBackgroundTask(
+            bulkUploadService.cleanupOldBatches().catch(error => {
+                log.error({ err: error }, 'Expired bulk batch cleanup error:');
+            }),
+        );
+
+        res.json({
+            success: true,
+            data: {
+                batchId: batch.batchId,
+                totalFiles: batch.totalFiles,
+                status: batch.status,
+                message: 'Berkas tersimpan dan menunggu pemrosesan OCR.',
+            },
+        });
+    } catch (error) {
+        log.error({ err: error }, 'Bulk upload direct finalize error:');
+        if (error instanceof BulkUploadError && (error.statusCode < 500 || error.statusCode === 503)) {
+            res.status(error.statusCode).json({ success: false, error: error.message });
+            return;
+        }
+        const status = publicErrorStatus(error);
+        if (status === 503) {
+            res.status(503).json(publicErrorResponse(error, res.locals?.requestId));
+            return;
+        }
+        res.status(500).json({ success: false, error: 'Upload gagal diproses' });
+    }
+});
+
+router.get('/:batchId', authMiddleware, canWriteMiddleware(), async (req: AuthRequest, res: Response) => {
     try {
         const { batchId } = req.params;
 
@@ -348,10 +509,7 @@ router.get('/:batchId', authMiddleware, async (req: AuthRequest, res: Response) 
         });
     } catch (error) {
         log.error({ err: error }, 'Get batch error:');
-        res.status(500).json({
-            success: false,
-            error: 'Gagal mengambil status batch',
-        });
+        res.status(publicErrorStatus(error)).json(publicErrorResponse(error, res.locals?.requestId));
     }
 });
 
@@ -359,7 +517,9 @@ router.get('/:batchId', authMiddleware, async (req: AuthRequest, res: Response) 
 // protection applies to this POST, while GET status remains strictly read-only.
 router.post('/:batchId/process', authMiddleware, canWriteMiddleware(), ocrLimiter, async (req: AuthRequest, res: Response) => {
     try {
-        const batch = await bulkUploadService.getBatch(req.params.batchId as string);
+        const batch = typeof bulkUploadService.getBatchAccessMeta === 'function'
+            ? await bulkUploadService.getBatchAccessMeta(req.params.batchId as string)
+            : await bulkUploadService.getBatch(req.params.batchId as string);
         if (!batch || !canAccessBatch(req, batch)) {
             return res.status(404).json({ success: false, error: 'Batch tidak ditemukan' });
         }
@@ -371,13 +531,17 @@ router.post('/:batchId/process', authMiddleware, canWriteMiddleware(), ocrLimite
         if (error instanceof BulkUploadError && error.retryAfterSeconds) {
             res.setHeader('Retry-After', String(error.retryAfterSeconds));
         }
-        res.status(error instanceof BulkUploadError ? error.statusCode : 500).json({
-            success: false,
-            error: error instanceof BulkUploadError ? error.message : 'Gagal memproses batch',
-            ...(error instanceof BulkUploadError && error.retryAfterSeconds
-                ? { retryAfterSeconds: error.retryAfterSeconds }
-                : {}),
-        });
+        if (error instanceof BulkUploadError && (error.statusCode < 500 || error.statusCode === 503)) {
+            res.status(error.statusCode).json({
+                success: false,
+                error: error.message,
+                ...(error.retryAfterSeconds
+                    ? { retryAfterSeconds: error.retryAfterSeconds }
+                    : {}),
+            });
+            return;
+        }
+        res.status(publicErrorStatus(error)).json(publicErrorResponse(error, res.locals?.requestId));
     }
 });
 
@@ -386,7 +550,9 @@ router.post('/:batchId/process', authMiddleware, canWriteMiddleware(), ocrLimite
 // the scheduled reconciler.
 router.delete('/:batchId', authMiddleware, canWriteMiddleware(), async (req: AuthRequest, res: Response) => {
     try {
-        const batch = await bulkUploadService.getBatch(req.params.batchId as string);
+        const batch = typeof bulkUploadService.getBatchAccessMeta === 'function'
+            ? await bulkUploadService.getBatchAccessMeta(req.params.batchId as string)
+            : await bulkUploadService.getBatch(req.params.batchId as string);
         if (!batch || !canAccessBatch(req, batch)) {
             return res.status(404).json({ success: false, error: 'Batch tidak ditemukan' });
         }
@@ -400,17 +566,20 @@ router.delete('/:batchId', authMiddleware, canWriteMiddleware(), async (req: Aut
         });
     } catch (error) {
         log.error({ err: error }, 'Cancel batch error:');
-        res.status(error instanceof BulkUploadError ? error.statusCode : 500).json({
-            success: false,
-            error: error instanceof BulkUploadError ? error.message : 'Gagal membatalkan batch',
-        });
+        if (error instanceof BulkUploadError && (error.statusCode < 500 || error.statusCode === 503)) {
+            res.status(error.statusCode).json({ success: false, error: error.message });
+            return;
+        }
+        res.status(publicErrorStatus(error)).json(publicErrorResponse(error, res.locals?.requestId));
     }
 });
 
 router.post('/:batchId/confirm', authMiddleware, canWriteMiddleware(), async (req: AuthRequest, res: Response) => {
     try {
         const { batchId } = req.params;
-        const batch = await bulkUploadService.getBatch(batchId as string);
+        const batch = typeof bulkUploadService.getBatchAccessMeta === 'function'
+            ? await bulkUploadService.getBatchAccessMeta(batchId as string)
+            : await bulkUploadService.getBatch(batchId as string);
         if (!batch || !canAccessBatch(req, batch)) {
             return res.status(404).json({
                 success: false,
@@ -432,6 +601,9 @@ router.post('/:batchId/confirm', authMiddleware, canWriteMiddleware(), async (re
                 ipAddress: req.ip,
             },
         );
+        if (result.created > 0) {
+            scheduleMalwareScanWake({ maxScans: Math.min(50, Math.max(25, result.created)) });
+        }
 
         res.json({
             success: true,
@@ -440,10 +612,11 @@ router.post('/:batchId/confirm', authMiddleware, canWriteMiddleware(), async (re
         });
     } catch (error) {
         log.error({ err: error }, 'Confirm batch error:');
-        res.status(error instanceof BulkUploadError ? error.statusCode : 500).json({
-            success: false,
-            error: error instanceof BulkUploadError ? error.message : 'Gagal menyimpan arsip',
-        });
+        if (error instanceof BulkUploadError && (error.statusCode < 500 || error.statusCode === 503)) {
+            res.status(error.statusCode).json({ success: false, error: error.message });
+            return;
+        }
+        res.status(publicErrorStatus(error)).json(publicErrorResponse(error, res.locals?.requestId));
     }
 });
 

@@ -1,7 +1,13 @@
-import { useEffect, useState } from 'react'
+import { useEffect } from 'react'
 import approvalService from '@/services/approval.service'
-import { PERSETUJUAN_MENUNGGU_EVENT, PERSETUJUAN_MENUNGGU_REFRESH_MS } from '@/lib/persetujuan-menunggu'
+import {
+    PERSETUJUAN_MENUNGGU_EVENT,
+    PERSETUJUAN_MENUNGGU_REFRESH_MS,
+    PERSETUJUAN_MENUNGGU_SEGARKAN_EVENT,
+    umumkanPersetujuanMenunggu,
+} from '@/lib/persetujuan-menunggu'
 import { getDraftSessionId } from '@/lib/memory-drafts'
+import { useVisibilityPolledResource } from './use-visibility-polled-resource'
 
 // Sidebar dan Dashboard memasang hook ini hampir bersamaan. Pemanggil dalam
 // lima detik berbagi satu permintaan (yang sedang berjalan atau baru dijawab);
@@ -22,45 +28,41 @@ function ambilJumlahMenunggu() {
     return janji
 }
 
+const bacaPeristiwa = (event) => {
+    const nilai = Number(event.detail?.total)
+    return Number.isFinite(nilai) ? nilai : undefined
+}
+
+const resetPermintaanBersama = () => {
+    permintaanBersama = null
+}
+
 /**
  * Jumlah surat keluar yang menunggu keputusan pengguna ini, untuk badge sidebar
- * dan Dashboard. Pola sama dengan usePerluDilengkapiCount: paling sering satu
- * permintaan per refreshMs, hanya saat tab terlihat, dan jumlah yang diumumkan
- * halaman Surat Keluar dipakai tanpa request tambahan.
+ * dan Dashboard.
  */
 export function usePersetujuanMenungguCount({ enabled = true, refreshMs = PERSETUJUAN_MENUNGGU_REFRESH_MS } = {}) {
-    const [total, setTotal] = useState(0)
-
     useEffect(() => {
-        if (!enabled) return undefined
-        let aktif = true
-        let terakhir = -Infinity
-        const muat = () => {
-            if (document.visibilityState === 'hidden') return
-            if (Date.now() - terakhir < refreshMs) return
-            terakhir = Date.now()
+        if (!enabled || typeof window === 'undefined') return undefined
+        const segarkan = () => {
+            resetPermintaanBersama()
             ambilJumlahMenunggu()
-                .then((jumlah) => { if (aktif) setTotal(jumlah) })
-                .catch(() => { /* Badge bukan jalur kritis: nilai terakhir dipertahankan, dicoba lagi pada siklus berikutnya. */ })
+                .then((total) => umumkanPersetujuanMenunggu(total))
+                .catch(() => {})
         }
-        const terimaJumlah = (event) => {
-            const nilai = Number(event.detail?.total)
-            if (!aktif || !Number.isFinite(nilai)) return
-            terakhir = Date.now()
-            permintaanBersama = null
-            setTotal(nilai)
-        }
-        muat()
-        const timer = window.setInterval(muat, refreshMs)
-        document.addEventListener('visibilitychange', muat)
-        window.addEventListener(PERSETUJUAN_MENUNGGU_EVENT, terimaJumlah)
-        return () => {
-            aktif = false
-            window.clearInterval(timer)
-            document.removeEventListener('visibilitychange', muat)
-            window.removeEventListener(PERSETUJUAN_MENUNGGU_EVENT, terimaJumlah)
-        }
-    }, [enabled, refreshMs])
+        window.addEventListener(PERSETUJUAN_MENUNGGU_SEGARKAN_EVENT, segarkan)
+        return () => window.removeEventListener(PERSETUJUAN_MENUNGGU_SEGARKAN_EVENT, segarkan)
+    }, [enabled])
 
-    return { total: enabled ? total : 0 }
+    const total = useVisibilityPolledResource({
+        enabled,
+        refreshMs,
+        initialValue: 0,
+        fetcher: ambilJumlahMenunggu,
+        eventName: PERSETUJUAN_MENUNGGU_EVENT,
+        parseEvent: bacaPeristiwa,
+        onEventAccepted: resetPermintaanBersama,
+    })
+
+    return { total }
 }

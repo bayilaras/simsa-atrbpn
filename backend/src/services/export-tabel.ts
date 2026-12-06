@@ -84,7 +84,8 @@ export async function excelDariTabel(tabel: TabelEkspor): Promise<Buffer> {
     });
     worksheet.getRow(barisKepala).height = 25;
 
-    tabel.baris.forEach((baris, indeks) => {
+    for (const [indeks, baris] of tabel.baris.entries()) {
+        await jedaTiapBaris(indeks);
         const nomorBaris = barisKepala + 1 + indeks;
         tabel.kolom.forEach((kolom, i) => {
             const sel = worksheet.getCell(nomorBaris, i + 1);
@@ -93,9 +94,10 @@ export async function excelDariTabel(tabel: TabelEkspor): Promise<Buffer> {
             sel.border = THIN_BORDER;
             sel.alignment = kolom.rataKiri ? LEFT_ALIGN : CENTER_ALIGN;
         });
-    });
+    }
 
-    return Buffer.from(await workbook.xlsx.writeBuffer());
+    const raw = await workbook.xlsx.writeBuffer();
+    return Buffer.isBuffer(raw) ? raw : Buffer.from(raw);
 }
 
 export async function pdfDariTabel(tabel: TabelEkspor): Promise<Buffer> {

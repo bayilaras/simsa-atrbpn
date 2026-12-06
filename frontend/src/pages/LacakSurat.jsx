@@ -94,7 +94,7 @@ export default function LacakSurat() {
                     </Button>
                 </div>
             )}
-            <AlurSuratPanel key={rangkaianParam} rangkaianId={rangkaianParam} unitSendiriId={unitSendiriId} />
+            <AlurSuratPanel key={rangkaianParam} rangkaianId={rangkaianParam} unitSendiriId={unitSendiriId} onChanged={lacak.invalidate} />
         </li>
     )
 
@@ -106,7 +106,7 @@ export default function LacakSurat() {
         return (
             <li key={item.kunci}>
                 <LacakKelompokCard kelompok={item} terbuka={terbuka} onToggle={() => toggle(item.rangkaian.id)}>
-                    {terbuka && <AlurSuratPanel key={item.rangkaian.id} rangkaianId={item.rangkaian.id} unitSendiriId={unitSendiriId} />}
+                    {terbuka && <AlurSuratPanel key={item.rangkaian.id} rangkaianId={item.rangkaian.id} unitSendiriId={unitSendiriId} onChanged={lacak.invalidate} />}
                 </LacakKelompokCard>
             </li>
         )
@@ -126,7 +126,7 @@ export default function LacakSurat() {
                 description="Telusuri surat masuk dan keluar beserta rangkaian tindak lanjutnya dalam satu pencarian."
             />
             <Tabs value={tab} onValueChange={ubahTab}>
-                <TabsList>
+                <TabsList className="max-w-full overflow-x-auto">
                     <TabsTrigger value="lacak">Lacak</TabsTrigger>
                     <TabsTrigger value="berkas">Berkas Rangkaian</TabsTrigger>
                     <TabsTrigger value="perlu-dilengkapi">Perlu Dilengkapi</TabsTrigger>
@@ -149,7 +149,7 @@ export default function LacakSurat() {
                             />
                         </div>
                         <label htmlFor="lacak-tahun" className="sr-only">Tahun</label>
-                        <select id="lacak-tahun" value={tahun} onChange={event => setTahun(event.target.value)} className="h-12 rounded-md border bg-background px-3 text-sm">
+                        <select id="lacak-tahun" data-slot="select-trigger" value={tahun} onChange={event => setTahun(event.target.value)} className="h-12 rounded-md border border-input bg-background px-3 text-sm text-foreground shadow-xs transition-[color,box-shadow] outline-none focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px]">
                             <option value="">Semua tahun</option>
                             {PILIHAN_TAHUN.map(value => <option key={value} value={value}>{value}</option>)}
                         </select>

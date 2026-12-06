@@ -3,9 +3,17 @@ import React from 'react';
 const Formulir30 = () => {
     return (
         <div className="form-container bg-white p-6 max-w-[330mm] mx-auto landscape:w-full">
+            <style>{`
+        @media print {
+          @page {
+            size: A4 landscape;
+            margin: 15mm;
+          }
+        }
+      `}</style>
             {/* Kop Surat Placeholder */}
             <div className="text-center mb-4 border-b-2 border-black pb-2">
-                <h2 className="text-lg font-bold">KOP SURAT</h2>
+                <p className="text-lg font-bold">KOP SURAT</p>
                 <p className="text-sm italic text-gray-500">(Sesuaikan dengan Unit Kerja)</p>
             </div>
 
@@ -16,15 +24,15 @@ const Formulir30 = () => {
             <table className="form-table w-full text-xs">
                 <thead>
                     <tr>
-                        <th className="w-8">No</th>
-                        <th>Jenis Arsip Terjaga</th>
-                        <th className="w-32">Unit Pencipta</th>
-                        <th className="w-24">Kurun Waktu</th>
-                        <th className="w-24">Media</th>
-                        <th className="w-16">Jumlah</th>
-                        <th className="w-32">Kondisi</th>
-                        <th className="w-32">Lokasi Simpan</th>
-                        <th className="w-32">Keterangan</th>
+                        <th scope="col" className="w-8">No</th>
+                        <th scope="col">Jenis Arsip Terjaga</th>
+                        <th scope="col" className="w-32">Unit Pencipta</th>
+                        <th scope="col" className="w-24">Kurun Waktu</th>
+                        <th scope="col" className="w-24">Media</th>
+                        <th scope="col" className="w-16">Jumlah</th>
+                        <th scope="col" className="w-32">Kondisi</th>
+                        <th scope="col" className="w-32">Lokasi Simpan</th>
+                        <th scope="col" className="w-32">Keterangan</th>
                     </tr>
                 </thead>
                 <tbody>

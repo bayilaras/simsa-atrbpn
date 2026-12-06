@@ -50,19 +50,27 @@ describe('NotificationService', () => {
             enqueue([
                 {
                     id: 'sm-1',
-                    noSurat: 'SM/001/2025',
+                    nomorSurat: 'SM/001/2025',
                     perihal: 'Test Perihal',
+                    dari: 'Kanwil ATR/BPN',
+                    sifatSurat: 'Segera',
                     tanggalSurat: new Date('2025-01-15'),
-                    status: 'diterima',
-                    diarsipkan: false,
-                    sudahDibalas: false,
+                    status: 'belum_dibalas',
+                    createdAt: new Date('2025-01-15'),
                 },
             ]);
             // Mock read status query
             enqueue([]);
 
             const result = await notificationService.getPendingSuratMasuk('ditjen', 'user-1');
-            expect(Array.isArray(result)).toBe(true);
+            expect(result).toHaveLength(1);
+            expect(result[0]).toMatchObject({
+                referenceId: 'sm-1',
+                category: 'surat-masuk',
+                type: 'urgent',
+                isRead: false,
+            });
+            expect(result[0].message).toContain('SM/001/2025');
         });
 
         it('should return empty when all surat processed', async () => {
@@ -90,7 +98,12 @@ describe('NotificationService', () => {
             enqueue([]);
 
             const result = await notificationService.getExpiringArchives('ditjen', 'user-1');
-            expect(Array.isArray(result)).toBe(true);
+            expect(result).toHaveLength(1);
+            expect(result[0]).toMatchObject({
+                referenceId: 'arsip-1',
+                category: 'arsip-retensi',
+                isRead: false,
+            });
         });
 
         it('should exclude held and missing-trigger archive notifications', async () => {
@@ -110,7 +123,7 @@ describe('NotificationService', () => {
             enqueue([]);
 
             const result = await notificationService.getExpiringArchives('ditjen', 'user-1', 180);
-            expect(Array.isArray(result)).toBe(true);
+            expect(result).toEqual([]);
         });
     });
 
@@ -198,9 +211,15 @@ describe('NotificationService', () => {
             enqueue([]);
 
             const result = await notificationService.getAllNotifications('ditjen', 'user-1');
-            expect(result).toHaveProperty('notifications');
-            expect(result).toHaveProperty('counts');
-            expect(Array.isArray(result.notifications)).toBe(true);
+            expect(result).toMatchObject({
+                notifications: [],
+                counts: {
+                    total: 0,
+                    urgent: 0,
+                    warning: 0,
+                    info: 0,
+                },
+            });
         });
 
         it('should include separate counts per category', async () => {

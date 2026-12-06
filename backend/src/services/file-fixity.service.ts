@@ -47,8 +47,9 @@ export class FileFixityService {
         private readonly download: ObjectStorageAdapter['downloadFile'],
     ) {}
 
-    async run(config: FixityConfig = loadFixityConfig()) {
+    async run(config: FixityConfig = loadFixityConfig(), signal?: AbortSignal) {
         const summary = { enrolled: 0, checked: 0, matched: 0, mismatched: 0, failed: 0, stale: 0 };
+        if (signal?.aborted) return summary;
         // Discover a bounded set of new controlled files, oldest first. The
         // first read batch is due at once and later batches one spacing apart,
         // so they take their turn among re-checks by due time. Existing
@@ -73,6 +74,7 @@ export class FileFixityService {
         summary.enrolled = Number(enrolled.rows[0]?.count ?? 0);
 
         for (let index = 0; index < config.batchSize; index++) {
+            if (signal?.aborted) break;
             const file = await this.claim(config);
             if (!file) break;
             let inspection: Inspection | undefined;
@@ -121,6 +123,7 @@ export class FileFixityService {
 
     private async finish(file: ClaimedFile, config: FixityConfig, inspection?: Inspection, errorCode?: string): Promise<Outcome> {
         const client = await this.pool.connect();
+        let destroyClient: boolean | Error = false;
         try {
             await client.query('BEGIN');
             const lock = await client.query(`SELECT attachment_id FROM file_fixity_jobs
@@ -161,10 +164,14 @@ export class FileFixityService {
             await client.query('COMMIT');
             return outcome;
         } catch (error) {
-            await client.query('ROLLBACK');
+            try {
+                await client.query('ROLLBACK');
+            } catch (rollbackError) {
+                destroyClient = rollbackError instanceof Error ? rollbackError : true;
+            }
             throw error;
         } finally {
-            client.release();
+            client.release(destroyClient);
         }
     }
 }

@@ -54,7 +54,7 @@ export function KartuTunjukSilang({ tipe, id }) {
                                 <span className="text-xs font-medium uppercase text-muted-foreground">
                                     {ref.direction === 'outgoing' ? 'Menunjuk ke' : 'Ditunjuk oleh'}
                                 </span>
-                                <Badge variant="outline" className={`h-5 text-[10px] ${relasi.color}`}>{relasi.label}</Badge>
+                                <Badge variant="outline" className={`h-5 text-xs ${relasi.color}`}>{relasi.label}</Badge>
                             </div>
                             <LabelDokumen tipe={ref.relatedType} id={ref.relatedId} label={ref.relatedLabel} />
                             {ref.keterangan && <p className="text-xs italic text-muted-foreground">{ref.keterangan}</p>}
@@ -69,7 +69,7 @@ export function KartuTunjukSilang({ tipe, id }) {
         <Card className="shadow-sm">
             <CardHeader className="pb-3">
                 <CardTitle className="flex items-center gap-2 text-base">
-                    <Link2 className="h-4 w-4 text-indigo-600" aria-hidden="true" />
+                    <Link2 className="h-4 w-4 text-indigo-600 dark:text-indigo-400" aria-hidden="true" />
                     Tunjuk Silang
                 </CardTitle>
             </CardHeader>
@@ -78,7 +78,7 @@ export function KartuTunjukSilang({ tipe, id }) {
                 {bolehKelola && (
                     <Link
                         to={alamatTunjukSilang(tipe, id)}
-                        className="inline-block text-sm font-medium text-indigo-600 underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        className="inline-block text-sm font-medium text-indigo-600 dark:text-indigo-400 underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     >
                         Buka halaman Tunjuk Silang
                     </Link>

@@ -1,5 +1,5 @@
 import { canManageUnit } from '@/lib/role-access';
-import React, { createContext, useContext, useState, useEffect, useRef, useCallback } from 'react';
+import React, { createContext, useContext, useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { authService } from '../services/auth.service';
 import { clearOfflineStorage } from '../lib/offline-storage';
 import { hapusDrafKedaluwarsa, hapusDrafPenggunaLain, hapusSemuaDrafIsian } from '../lib/draf-isian';
@@ -55,6 +55,49 @@ export function AuthProvider({ children }) {
     const lastActivityRef = useRef(Date.now());
     const sessionRefreshRef = useRef(false);
 
+    // Tombol Keluar memanggil signOut dengan event klik; hanya akhir sesi
+    // (tidak aktif 30 menit atau ditolak server) yang mempertahankan draf isian.
+    const signOut = useCallback(async (opsi) => {
+        if (opsi?.pertahankanIsian !== true) {
+            hapusSemuaDrafIsian();
+            hapusSemuaKeadaanDaftar();
+            // Kata pencarian arsip yang disimpan tidak tertinggal di peramban.
+            hapusSemuaFilterArsip();
+            // Keluar dengan sengaja: masuk berikutnya mulai dari Dashboard.
+            lupakanHalamanKembali();
+        }
+        setHalamanKembali(null);
+        if (signingOutRef.current) return;
+        signingOutRef.current = true;
+        authEpochRef.current += 1;
+        // Tab lain di peramban ini ikut menutup tampilannya.
+        siarkanKeluar();
+        setSesiTakTerjawab(false);
+        setLoading(true);
+        setSigningOut(true);
+        setError(null);
+        setLogoutError(null);
+        try {
+            if (warningTimerRef.current) clearTimeout(warningTimerRef.current);
+            if (idleTimerRef.current) clearTimeout(idleTimerRef.current);
+            warningTimerRef.current = null;
+            idleTimerRef.current = null;
+            setIdleWarning(false);
+            setUser(null);
+            await authService.signOut();
+        } catch (err) {
+            console.error('Sign out failed:', err);
+            setUser(null); // Force clear user even on error
+            const message = 'Penutupan sesi server belum terkonfirmasi. Periksa koneksi dan coba keluar lagi.';
+            setError(message);
+            setLogoutError(message);
+        } finally {
+            signingOutRef.current = false;
+            setSigningOut(false);
+            setLoading(false);
+        }
+    }, []);
+
     // The server ends a session it has not seen for 35 minutes. Activity
     // without API requests (reading a document) still counts, so it asks the
     // server about the session once the last answer is older than the
@@ -75,13 +118,13 @@ export function AuthProvider({ children }) {
                 }
             })
             .finally(() => { sessionRefreshRef.current = false; });
-    }, []);
+    }, [signOut]);
 
     // Pasang timer peringatan dan logout dihitung dari `sejak`: aktivitas
     // terakhir pengguna, di tab ini atau di tab lain. Saat timer habis, tab
     // memeriksa dulu apakah tab lain mencatat aktivitas yang lebih baru; sesi
     // server dipakai bersama, jadi tab yang menganggur tidak boleh menutupnya.
-    const armIdleTimers = useCallback((sejak) => {
+    const armIdleTimers = useCallback(function pasangTimerIdle(sejak) {
         const aktivitasLebihBaru = () => {
             const bersama = aktivitasBersamaTerakhir();
             return bersama > sejak ? bersama : 0;
@@ -98,7 +141,7 @@ export function AuthProvider({ children }) {
         if (berlalu < IDLE_WARNING_MS) {
             warningTimerRef.current = setTimeout(() => {
                 const lebihBaru = aktivitasLebihBaru();
-                if (lebihBaru) armIdleTimers(lebihBaru);
+                if (lebihBaru) pasangTimerIdle(lebihBaru);
                 else setIdleWarning(true);
             }, IDLE_WARNING_MS - berlalu);
         }
@@ -107,7 +150,7 @@ export function AuthProvider({ children }) {
         idleTimerRef.current = setTimeout(() => {
             const lebihBaru = aktivitasLebihBaru();
             if (lebihBaru && Date.now() - lebihBaru < IDLE_TIMEOUT_MS) {
-                armIdleTimers(lebihBaru);
+                pasangTimerIdle(lebihBaru);
                 return;
             }
             console.warn('[Auth] Session idle timeout — auto logout');
@@ -115,7 +158,7 @@ export function AuthProvider({ children }) {
             setSessionNotice(PESAN_SESI_BERAKHIR);
             signOut({ pertahankanIsian: true });
         }, Math.max(0, IDLE_TIMEOUT_MS - berlalu));
-    }, []);
+    }, [signOut]);
 
     // Sesi server sudah ditutup di tempat lain (keluar di tab lain, atau
     // halaman dipulihkan dari riwayat setelah sesi berakhir): tutup tampilan
@@ -202,14 +245,8 @@ export function AuthProvider({ children }) {
         return () => clearInterval(sapu);
     }, []);
 
-    // Check authentication on mount
-    useEffect(() => {
-        checkAuth();
-        return () => { authEpochRef.current += 1; };
-    }, []);
-
     // Mengembalikan halaman yang diingat untuk pengguna ini, atau null.
-    async function checkAuth() {
+    const checkAuth = useCallback(async () => {
         if (signingOutRef.current) return null;
         const epoch = ++authEpochRef.current;
         const isCurrent = () => epoch === authEpochRef.current && !signingOutRef.current;
@@ -249,9 +286,15 @@ export function AuthProvider({ children }) {
             if (isCurrent()) setLoading(false);
         }
         return kembali;
-    }
+    }, []);
 
-    async function signInWithGoogle() {
+    // Check authentication on mount
+    useEffect(() => {
+        checkAuth();
+        return () => { authEpochRef.current += 1; };
+    }, [checkAuth]);
+
+    const signInWithGoogle = useCallback(async () => {
         try {
             setLoading(true);
             setError(null);
@@ -265,9 +308,9 @@ export function AuthProvider({ children }) {
             setError(err.message || 'Gagal masuk. Silakan coba lagi.');
             setLoading(false);
         }
-    }
+    }, []);
 
-    async function signInWithEmail(email, password) {
+    const signInWithEmail = useCallback(async (email, password) => {
         try {
             setLoading(true);
             setError(null);
@@ -283,9 +326,9 @@ export function AuthProvider({ children }) {
         } finally {
             setLoading(false);
         }
-    }
+    }, [checkAuth]);
 
-    async function signUp(email, password, name) {
+    const signUp = useCallback(async (email, password, name) => {
         try {
             setLoading(true);
             setError(null);
@@ -298,50 +341,7 @@ export function AuthProvider({ children }) {
         } finally {
             setLoading(false);
         }
-    }
-
-    // Tombol Keluar memanggil signOut dengan event klik; hanya akhir sesi
-    // (tidak aktif 30 menit atau ditolak server) yang mempertahankan draf isian.
-    async function signOut(opsi) {
-        if (opsi?.pertahankanIsian !== true) {
-            hapusSemuaDrafIsian();
-            hapusSemuaKeadaanDaftar();
-            // Kata pencarian arsip yang disimpan tidak tertinggal di peramban.
-            hapusSemuaFilterArsip();
-            // Keluar dengan sengaja: masuk berikutnya mulai dari Dashboard.
-            lupakanHalamanKembali();
-        }
-        setHalamanKembali(null);
-        if (signingOutRef.current) return;
-        signingOutRef.current = true;
-        authEpochRef.current += 1;
-        // Tab lain di peramban ini ikut menutup tampilannya.
-        siarkanKeluar();
-        setSesiTakTerjawab(false);
-        setLoading(true);
-        setSigningOut(true);
-        setError(null);
-        setLogoutError(null);
-        try {
-            if (warningTimerRef.current) clearTimeout(warningTimerRef.current);
-            if (idleTimerRef.current) clearTimeout(idleTimerRef.current);
-            warningTimerRef.current = null;
-            idleTimerRef.current = null;
-            setIdleWarning(false);
-            setUser(null);
-            await authService.signOut();
-        } catch (err) {
-            console.error('Sign out failed:', err);
-            setUser(null); // Force clear user even on error
-            const message = 'Penutupan sesi server belum terkonfirmasi. Periksa koneksi dan coba keluar lagi.';
-            setError(message);
-            setLogoutError(message);
-        } finally {
-            signingOutRef.current = false;
-            setSigningOut(false);
-            setLoading(false);
-        }
-    }
+    }, [checkAuth]);
 
     // Perbarui data pengguna yang tampil (nama dan foto di header) setelah
     // profil disimpan, tanpa memeriksa ulang sesi ke server.
@@ -354,24 +354,24 @@ export function AuthProvider({ children }) {
     const hapusHalamanKembali = useCallback(() => setHalamanKembali(null), []);
 
     // Dismiss the idle warning and reset timer
-    function dismissIdleWarning() {
+    const dismissIdleWarning = useCallback(() => {
         setIdleWarning(false);
         lastActivityRef.current = 0; // Force reset on next call
         resetIdleTimer();
-    }
+    }, [resetIdleTimer]);
 
     // Check if user has required role
-    function hasRole(allowedRoles) {
+    const hasRole = useCallback((allowedRoles) => {
         if (!user) return false;
         return allowedRoles.includes(user.role);
-    }
+    }, [user]);
 
     // Check if user can write (create/update/delete)
-    function canWrite(unitKerjaId = '') {
+    const canWrite = useCallback((unitKerjaId = '') => {
         return canManageUnit(user, unitKerjaId);
-    }
+    }, [user]);
 
-    const value = {
+    const value = useMemo(() => ({
         user,
         loading,
         error,
@@ -392,7 +392,27 @@ export function AuthProvider({ children }) {
         hasRole,
         canWrite,
         dismissIdleWarning,
-    };
+    }), [
+        user,
+        loading,
+        error,
+        idleWarning,
+        signingOut,
+        logoutError,
+        sessionNotice,
+        halamanKembali,
+        hapusHalamanKembali,
+        sesiTakTerjawab,
+        signInWithGoogle,
+        signInWithEmail,
+        signUp,
+        signOut,
+        checkAuth,
+        refreshUser,
+        hasRole,
+        canWrite,
+        dismissIdleWarning,
+    ]);
 
     return (
         <AuthContext.Provider value={value}>

@@ -4,9 +4,9 @@ import { AppServiceNotice } from '@/components/AppServiceNotice';
 
 const PrintLayout = () => {
     return (
-        <div className="print-layout min-h-screen bg-white text-black">
-            <div className="p-4 print:hidden"><AppServiceNotice /></div>
-            <div className="print-content">
+        <div className="print-layout min-h-screen">
+            <div className="p-4 empty:hidden print:hidden"><AppServiceNotice /></div>
+            <div>
                 <Outlet />
             </div>
         </div>

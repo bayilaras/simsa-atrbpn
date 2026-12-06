@@ -21,7 +21,10 @@ function respond(status, body = {}) {
 
 describe('API client and the server session', () => {
     beforeEach(() => vi.clearAllMocks())
-    afterEach(() => vi.unstubAllGlobals())
+    afterEach(() => {
+        vi.unstubAllGlobals()
+        vi.restoreAllMocks()
+    })
 
     it('records that the server accepted the session on every successful response', async () => {
         respond(200, { success: true })

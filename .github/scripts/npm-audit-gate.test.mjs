@@ -110,8 +110,9 @@ test('allowlist repositori valid dan setiap entri kedaluwarsa paling lama 90 har
     const allowlist = JSON.parse(readFileSync(resolve(import.meta.dirname, '../npm-audit-allowlist.json'), 'utf8'));
     const backendLock = JSON.parse(readFileSync(resolve(import.meta.dirname, '../../backend/package-lock.json'), 'utf8'));
     assert.deepEqual(validateAllowlist(allowlist), []);
+    const todayUtcMs = Date.parse(`${new Date().toISOString().slice(0, 10)}T00:00:00Z`);
     for (const item of allowlist.entries) {
-        const days = (Date.parse(`${item.expires}T00:00:00Z`) - Date.parse('2026-10-03T00:00:00Z')) / 86_400_000;
+        const days = (Date.parse(`${item.expires}T00:00:00Z`) - todayUtcMs) / 86_400_000;
         assert.ok(days <= 90, `${item.ghsa} kedaluwarsa terlalu jauh (${item.expires})`);
         if (!item.projects.includes('backend')) continue;
         // Backend hanya boleh dikecualikan untuk paket alat build/uji: setiap

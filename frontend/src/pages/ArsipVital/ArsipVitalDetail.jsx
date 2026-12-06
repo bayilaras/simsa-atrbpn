@@ -4,12 +4,13 @@ import { FormField } from '@/components/ui/form-field'
 import { Textarea } from '@/components/ui/textarea'
 import { Badge } from '@/components/ui/badge'
 import {
-    Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter,
+    Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter,
 } from '@/components/ui/dialog'
 import {
     Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '@/components/ui/select'
 import { Edit, Loader2 } from 'lucide-react'
+import { formatTanggalSingkat } from '@/lib/format-tanggal'
 import { KATEGORI_CONFIG, KEKRITISAN_CONFIG, STATUS_PROTEKSI_CONFIG, METODE_PROTEKSI } from './constants'
 
 export default function ArsipVitalDetail({
@@ -17,10 +18,13 @@ export default function ArsipVitalDetail({
     form, setForm, onUpdate, menyimpan = false
 }) {
     return (
-        <Dialog open={open} onOpenChange={onOpenChange}>
+        <Dialog open={open} onOpenChange={(next) => { if (!menyimpan) onOpenChange(next) }}>
             <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
                 <DialogHeader>
                     <DialogTitle>{isEditing ? 'Edit Arsip Vital' : 'Detail Arsip Vital'}</DialogTitle>
+                    <DialogDescription className="sr-only">
+                        Informasi dan pengelolaan metadata proteksi arsip vital.
+                    </DialogDescription>
                 </DialogHeader>
                 {selectedItem && (
                     <div className="space-y-6">
@@ -139,11 +143,11 @@ export default function ArsipVitalDetail({
                                     <div className="grid grid-cols-2 gap-4">
                                         <div>
                                             <p className="text-muted-foreground text-xs font-medium leading-none">Tgl. Penetapan</p>
-                                            <div>{selectedItem.tanggalPenetapan ? new Date(selectedItem.tanggalPenetapan).toLocaleDateString('id-ID') : '-'}</div>
+                                            <div>{formatTanggalSingkat(selectedItem.tanggalPenetapan)}</div>
                                         </div>
                                         <div>
                                             <p className="text-muted-foreground text-xs font-medium leading-none">Jadwal Review</p>
-                                            <div className="text-red-600 dark:text-red-400 font-medium">{selectedItem.tanggalReviewSelanjutnya ? new Date(selectedItem.tanggalReviewSelanjutnya).toLocaleDateString('id-ID') : '-'}</div>
+                                            <div className="text-red-600 dark:text-red-400 font-medium">{formatTanggalSingkat(selectedItem.tanggalReviewSelanjutnya)}</div>
                                         </div>
                                     </div>
                                     <div>

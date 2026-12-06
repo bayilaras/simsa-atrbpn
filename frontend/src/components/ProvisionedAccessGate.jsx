@@ -16,7 +16,7 @@ export function ProvisionedAccessGate({ user, onRefresh, onSignOut, children }) 
 
     return (
         <main id="main-content" className="flex min-h-svh items-center justify-center bg-muted/30 px-4 py-10">
-            <Card className="w-full max-w-xl border-amber-200 shadow-sm" role="status" aria-live="polite">
+            <Card className="w-full max-w-xl border-amber-200 dark:border-amber-500/30 shadow-sm" role="status" aria-live="polite">
                 <CardHeader className="items-center text-center">
                     <div className="mb-2 flex h-14 w-14 items-center justify-center rounded-full bg-amber-100 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300">
                         <ShieldAlert className="h-7 w-7" aria-hidden="true" />

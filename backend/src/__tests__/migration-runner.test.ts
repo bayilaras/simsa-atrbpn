@@ -221,9 +221,10 @@ describe('migration transaction boundary', () => {
         await expect(migrateDatabase(client, smallChain)).resolves.toEqual({ applied: 2, total: 2 });
         const queries = client.query.mock.calls.map(([sql]) => sql);
         expect(queries[0]).toBe('BEGIN');
-        expect(queries[1]).toBe("SET LOCAL lock_timeout = '30s'");
-        expect(queries[2]).toBe("SET LOCAL TIME ZONE 'UTC'");
-        expect(queries[3]).toContain('pg_advisory_xact_lock');
+        expect(queries[1]).toBe("SET LOCAL lock_timeout = '10000ms'");
+        expect(queries[2]).toBe("SET LOCAL statement_timeout = '120000ms'");
+        expect(queries[3]).toBe("SET LOCAL TIME ZONE 'UTC'");
+        expect(queries[4]).toContain('pg_advisory_xact_lock');
         expect(queries.indexOf('LOCK TABLE drizzle.__drizzle_migrations IN EXCLUSIVE MODE'))
             .toBeLessThan(queries.findIndex(sql => sql.startsWith('SELECT hash, created_at')));
         expect(queries.at(-1)).toBe('COMMIT');

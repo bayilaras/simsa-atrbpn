@@ -151,7 +151,7 @@ export class NativeClamAvDefinitions implements NativeDefinitionStore {
                     const owner = userInfo().username;
                     if (!/^[a-z0-9_.-]+$/i.test(owner)) throw new Error('Unsupported antivirus database owner');
                     const config = join(owned, 'freshclam.conf');
-                    await writeFile(config, [`DatabaseDirectory ${target}`, `DatabaseOwner ${owner}`, 'DatabaseMirror database.clamav.net', 'DNSDatabaseInfo current.cvd.clamav.net', 'ConnectTimeout 15', 'ReceiveTimeout 90', 'MaxAttempts 1', 'TestDatabases yes', 'Bytecode yes', 'ScriptedUpdates no', 'FIPSCryptoHashLimits yes', `CVDCertsDirectory ${join(this.assetsDirectory, 'etc/certs')}`, ''].join('\n'), { mode: 0o600, flag: 'wx' });
+                    await writeFile(config, [`DatabaseDirectory ${target}`, `DatabaseOwner ${owner}`, 'DatabaseMirror database.clamav.net', 'DNSDatabaseInfo current.cvd.clamav.net', 'ConnectTimeout 15', 'ReceiveTimeout 90', 'MaxAttempts 3', 'TestDatabases yes', 'Bytecode yes', 'ScriptedUpdates no', 'FIPSCryptoHashLimits yes', `CVDCertsDirectory ${join(this.assetsDirectory, 'etc/certs')}`, ''].join('\n'), { mode: 0o600, flag: 'wx' });
                     const update = await this.run(join(this.assetsDirectory, 'bin/freshclam'), ['--config-file', config, '--stdout'], {
                         assetsDirectory: this.assetsDirectory, workDirectory: owned, deadlineAtMs, maxCombinedRssBytes: this.maxCombinedRssBytes, signal,
                     });

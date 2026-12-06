@@ -47,6 +47,7 @@ vi.mock('../middlewares/auth.middleware.js', () => ({
 vi.mock('../middlewares/role.middleware.js', () => ({
     canReadMiddleware: () => (_req: any, _res: any, next: any) => next(),
     canWriteMiddleware: () => (_req: any, _res: any, next: any) => next(),
+    permissionMiddleware: () => (_req: any, _res: any, next: any) => next(),
 }));
 
 vi.mock('../middlewares/validate.middleware.js', () => ({
@@ -62,6 +63,7 @@ vi.mock('../middlewares/validate.middleware.js', () => ({
 vi.mock('../middlewares/rate-limiter.middleware.js', () => ({
     sensitiveLimiter: (_req: any, _res: any, next: any) => next(),
     exportLimiter: (_req: any, _res: any, next: any) => next(),
+    uploadLimiter: (_req: any, _res: any, next: any) => next(),
 }));
 
 vi.mock('../services/surat-keluar.service.js', () => ({

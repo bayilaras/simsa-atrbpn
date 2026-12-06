@@ -34,3 +34,35 @@ it('keeps verified core capabilities when the optional connector health check ti
     await act(async () => { await vi.advanceTimersByTimeAsync(60000) })
     expect(fetchMock).toHaveBeenCalledTimes(2)
 })
+
+it('preserves srikandi feature metadata when /api/health returns 503 with application metadata', async () => {
+    const fetchMock = vi.fn().mockImplementation(async (url) => {
+        if (url.endsWith('/api/capabilities')) return {
+            ok: true,
+            status: 200,
+            json: async () => ({
+                mode: 'full',
+                syntheticDataOnly: false,
+                capabilities: { metadata: true, files: true, fileUploads: true, externalIntegrations: true },
+            }),
+        }
+        return {
+            ok: false,
+            status: 503,
+            json: async () => ({
+                status: 'not_ready',
+                application: {
+                    profile: 'integrated',
+                    externalIntegrations: { srikandi: { enabled: true } },
+                },
+            }),
+        }
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    await act(async () => { render(<AppConfigProvider><Probe /></AppConfigProvider>) })
+    expect(JSON.parse(screen.getByTestId('runtime').textContent)).toMatchObject({
+        compatible: true,
+        loading: false,
+        features: { srikandi: true },
+    })
+})

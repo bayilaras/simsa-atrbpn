@@ -1,4 +1,6 @@
 import { createHmac } from 'node:crypto';
+import { waitUntil } from '@vercel/functions';
+import { trackBackgroundTask } from '../utils/shutdown-hooks.js';
 import type { ClientRateLimitInfo, Options, Store } from 'express-rate-limit';
 import type { QueryConfig } from 'pg';
 import { ServiceUnavailableError } from '../utils/errors.js';
@@ -20,16 +22,23 @@ const CLEANUP_RATE_LIMIT_SQL = `DELETE FROM public.shared_rate_limits WHERE (buc
     ORDER BY reset_at FOR UPDATE SKIP LOCKED LIMIT 1000)`;
 
 // Better Auth uses a rolling inactivity window. Only admitted requests extend
-// it; rejected attempts still increment so RETURNING can decide atomically.
+// it once more than half the window has elapsed (enabling PostgreSQL HOT
+// updates during burst traffic); rejected attempts still increment so
+// RETURNING can decide atomically without extending the window.
 const CONSUME_RATE_LIMIT_SQL = `
     INSERT INTO public.shared_rate_limits (bucket, key_hash, hits, reset_at)
     VALUES ($1, $2, 1, statement_timestamp() + $3 * interval '1 millisecond')
     ON CONFLICT (bucket, key_hash) DO UPDATE SET
         hits = CASE WHEN shared_rate_limits.reset_at <= statement_timestamp() THEN 1
             ELSE LEAST(shared_rate_limits.hits::bigint + 1, 2147483647)::integer END,
-        reset_at = CASE WHEN shared_rate_limits.reset_at <= statement_timestamp() OR shared_rate_limits.hits < $4
+        reset_at = CASE WHEN shared_rate_limits.reset_at <= statement_timestamp()
+            OR (shared_rate_limits.hits < $4 AND shared_rate_limits.reset_at <= statement_timestamp() + ($3 * 0.5) * interval '1 millisecond')
             THEN statement_timestamp() + $3 * interval '1 millisecond' ELSE shared_rate_limits.reset_at END
     RETURNING hits, reset_at`;
+
+// Module-wide cleanup throttle shared by all production store instances so 16
+// limiter buckets do not trigger 16 independent DELETE scans every minute.
+let sharedCleanupAfter = 0;
 
 async function databaseQuery(text: string, values: unknown[]) {
     const { pool } = await import('../config/database.js');
@@ -79,10 +88,23 @@ export class PostgresRateLimitStore implements Store {
 
     private async hit(key: string, windowMs: number, maximum?: number): Promise<ClientRateLimitInfo> {
         try {
-            // Opportunistic bounded cleanup also runs on cold starts; suspended
-            // serverless processes do not need a timer to expire old counters.
-            if (Date.now() >= this.cleanupAfter) {
-                this.cleanupAfter = Date.now() + 60_000;
+            const now = Date.now();
+            if (this.query === databaseQuery) {
+                // Production shared pool: throttle cleanup once per 60s across all
+                // store instances and run out-of-band so user requests never wait
+                // on or fail from expired-row housekeeping.
+                if (now >= sharedCleanupAfter) {
+                    sharedCleanupAfter = now + 60_000;
+                    const cleanupWork = this.query(CLEANUP_RATE_LIMIT_SQL, []).catch(() => undefined);
+                    if (Boolean(process.env.VERCEL)) {
+                        waitUntil(cleanupWork);
+                    } else {
+                        trackBackgroundTask(cleanupWork);
+                    }
+                }
+            } else if (now >= this.cleanupAfter) {
+                // Injected test/isolated query executor: keep deterministic cold-start cleanup.
+                this.cleanupAfter = now + 60_000;
                 await this.query(CLEANUP_RATE_LIMIT_SQL, []);
             }
             const { rows } = await this.query(maximum === undefined ? INCREMENT_RATE_LIMIT_SQL : CONSUME_RATE_LIMIT_SQL,

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { AlertTriangle, Info, Loader2, Plus, Save } from 'lucide-react'
 import {
     Dialog, DialogContent, DialogDescription, DialogFooter,
@@ -67,7 +67,7 @@ function atribut(field, { petunjuk, galat, wajib } = {}) {
     }
 }
 
-const KELAS_SELECT = 'min-h-10 w-full rounded-md border border-input bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50'
+const KELAS_SELECT = 'min-h-10 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground shadow-xs transition-[color,box-shadow] outline-none focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px] disabled:cursor-not-allowed disabled:opacity-50'
 
 function FormTambahArsip({ unitKerjaId, jenisAwal, saving, setSaving, onDiubah, onClose, onSaved }) {
     const { user } = useAuth()
@@ -76,6 +76,7 @@ function FormTambahArsip({ unitKerjaId, jenisAwal, saving, setSaving, onDiubah, 
     const [form, setForm] = useState(() => formAwalTambah(jenisAwal))
     const [sudahDicoba, setSudahDicoba] = useState(false)
     const [galatServer, setGalatServer] = useState('')
+    const submitLockRef = useRef(false)
     const galat = useMemo(() => galatTambahArsip(form, role), [form, role])
     const galatTampil = sudahDicoba ? galat : {}
     const opsiKelas = saringOpsiKelas(KLASIFIKASI_KEAMANAN_OPTIONS, role, form.klasifikasiKeamanan)
@@ -90,13 +91,14 @@ function FormTambahArsip({ unitKerjaId, jenisAwal, saving, setSaving, onDiubah, 
 
     const handleSubmit = async (event) => {
         event.preventDefault()
-        if (saving) return
+        if (saving || submitLockRef.current) return
         setSudahDicoba(true)
         const pertama = FIELD_TAMBAH.find(field => galat[field])
         if (pertama) {
             document.getElementById(ID(pertama))?.focus()
             return
         }
+        submitLockRef.current = true
         setSaving(true)
         setGalatServer('')
         let hasil
@@ -104,9 +106,11 @@ function FormTambahArsip({ unitKerjaId, jenisAwal, saving, setSaving, onDiubah, 
             hasil = await arsipService.createManual({ ...payloadTambahArsip(form), unitKerjaId })
         } catch (err) {
             setGalatServer(pesanGalatTambahArsip(err))
+            submitLockRef.current = false
             setSaving(false)
             return
         }
+        submitLockRef.current = false
         setSaving(false)
         toast({ title: 'Arsip ditambahkan', description: 'Cocokkan klasifikasi/JRA lewat Rekonsiliasi pada detail arsip.' })
         onClose()
@@ -131,6 +135,7 @@ function FormTambahArsip({ unitKerjaId, jenisAwal, saving, setSaving, onDiubah, 
         <Bidang field={field} label={label} wajib={opsi.wajib} petunjuk={opsi.petunjuk} galat={galatTampil[field]} className={opsi.className}>
             <select
                 {...atribut(field, { petunjuk: opsi.petunjuk, galat: galatTampil[field], wajib: opsi.wajib })}
+                data-slot="select-trigger"
                 value={form[field]}
                 onChange={ubahInput(field)}
                 disabled={saving}
@@ -226,7 +231,7 @@ function FormTambahArsip({ unitKerjaId, jenisAwal, saving, setSaving, onDiubah, 
                     <input
                         id={ID('pernyataan')}
                         type="checkbox"
-                        className="mt-0.5 h-4 w-4 shrink-0"
+                        className="mt-0.5 h-4 w-4 shrink-0 rounded border-input accent-primary"
                         checked={form.pernyataan}
                         onChange={event => ubah('pernyataan')(event.target.checked)}
                         disabled={saving}
@@ -317,7 +322,7 @@ export function TambahArsipDialog({ unitKerjaId, jenisAwal = 'lainnya', onSaved 
                 >
                     <DialogHeader>
                         <DialogTitle className="flex items-center gap-2">
-                            <Plus className="h-5 w-5 text-emerald-600" aria-hidden="true" /> Tambah Arsip
+                            <Plus className="h-5 w-5 text-emerald-600 dark:text-emerald-400" aria-hidden="true" /> Tambah Arsip
                         </DialogTitle>
                         <DialogDescription>
                             Catat arsip fisik yang belum ada di daftar surat. Penyimpanan tercatat di log audit.

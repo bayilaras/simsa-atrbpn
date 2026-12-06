@@ -6,6 +6,7 @@ import { del, get, head, list, put } from '@vercel/blob';
 export const STORAGE_LATENCY_PREFIX = '__simsa_latency_probe__/';
 const MAX_PROBE_BYTES = 4 * 1024 * 1024;
 const MAX_ROUNDS = 5;
+const PROBE_OP_TIMEOUT_MS = 15_000;
 /** Longer than any run: an older probe object can only be a leftover. */
 const LEFTOVER_AGE_MS = 5 * 60_000;
 
@@ -95,27 +96,47 @@ async function measure(client: StorageLatencyClient, sizes: number[], rounds: nu
 export const vercelBlobLatencyClient: StorageLatencyClient = {
     now: () => performance.now(),
     async put(pathname, body) {
-        const blob = await put(pathname, body, { access: 'private', contentType: 'application/octet-stream',
-            addRandomSuffix: true, allowOverwrite: false });
+        const blob = await put(pathname, body, {
+            access: 'private',
+            contentType: 'application/octet-stream',
+            addRandomSuffix: true,
+            allowOverwrite: false,
+            abortSignal: AbortSignal.timeout(PROBE_OP_TIMEOUT_MS),
+        });
         return { url: blob.url };
     },
-    async head(url) { await head(url); },
+    async head(url) {
+        await head(url, { abortSignal: AbortSignal.timeout(PROBE_OP_TIMEOUT_MS) });
+    },
     async get(url) {
-        const result = await get(url, { access: 'private', useCache: false });
+        const abortSignal = AbortSignal.timeout(PROBE_OP_TIMEOUT_MS);
+        const result = await get(url, { access: 'private', useCache: false, abortSignal });
         if (!result || result.statusCode !== 200 || !result.stream) throw new Error('Blob returned no content');
         const chunks: Uint8Array[] = [];
+        let totalBytes = 0;
         const reader = result.stream.getReader();
-        for (;;) {
-            const next = await reader.read();
-            if (next.done) break;
-            chunks.push(next.value);
+        try {
+            for (;;) {
+                const next = await reader.read();
+                if (next.done) break;
+                totalBytes += next.value.byteLength;
+                if (totalBytes > MAX_PROBE_BYTES) {
+                    await reader.cancel('probe byte limit exceeded').catch(() => undefined);
+                    throw new Error('Storage latency probe exceeded byte limit');
+                }
+                chunks.push(next.value);
+            }
+        } finally {
+            reader.releaseLock();
         }
         return Buffer.concat(chunks);
     },
-    async del(url) { await del(url); },
+    async del(url) {
+        await del(url, { abortSignal: AbortSignal.timeout(PROBE_OP_TIMEOUT_MS) });
+    },
     async list(prefix) {
         // Same page size as the readiness probe's listFiles().
-        const result = await list({ prefix, limit: 100 });
+        const result = await list({ prefix, limit: 100, abortSignal: AbortSignal.timeout(PROBE_OP_TIMEOUT_MS) });
         return result.blobs.map(blob => ({ url: blob.url, uploadedAt: blob.uploadedAt }));
     },
 };

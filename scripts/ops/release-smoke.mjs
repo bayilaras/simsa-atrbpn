@@ -26,8 +26,19 @@ const HEALTHY_STATES = new Set(['ready', 'disabled', 'delegated_to_worker', 'on_
 /** Names only the dependencies that are not ready, from a fixed vocabulary. */
 export function readinessSummary(body) {
   const dependencies = body && typeof body.dependencies === 'object' ? Object.entries(body.dependencies) : [];
-  const failing = dependencies.filter(([name, value]) => SAFE_WORD.test(name) && typeof value?.state === 'string' && !HEALTHY_STATES.has(value.state))
-    .map(([name, value]) => `${name}=${SAFE_WORD.test(value.state) ? value.state : '?'}${SAFE_WORD.test(value.reason ?? '') ? '/' + value.reason : ''}`);
+  const failing = dependencies
+    .filter(([name, value]) => {
+      if (!SAFE_WORD.test(name) || !value || typeof value !== 'object') return false;
+      if (typeof value.state === 'string') return !HEALTHY_STATES.has(value.state);
+      return value.ready === false;
+    })
+    .map(([name, value]) => {
+      const label = typeof value.state === 'string'
+        ? (SAFE_WORD.test(value.state) ? value.state : '?')
+        : 'not_ready';
+      const suffix = SAFE_WORD.test(value.reason ?? '') ? `/${value.reason}` : '';
+      return `${name}=${label}${suffix}`;
+    });
   return [SAFE_WORD.test(body?.status ?? '') ? body.status : '?', ...failing].join(' ');
 }
 

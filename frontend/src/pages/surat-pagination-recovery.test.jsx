@@ -38,14 +38,19 @@ beforeEach(() => {
   mocks.getStats.mockImplementation(async () => ({ total: mocks.total, belumDibalas: mocks.total,
     sudahDibalas: 0, diarsipkan: 0 }))
 })
-afterEach(cleanup)
+afterEach(() => {
+  vi.useRealTimers()
+  cleanup()
+})
 
 describe.each([{ name: 'masuk', Page: SuratMasuk }, { name: 'keluar', Page: SuratKeluar }])('pagination recovery $name', ({ name, Page }) => {
   it('fetches the last remaining page after another user removes its final record', async () => {
     render(<MemoryRouter><Page /></MemoryRouter>)
     await screen.findByText('REVIEW-PAGE-1')
-    // Let the initial search debounce complete before changing pages.
-    await act(() => new Promise(resolve => setTimeout(resolve, 550)))
+    // Let the initial search debounce complete deterministically before changing pages.
+    vi.useFakeTimers()
+    await act(async () => { await vi.advanceTimersByTimeAsync(550) })
+    vi.useRealTimers()
     fireEvent.click(screen.getByRole('button', { name: 'Halaman berikutnya' }))
     await screen.findByText('REVIEW-PAGE-2')
     mocks.total = 10

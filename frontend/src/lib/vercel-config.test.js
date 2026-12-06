@@ -32,8 +32,8 @@ describe('Vercel API proxy configuration', () => {
     const result = createVercelConfig({ deploymentEnvironment: 'production', metadataMode: 'true' })
     expect(result.buildCommand).toBe('node scripts/build-vercel-metadata.mjs')
     expect(result.outputDirectory).toBe('dist-vercel-metadata')
-    expect(result.rewrites[0].source).toBe('/api/:path*')
-    expect(result.rewrites[0].destination).toBe('https://simsa-backend.vercel.app/api/:path*')
+    expect(result.rewrites[0].source).toBe('/api/:path((?!internal-malware-scan(?:\\.js)?(?:/|$)).*)')
+    expect(result.rewrites[0].destination).toBe('https://simsa-backend.vercel.app/api/:path')
     expect(createVercelConfig({ deploymentEnvironment: 'production', metadataMode: 'false' }).outputDirectory).toBe('dist')
   })
 
@@ -48,10 +48,10 @@ describe('Vercel API proxy configuration', () => {
   it('uses the production backend only for a production deployment without an override', () => {
     const result = createVercelConfig({ deploymentEnvironment: 'production' })
 
-    expect(result.installCommand).toBe('npm ci')
+    expect(result.installCommand).toBe('npm ci --include=dev')
     expect(result.git.deploymentEnabled.main).toBe(false)
     expect(result.rewrites[0].destination)
-      .toBe('https://simsa-backend.vercel.app/api/:path*')
+      .toBe('https://simsa-backend.vercel.app/api/:path')
   })
 
   it('deploys an unavailable shell without a proxy when Preview is not provisioned', () => {
@@ -59,7 +59,7 @@ describe('Vercel API proxy configuration', () => {
 
     expect(result).toMatchObject({
       framework: 'vite',
-      installCommand: 'npm ci',
+      installCommand: 'npm ci --include=dev',
       buildCommand: 'node scripts/build-preview-unavailable.mjs',
       outputDirectory: 'dist',
     })
@@ -199,8 +199,8 @@ describe('Vercel API proxy configuration', () => {
 
     expect(result.rewrites.slice(0, 3)).toEqual([
       {
-        source: '/api/:path*',
-        destination: 'https://simsa-backend-preview.example.go.id/api/:path*',
+        source: '/api/:path((?!internal-malware-scan(?:\\.js)?(?:/|$)).*)',
+        destination: 'https://simsa-backend-preview.example.go.id/api/:path',
       },
       {
         source: '/health',
@@ -211,6 +211,15 @@ describe('Vercel API proxy configuration', () => {
         destination: 'https://simsa-backend-preview.example.go.id/ready',
       },
     ])
+    // Internal malware scan endpoint must never be proxied from the public frontend domain,
+    // and missing static assets / build manifest must never fall back to index.html.
+    const normalized = getTransformedRoutes(result)
+    expect(normalized.error).toBeNull()
+    const matchers = (pathname) => normalized.routes.filter((r) => r.src && new RegExp(r.src).test(pathname))
+    expect(matchers('/api/internal-malware-scan').some((r) => r.dest)).toBe(false)
+    expect(matchers('/api/internal-malware-scan.js').some((r) => r.dest)).toBe(false)
+    expect(matchers('/assets/missing-chunk.js').some((r) => r.dest === '/index.html')).toBe(false)
+    expect(matchers('/simsa-build.json').some((r) => r.dest === '/index.html')).toBe(false)
     // The backend has no /uploads route; that path is an ordinary SPA path.
     expect(result.rewrites.some(rewrite => rewrite.source.startsWith('/uploads'))).toBe(false)
   })
@@ -242,8 +251,11 @@ describe('Vercel API proxy configuration', () => {
       ])
     }
     expect(result.routes.slice(3)).toEqual([
+      { src: '^/api/internal-malware-scan(?:\\.js)?(?:/.*)?$', status: 404 },
       expect.objectContaining({ continue: true, headers: expect.objectContaining({ 'X-Frame-Options': 'DENY' }) }),
       { src: '^/assets/(.*)$', headers: { 'Cache-Control': 'public, max-age=31536000, immutable' }, continue: true },
+      { src: '^/sw\\.js$', headers: { 'Cache-Control': 'no-cache, no-store, must-revalidate' }, continue: true },
+      { src: '^/(?:index\\.html|registerSW\\.js|simsa-build\\.json|manifest\\.json)$', headers: { 'Cache-Control': 'public, max-age=0, must-revalidate' }, continue: true },
       expect.objectContaining({
         src: expect.stringContaining('assets'),
         dest: '/index.html',
@@ -256,7 +268,9 @@ describe('Vercel API proxy configuration', () => {
     expect(spaFallback.test('/logo-simsa-96.png')).toBe(false)
     expect(spaFallback.test('/icons/icon-512.png')).toBe(false)
     expect(spaFallback.test('/index.html')).toBe(false)
+    expect(spaFallback.test('/simsa-build.json')).toBe(false)
     expect(spaFallback.test('/sw.js')).toBe(false)
+    expect(spaFallback.test('/api/internal-malware-scan')).toBe(false)
     expect(result.routes.some((route) => 'handle' in route)).toBe(false)
     expect(result).not.toHaveProperty('rewrites')
   })
@@ -337,7 +351,8 @@ describe('frontend response security policy', () => {
         'X-Frame-Options': 'DENY',
         'Referrer-Policy': 'strict-origin-when-cross-origin',
         'Cross-Origin-Opener-Policy': 'same-origin-allow-popups',
-        'Strict-Transport-Security': 'max-age=31536000',
+        'Cross-Origin-Resource-Policy': 'same-origin',
+        'Strict-Transport-Security': 'max-age=31536000; includeSubDomains',
       })
     }
     for (const pathname of ['/api', '/api/attachments/123/file', '/health', '/ready']) {
@@ -432,9 +447,12 @@ describe('static asset caching', () => {
     for (const pathname of ['/assets/index-Bx12.js', '/assets/index-Cd34.css', '/assets/inter-latin-wght-normal-Ef56.woff2']) {
       expect(cacheControlFor(pathname)).toEqual(['public, max-age=31536000, immutable'])
     }
-    // index.html, the service worker, and the manifest must pick up a release
-    // on the next load, so they keep Vercel's default revalidation.
-    for (const pathname of ['/', '/index.html', '/sw.js', '/registerSW.js', '/manifest.json', '/workbox-1a2b.js', '/logo-simsa.png', '/surat/masuk', '/api/assets/x']) {
+    // Service worker never caches; shell and manifests always revalidate explicitly.
+    expect(cacheControlFor('/sw.js')).toEqual(['no-cache, no-store, must-revalidate'])
+    for (const pathname of ['/index.html', '/registerSW.js', '/simsa-build.json', '/manifest.json']) {
+      expect(cacheControlFor(pathname)).toEqual(['public, max-age=0, must-revalidate'])
+    }
+    for (const pathname of ['/', '/workbox-1a2b.js', '/logo-simsa.png', '/surat/masuk', '/api/assets/x']) {
       expect(cacheControlFor(pathname)).toEqual([])
     }
   })

@@ -164,6 +164,16 @@ function boundedResponse(response, scope) {
 function createApiError(message, response, body = {}) {
     const error = new Error(message);
     error.status = response.status;
+    if (typeof body?.code === 'string' && body.code) {
+        error.code = body.code;
+    }
+    const headerRetryAfter = response.headers?.get?.('Retry-After');
+    const numericHeaderRetry = headerRetryAfter != null && headerRetryAfter !== '' ? Number(headerRetryAfter) : NaN;
+    if (Number.isFinite(body?.retryAfterSeconds) && body.retryAfterSeconds >= 0) {
+        error.retryAfterSeconds = body.retryAfterSeconds;
+    } else if (Number.isFinite(numericHeaderRetry) && numericHeaderRetry >= 0) {
+        error.retryAfterSeconds = numericHeaderRetry;
+    }
     error.details = body.details;
     error.data = body;
     // A number of existing consumers were originally written against Axios.
@@ -321,9 +331,15 @@ export class ApiClient {
 
             // 429 Too Many Requests — rate limited
             if (response.status === 429) {
-                const retryAfter = response.headers.get('Retry-After');
+                const retryAfter = response.headers.get('Retry-After')
+                    ?? (Number.isFinite(errorBody?.retryAfterSeconds) ? String(errorBody.retryAfterSeconds) : null);
                 const waitMsg = retryAfter ? ` Coba lagi setelah ${retryAfter} detik.` : ' Coba lagi nanti.';
-                throw createApiError(`Terlalu banyak permintaan.${waitMsg}`, response, errorBody);
+                const rawServerMsg = typeof errorBody?.message === 'string' ? errorBody.message.trim() : '';
+                const isGenericEnglishLimit = /^too many requests\b/i.test(rawServerMsg);
+                const serverMsg = rawServerMsg && !isGenericEnglishLimit
+                    ? rawServerMsg
+                    : `Terlalu banyak permintaan.${waitMsg}`;
+                throw createApiError(serverMsg, response, errorBody);
             }
 
             // 403 Forbidden
@@ -348,8 +364,14 @@ export class ApiClient {
             // Other errors. Preserve structured validation details so forms can
             // show actionable item-level feedback returned by the API; the
             // message itself names those fields for callers that only show text.
+            const arrayErrors = Array.isArray(errorBody?.errors)
+                ? errorBody.errors
+                    .map((item) => (typeof item === 'string' ? item : item?.message))
+                    .filter((item) => typeof item === 'string' && item.trim())
+                    .join('; ')
+                : '';
             throw createApiError(
-                gabungPesanValidasi(errorBody.message || errorBody.error, errorBody.details)
+                gabungPesanValidasi(errorBody.message || errorBody.error || arrayErrors, errorBody.details)
                     || pesanStatusHttp(response.status),
                 response,
                 errorBody,

@@ -46,6 +46,7 @@ router.get(
                 req.user!.id,
                 res.locals.validatedQuery,
                 { userId: req.user?.id, userEmail: req.user?.email, ipAddress: req.ip },
+                req.user?.unitKerjaId,
             );
             res.json({ success: true, ...result });
         } catch (error) {

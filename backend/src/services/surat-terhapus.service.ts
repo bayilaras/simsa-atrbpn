@@ -315,6 +315,13 @@ async function pulihkanSuratKeluar(tx: Tx, id: string, user: RecordUser, alasan:
     await catatAuditPulihkan(tx, 'surat_keluar', surat, alasan, audit, nomorSama);
 
     if (anggota) {
+        await auditLogService.logActionOrThrow({
+            ...audit,
+            action: 'update',
+            entityType: 'rangkaian_surat',
+            entityId: anggota.rangkaian_id,
+            changes: { koreksiAnggota: true, suratKeluarId: id, kolom: ['pulihkan'], alasan },
+        }, tx);
         // Draf yang dipulihkan kembali menahan rangkaian; surat masuk tujuannya dihitung ulang.
         const perubahan = await recomputeRangkaian(tx, anggota.rangkaian_id, audit);
         const dihitung = await suratMasukUntukDihitung(tx, anggota.rangkaian_id, perubahan, await suratMasukTujuan(tx, anggota.anggota_id));

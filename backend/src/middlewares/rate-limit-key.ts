@@ -84,3 +84,9 @@ function signInEmail(req: Request): string {
 export function signInIdentifierKey(req: Request): string {
     return `${networkRateLimitKey(req)}|acct:${signInEmail(req)}`;
 }
+
+/** Global failed sign-in key per account (independent of client IP) when an email is present. */
+export function signInGlobalAccountKey(req: Request): string | null {
+    const email = signInEmail(req);
+    return email ? `acct:${email}` : null;
+}

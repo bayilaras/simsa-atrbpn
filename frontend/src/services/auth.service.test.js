@@ -1,5 +1,7 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { authService, createAuthService } from './auth.service'
+
+afterEach(() => vi.restoreAllMocks())
 
 describe('authService authentication surface', () => {
     it('exposes only credential and provider sign-in flows, without a development bypass', () => {

@@ -19,49 +19,49 @@ import { labelIsianAudit } from '@/lib/label-isian-audit';
 import { Skeleton } from "@/components/ui/skeleton"
 
 const ACTION_CONFIG = {
-    'create': { label: 'Membuat', icon: Plus, color: 'bg-green-100 dark:bg-green-500/15 text-green-800 dark:text-green-300', borderColor: 'border-green-200', iconColor: 'text-green-600' },
-    'update': { label: 'Mengubah', icon: Edit, color: 'bg-blue-100 dark:bg-blue-500/15 text-blue-800 dark:text-blue-300', borderColor: 'border-blue-200', iconColor: 'text-blue-600' },
-    'delete': { label: 'Menghapus', icon: Trash2, color: 'bg-red-100 dark:bg-red-500/15 text-red-800 dark:text-red-300', borderColor: 'border-red-200', iconColor: 'text-red-600' },
-    'archive': { label: 'Mengarsipkan', icon: Archive, color: 'bg-purple-100 dark:bg-purple-500/15 text-purple-800 dark:text-purple-300', borderColor: 'border-purple-200', iconColor: 'text-purple-600' },
-    'restore': { label: 'Memulihkan', icon: RefreshCw, color: 'bg-yellow-100 dark:bg-yellow-500/15 text-yellow-800 dark:text-yellow-300', borderColor: 'border-yellow-200', iconColor: 'text-yellow-600' },
-    'status_change': { label: 'Ubah Status', icon: RefreshCw, color: 'bg-orange-100 dark:bg-orange-500/15 text-orange-800 dark:text-orange-300', borderColor: 'border-orange-200', iconColor: 'text-orange-600' },
-    'request_access': { label: 'Meminta Akses', icon: Shield, color: 'bg-amber-100 dark:bg-amber-500/15 text-amber-800 dark:text-amber-300', borderColor: 'border-amber-200', iconColor: 'text-amber-600' },
-    'approve_access': { label: 'Menyetujui Akses', icon: Shield, color: 'bg-emerald-100 dark:bg-emerald-500/15 text-emerald-800 dark:text-emerald-300', borderColor: 'border-emerald-200', iconColor: 'text-emerald-600' },
-    'deny_access': { label: 'Menolak Akses', icon: Shield, color: 'bg-red-100 dark:bg-red-500/15 text-red-800 dark:text-red-300', borderColor: 'border-red-200', iconColor: 'text-red-600' },
-    'revoke_access': { label: 'Mencabut Akses', icon: Shield, color: 'bg-slate-100 dark:bg-slate-500/15 text-slate-800 dark:text-slate-300', borderColor: 'border-slate-200', iconColor: 'text-slate-600' },
-    'view_via_rangkaian': { label: 'Lihat via Rangkaian', icon: Eye, color: 'bg-cyan-100 dark:bg-cyan-500/15 text-cyan-800 dark:text-cyan-300', borderColor: 'border-cyan-200', iconColor: 'text-cyan-600' },
-    'export': { label: 'Ekspor Data', icon: FileText, color: 'bg-indigo-100 dark:bg-indigo-500/15 text-indigo-800 dark:text-indigo-300', borderColor: 'border-indigo-200', iconColor: 'text-indigo-600' },
-    'merge': { label: 'Menggabungkan', icon: GitMerge, color: 'bg-indigo-100 dark:bg-indigo-500/15 text-indigo-800 dark:text-indigo-300', borderColor: 'border-indigo-200', iconColor: 'text-indigo-600' },
-    'link': { label: 'Menautkan', icon: Link, color: 'bg-sky-100 dark:bg-sky-500/15 text-sky-800 dark:text-sky-300', borderColor: 'border-sky-200', iconColor: 'text-sky-600' },
-    'cancel': { label: 'Membatalkan', icon: X, color: 'bg-rose-100 dark:bg-rose-500/15 text-rose-800 dark:text-rose-300', borderColor: 'border-rose-200', iconColor: 'text-rose-600' },
-    'distribute': { label: 'Mendisposisikan', icon: Send, color: 'bg-teal-100 dark:bg-teal-500/15 text-teal-800 dark:text-teal-300', borderColor: 'border-teal-200', iconColor: 'text-teal-600' },
-    'receive_distribution': { label: 'Menerima Disposisi', icon: Inbox, color: 'bg-blue-100 dark:bg-blue-500/15 text-blue-800 dark:text-blue-300', borderColor: 'border-blue-200', iconColor: 'text-blue-600' },
-    'process_distribution': { label: 'Menyelesaikan Disposisi', icon: CheckCircle2, color: 'bg-green-100 dark:bg-green-500/15 text-green-800 dark:text-green-300', borderColor: 'border-green-200', iconColor: 'text-green-600' },
-    'reject_distribution': { label: 'Menolak Disposisi', icon: XCircle, color: 'bg-red-100 dark:bg-red-500/15 text-red-800 dark:text-red-300', borderColor: 'border-red-200', iconColor: 'text-red-600' },
-    'run_scanner': { label: 'Menjalankan Pemindai', icon: Shield, color: 'bg-sky-100 dark:bg-sky-500/15 text-sky-800 dark:text-sky-300', borderColor: 'border-sky-200', iconColor: 'text-sky-600' },
-    'sign_in': { label: 'Masuk', icon: LogIn, color: 'bg-emerald-100 dark:bg-emerald-500/15 text-emerald-800 dark:text-emerald-300', borderColor: 'border-emerald-200', iconColor: 'text-emerald-600' },
-    'sign_in_failed': { label: 'Gagal masuk', icon: ShieldAlert, color: 'bg-red-100 dark:bg-red-500/15 text-red-800 dark:text-red-300', borderColor: 'border-red-200', iconColor: 'text-red-600' },
-    'sign_out': { label: 'Keluar', icon: LogOut, color: 'bg-slate-100 dark:bg-slate-500/15 text-slate-800 dark:text-slate-300', borderColor: 'border-slate-200', iconColor: 'text-slate-600' },
-    'view': { label: 'Melihat', icon: Eye, color: 'bg-slate-100 dark:bg-slate-500/15 text-slate-800 dark:text-slate-300', borderColor: 'border-slate-200', iconColor: 'text-slate-600' },
-    'download': { label: 'Mengunduh', icon: Download, color: 'bg-slate-100 dark:bg-slate-500/15 text-slate-800 dark:text-slate-300', borderColor: 'border-slate-200', iconColor: 'text-slate-600' },
-    'verify_integrity': { label: 'Memeriksa Integritas', icon: ShieldCheck, color: 'bg-teal-100 dark:bg-teal-500/15 text-teal-800 dark:text-teal-300', borderColor: 'border-teal-200', iconColor: 'text-teal-600' },
-    'hold': { label: 'Menerapkan Legal Hold', icon: Lock, color: 'bg-amber-100 dark:bg-amber-500/15 text-amber-800 dark:text-amber-300', borderColor: 'border-amber-200', iconColor: 'text-amber-600' },
-    'release_hold': { label: 'Melepas Legal Hold', icon: Unlock, color: 'bg-slate-100 dark:bg-slate-500/15 text-slate-800 dark:text-slate-300', borderColor: 'border-slate-200', iconColor: 'text-slate-600' },
-    'change_password': { label: 'Mengganti kata sandi', icon: KeyRound, color: 'bg-blue-100 dark:bg-blue-500/15 text-blue-800 dark:text-blue-300', borderColor: 'border-blue-200', iconColor: 'text-blue-600' },
+    'create': { label: 'Membuat', icon: Plus, color: 'bg-green-100 dark:bg-green-500/15 text-green-800 dark:text-green-300', borderColor: 'border-green-200 dark:border-green-500/30', iconColor: 'text-green-600 dark:text-green-400' },
+    'update': { label: 'Mengubah', icon: Edit, color: 'bg-blue-100 dark:bg-blue-500/15 text-blue-800 dark:text-blue-300', borderColor: 'border-blue-200 dark:border-blue-500/30', iconColor: 'text-blue-600 dark:text-blue-400' },
+    'delete': { label: 'Menghapus', icon: Trash2, color: 'bg-red-100 dark:bg-red-500/15 text-red-800 dark:text-red-300', borderColor: 'border-red-200 dark:border-red-500/30', iconColor: 'text-red-600 dark:text-red-400' },
+    'archive': { label: 'Mengarsipkan', icon: Archive, color: 'bg-purple-100 dark:bg-purple-500/15 text-purple-800 dark:text-purple-300', borderColor: 'border-purple-200 dark:border-purple-500/30', iconColor: 'text-purple-600 dark:text-purple-400' },
+    'restore': { label: 'Memulihkan', icon: RefreshCw, color: 'bg-yellow-100 dark:bg-yellow-500/15 text-yellow-800 dark:text-yellow-300', borderColor: 'border-yellow-200 dark:border-yellow-500/30', iconColor: 'text-yellow-600 dark:text-yellow-400' },
+    'status_change': { label: 'Ubah Status', icon: RefreshCw, color: 'bg-orange-100 dark:bg-orange-500/15 text-orange-800 dark:text-orange-300', borderColor: 'border-orange-200 dark:border-orange-500/30', iconColor: 'text-orange-600 dark:text-orange-400' },
+    'request_access': { label: 'Meminta Akses', icon: Shield, color: 'bg-amber-100 dark:bg-amber-500/15 text-amber-800 dark:text-amber-300', borderColor: 'border-amber-200 dark:border-amber-500/30', iconColor: 'text-amber-600 dark:text-amber-400' },
+    'approve_access': { label: 'Menyetujui Akses', icon: Shield, color: 'bg-emerald-100 dark:bg-emerald-500/15 text-emerald-800 dark:text-emerald-300', borderColor: 'border-emerald-200 dark:border-emerald-500/30', iconColor: 'text-emerald-600 dark:text-emerald-400' },
+    'deny_access': { label: 'Menolak Akses', icon: Shield, color: 'bg-red-100 dark:bg-red-500/15 text-red-800 dark:text-red-300', borderColor: 'border-red-200 dark:border-red-500/30', iconColor: 'text-red-600 dark:text-red-400' },
+    'revoke_access': { label: 'Mencabut Akses', icon: Shield, color: 'bg-slate-100 dark:bg-slate-500/15 text-slate-800 dark:text-slate-300', borderColor: 'border-slate-200 dark:border-slate-500/30', iconColor: 'text-slate-600 dark:text-slate-400' },
+    'view_via_rangkaian': { label: 'Lihat via Rangkaian', icon: Eye, color: 'bg-cyan-100 dark:bg-cyan-500/15 text-cyan-800 dark:text-cyan-300', borderColor: 'border-cyan-200 dark:border-cyan-500/30', iconColor: 'text-cyan-600 dark:text-cyan-400' },
+    'export': { label: 'Ekspor Data', icon: FileText, color: 'bg-indigo-100 dark:bg-indigo-500/15 text-indigo-800 dark:text-indigo-300', borderColor: 'border-indigo-200 dark:border-indigo-500/30', iconColor: 'text-indigo-600 dark:text-indigo-400' },
+    'merge': { label: 'Menggabungkan', icon: GitMerge, color: 'bg-indigo-100 dark:bg-indigo-500/15 text-indigo-800 dark:text-indigo-300', borderColor: 'border-indigo-200 dark:border-indigo-500/30', iconColor: 'text-indigo-600 dark:text-indigo-400' },
+    'link': { label: 'Menautkan', icon: Link, color: 'bg-sky-100 dark:bg-sky-500/15 text-sky-800 dark:text-sky-300', borderColor: 'border-sky-200 dark:border-sky-500/30', iconColor: 'text-sky-600 dark:text-sky-400' },
+    'cancel': { label: 'Membatalkan', icon: X, color: 'bg-rose-100 dark:bg-rose-500/15 text-rose-800 dark:text-rose-300', borderColor: 'border-rose-200 dark:border-rose-500/30', iconColor: 'text-rose-600 dark:text-rose-400' },
+    'distribute': { label: 'Mendisposisikan', icon: Send, color: 'bg-teal-100 dark:bg-teal-500/15 text-teal-800 dark:text-teal-300', borderColor: 'border-teal-200 dark:border-teal-500/30', iconColor: 'text-teal-600 dark:text-teal-400' },
+    'receive_distribution': { label: 'Menerima Disposisi', icon: Inbox, color: 'bg-blue-100 dark:bg-blue-500/15 text-blue-800 dark:text-blue-300', borderColor: 'border-blue-200 dark:border-blue-500/30', iconColor: 'text-blue-600 dark:text-blue-400' },
+    'process_distribution': { label: 'Menyelesaikan Disposisi', icon: CheckCircle2, color: 'bg-green-100 dark:bg-green-500/15 text-green-800 dark:text-green-300', borderColor: 'border-green-200 dark:border-green-500/30', iconColor: 'text-green-600 dark:text-green-400' },
+    'reject_distribution': { label: 'Menolak Disposisi', icon: XCircle, color: 'bg-red-100 dark:bg-red-500/15 text-red-800 dark:text-red-300', borderColor: 'border-red-200 dark:border-red-500/30', iconColor: 'text-red-600 dark:text-red-400' },
+    'run_scanner': { label: 'Menjalankan Pemindai', icon: Shield, color: 'bg-sky-100 dark:bg-sky-500/15 text-sky-800 dark:text-sky-300', borderColor: 'border-sky-200 dark:border-sky-500/30', iconColor: 'text-sky-600 dark:text-sky-400' },
+    'sign_in': { label: 'Masuk', icon: LogIn, color: 'bg-emerald-100 dark:bg-emerald-500/15 text-emerald-800 dark:text-emerald-300', borderColor: 'border-emerald-200 dark:border-emerald-500/30', iconColor: 'text-emerald-600 dark:text-emerald-400' },
+    'sign_in_failed': { label: 'Gagal masuk', icon: ShieldAlert, color: 'bg-red-100 dark:bg-red-500/15 text-red-800 dark:text-red-300', borderColor: 'border-red-200 dark:border-red-500/30', iconColor: 'text-red-600 dark:text-red-400' },
+    'sign_out': { label: 'Keluar', icon: LogOut, color: 'bg-slate-100 dark:bg-slate-500/15 text-slate-800 dark:text-slate-300', borderColor: 'border-slate-200 dark:border-slate-500/30', iconColor: 'text-slate-600 dark:text-slate-400' },
+    'view': { label: 'Melihat', icon: Eye, color: 'bg-slate-100 dark:bg-slate-500/15 text-slate-800 dark:text-slate-300', borderColor: 'border-slate-200 dark:border-slate-500/30', iconColor: 'text-slate-600 dark:text-slate-400' },
+    'download': { label: 'Mengunduh', icon: Download, color: 'bg-slate-100 dark:bg-slate-500/15 text-slate-800 dark:text-slate-300', borderColor: 'border-slate-200 dark:border-slate-500/30', iconColor: 'text-slate-600 dark:text-slate-400' },
+    'verify_integrity': { label: 'Memeriksa Integritas', icon: ShieldCheck, color: 'bg-teal-100 dark:bg-teal-500/15 text-teal-800 dark:text-teal-300', borderColor: 'border-teal-200 dark:border-teal-500/30', iconColor: 'text-teal-600 dark:text-teal-400' },
+    'hold': { label: 'Menerapkan Legal Hold', icon: Lock, color: 'bg-amber-100 dark:bg-amber-500/15 text-amber-800 dark:text-amber-300', borderColor: 'border-amber-200 dark:border-amber-500/30', iconColor: 'text-amber-600 dark:text-amber-400' },
+    'release_hold': { label: 'Melepas Legal Hold', icon: Unlock, color: 'bg-slate-100 dark:bg-slate-500/15 text-slate-800 dark:text-slate-300', borderColor: 'border-slate-200 dark:border-slate-500/30', iconColor: 'text-slate-600 dark:text-slate-400' },
+    'change_password': { label: 'Mengganti kata sandi', icon: KeyRound, color: 'bg-blue-100 dark:bg-blue-500/15 text-blue-800 dark:text-blue-300', borderColor: 'border-blue-200 dark:border-blue-500/30', iconColor: 'text-blue-600 dark:text-blue-400' },
     // Aksi tata kelola retensi (audit(...) di backend services/retention-governance.service.ts).
-    'retention_event_create': { label: 'Mencatat Pemicu Retensi', icon: Plus, color: 'bg-rose-100 dark:bg-rose-500/15 text-rose-800 dark:text-rose-300', borderColor: 'border-rose-200', iconColor: 'text-rose-600' },
-    'retention_event_verify': { label: 'Memverifikasi Pemicu Retensi', icon: CheckCircle2, color: 'bg-rose-100 dark:bg-rose-500/15 text-rose-800 dark:text-rose-300', borderColor: 'border-rose-200', iconColor: 'text-rose-600' },
-    'retention_event_correct': { label: 'Mengoreksi Pemicu Retensi', icon: Edit, color: 'bg-rose-100 dark:bg-rose-500/15 text-rose-800 dark:text-rose-300', borderColor: 'border-rose-200', iconColor: 'text-rose-600' },
-    'appraisal_create': { label: 'Membuka Penilaian Arsip', icon: Plus, color: 'bg-rose-100 dark:bg-rose-500/15 text-rose-800 dark:text-rose-300', borderColor: 'border-rose-200', iconColor: 'text-rose-600' },
-    'appraisal_evidence': { label: 'Menambah Bukti Penilaian', icon: FileText, color: 'bg-rose-100 dark:bg-rose-500/15 text-rose-800 dark:text-rose-300', borderColor: 'border-rose-200', iconColor: 'text-rose-600' },
-    'appraisal_submit': { label: 'Mengajukan Penilaian Arsip', icon: Send, color: 'bg-rose-100 dark:bg-rose-500/15 text-rose-800 dark:text-rose-300', borderColor: 'border-rose-200', iconColor: 'text-rose-600' },
-    'appraisal_approve': { label: 'Menyetujui Penilaian Arsip', icon: CheckCircle2, color: 'bg-rose-100 dark:bg-rose-500/15 text-rose-800 dark:text-rose-300', borderColor: 'border-rose-200', iconColor: 'text-rose-600' },
-    'appraisal_reject': { label: 'Menolak Penilaian Arsip', icon: XCircle, color: 'bg-rose-100 dark:bg-rose-500/15 text-rose-800 dark:text-rose-300', borderColor: 'border-rose-200', iconColor: 'text-rose-600' },
-    'transfer_manifest_create': { label: 'Membuat Daftar Penyerahan', icon: Plus, color: 'bg-rose-100 dark:bg-rose-500/15 text-rose-800 dark:text-rose-300', borderColor: 'border-rose-200', iconColor: 'text-rose-600' },
-    'transfer_handover': { label: 'Menyerahkan Arsip Permanen', icon: Send, color: 'bg-rose-100 dark:bg-rose-500/15 text-rose-800 dark:text-rose-300', borderColor: 'border-rose-200', iconColor: 'text-rose-600' },
-    'transfer_acknowledge': { label: 'Mengonfirmasi Penerimaan Arsip', icon: CheckCircle2, color: 'bg-rose-100 dark:bg-rose-500/15 text-rose-800 dark:text-rose-300', borderColor: 'border-rose-200', iconColor: 'text-rose-600' },
-    'transfer_cancellation_request': { label: 'Mengajukan Pembatalan Penyerahan', icon: X, color: 'bg-rose-100 dark:bg-rose-500/15 text-rose-800 dark:text-rose-300', borderColor: 'border-rose-200', iconColor: 'text-rose-600' },
-    'transfer_cancellation_review': { label: 'Memutuskan Pembatalan Penyerahan', icon: RefreshCw, color: 'bg-rose-100 dark:bg-rose-500/15 text-rose-800 dark:text-rose-300', borderColor: 'border-rose-200', iconColor: 'text-rose-600' },
+    'retention_event_create': { label: 'Mencatat Pemicu Retensi', icon: Plus, color: 'bg-rose-100 dark:bg-rose-500/15 text-rose-800 dark:text-rose-300', borderColor: 'border-rose-200 dark:border-rose-500/30', iconColor: 'text-rose-600 dark:text-rose-400' },
+    'retention_event_verify': { label: 'Memverifikasi Pemicu Retensi', icon: CheckCircle2, color: 'bg-rose-100 dark:bg-rose-500/15 text-rose-800 dark:text-rose-300', borderColor: 'border-rose-200 dark:border-rose-500/30', iconColor: 'text-rose-600 dark:text-rose-400' },
+    'retention_event_correct': { label: 'Mengoreksi Pemicu Retensi', icon: Edit, color: 'bg-rose-100 dark:bg-rose-500/15 text-rose-800 dark:text-rose-300', borderColor: 'border-rose-200 dark:border-rose-500/30', iconColor: 'text-rose-600 dark:text-rose-400' },
+    'appraisal_create': { label: 'Membuka Penilaian Arsip', icon: Plus, color: 'bg-rose-100 dark:bg-rose-500/15 text-rose-800 dark:text-rose-300', borderColor: 'border-rose-200 dark:border-rose-500/30', iconColor: 'text-rose-600 dark:text-rose-400' },
+    'appraisal_evidence': { label: 'Menambah Bukti Penilaian', icon: FileText, color: 'bg-rose-100 dark:bg-rose-500/15 text-rose-800 dark:text-rose-300', borderColor: 'border-rose-200 dark:border-rose-500/30', iconColor: 'text-rose-600 dark:text-rose-400' },
+    'appraisal_submit': { label: 'Mengajukan Penilaian Arsip', icon: Send, color: 'bg-rose-100 dark:bg-rose-500/15 text-rose-800 dark:text-rose-300', borderColor: 'border-rose-200 dark:border-rose-500/30', iconColor: 'text-rose-600 dark:text-rose-400' },
+    'appraisal_approve': { label: 'Menyetujui Penilaian Arsip', icon: CheckCircle2, color: 'bg-rose-100 dark:bg-rose-500/15 text-rose-800 dark:text-rose-300', borderColor: 'border-rose-200 dark:border-rose-500/30', iconColor: 'text-rose-600 dark:text-rose-400' },
+    'appraisal_reject': { label: 'Menolak Penilaian Arsip', icon: XCircle, color: 'bg-rose-100 dark:bg-rose-500/15 text-rose-800 dark:text-rose-300', borderColor: 'border-rose-200 dark:border-rose-500/30', iconColor: 'text-rose-600 dark:text-rose-400' },
+    'transfer_manifest_create': { label: 'Membuat Daftar Penyerahan', icon: Plus, color: 'bg-rose-100 dark:bg-rose-500/15 text-rose-800 dark:text-rose-300', borderColor: 'border-rose-200 dark:border-rose-500/30', iconColor: 'text-rose-600 dark:text-rose-400' },
+    'transfer_handover': { label: 'Menyerahkan Arsip Permanen', icon: Send, color: 'bg-rose-100 dark:bg-rose-500/15 text-rose-800 dark:text-rose-300', borderColor: 'border-rose-200 dark:border-rose-500/30', iconColor: 'text-rose-600 dark:text-rose-400' },
+    'transfer_acknowledge': { label: 'Mengonfirmasi Penerimaan Arsip', icon: CheckCircle2, color: 'bg-rose-100 dark:bg-rose-500/15 text-rose-800 dark:text-rose-300', borderColor: 'border-rose-200 dark:border-rose-500/30', iconColor: 'text-rose-600 dark:text-rose-400' },
+    'transfer_cancellation_request': { label: 'Mengajukan Pembatalan Penyerahan', icon: X, color: 'bg-rose-100 dark:bg-rose-500/15 text-rose-800 dark:text-rose-300', borderColor: 'border-rose-200 dark:border-rose-500/30', iconColor: 'text-rose-600 dark:text-rose-400' },
+    'transfer_cancellation_review': { label: 'Memutuskan Pembatalan Penyerahan', icon: RefreshCw, color: 'bg-rose-100 dark:bg-rose-500/15 text-rose-800 dark:text-rose-300', borderColor: 'border-rose-200 dark:border-rose-500/30', iconColor: 'text-rose-600 dark:text-rose-400' },
 };
 
 // Satu sumber untuk label jenis data di daftar dan pilihan penyaring "Jenis
@@ -69,35 +69,35 @@ const ACTION_CONFIG = {
 // entity_type yang ditulis backend: LogActionData['entityType'] di
 // services/audit-log.service.ts dan pencatat audit di
 // services/retention-governance.service.ts (dijaga AuditLog.jenis-data.test.jsx).
-const WARNA_NETRAL = { color: 'text-slate-700', bgColor: 'bg-slate-50 dark:bg-slate-500/15' };
-const WARNA_ARSIP = { color: 'text-purple-600', bgColor: 'bg-purple-50 dark:bg-purple-500/15' };
+const WARNA_NETRAL = { color: 'text-slate-700 dark:text-slate-300', bgColor: 'bg-slate-50 dark:bg-slate-500/15' };
+const WARNA_ARSIP = { color: 'text-purple-700 dark:text-purple-300', bgColor: 'bg-purple-50 dark:bg-purple-500/15' };
 const ENTITY_CONFIG = {
-    'surat_masuk': { label: 'Surat Masuk', color: 'text-blue-600', bgColor: 'bg-blue-50 dark:bg-blue-500/15' },
-    'surat_keluar': { label: 'Surat Keluar', color: 'text-green-600', bgColor: 'bg-green-50 dark:bg-green-500/15' },
-    'surat_distribution': { label: 'Disposisi', color: 'text-teal-700', bgColor: 'bg-teal-50 dark:bg-teal-500/15' },
-    'rangkaian_surat': { label: 'Rangkaian Surat', color: 'text-cyan-700', bgColor: 'bg-cyan-50 dark:bg-cyan-500/15' },
-    'rangkaian_relasi': { label: 'Relasi Rangkaian', color: 'text-sky-700', bgColor: 'bg-sky-50 dark:bg-sky-500/15' },
-    'tunjuk_silang': { label: 'Tunjuk Silang', color: 'text-sky-700', bgColor: 'bg-sky-50 dark:bg-sky-500/15' },
-    'dosir': { label: 'Dosir', color: 'text-cyan-700', bgColor: 'bg-cyan-50 dark:bg-cyan-500/15' },
+    'surat_masuk': { label: 'Surat Masuk', color: 'text-blue-700 dark:text-blue-300', bgColor: 'bg-blue-50 dark:bg-blue-500/15' },
+    'surat_keluar': { label: 'Surat Keluar', color: 'text-green-700 dark:text-green-300', bgColor: 'bg-green-50 dark:bg-green-500/15' },
+    'surat_distribution': { label: 'Disposisi', color: 'text-teal-700 dark:text-teal-300', bgColor: 'bg-teal-50 dark:bg-teal-500/15' },
+    'rangkaian_surat': { label: 'Rangkaian Surat', color: 'text-cyan-700 dark:text-cyan-300', bgColor: 'bg-cyan-50 dark:bg-cyan-500/15' },
+    'rangkaian_relasi': { label: 'Relasi Rangkaian', color: 'text-sky-700 dark:text-sky-300', bgColor: 'bg-sky-50 dark:bg-sky-500/15' },
+    'tunjuk_silang': { label: 'Tunjuk Silang', color: 'text-sky-700 dark:text-sky-300', bgColor: 'bg-sky-50 dark:bg-sky-500/15' },
+    'dosir': { label: 'Dosir', color: 'text-cyan-700 dark:text-cyan-300', bgColor: 'bg-cyan-50 dark:bg-cyan-500/15' },
     'surat_template': { label: 'Templat Surat', ...WARNA_NETRAL },
     'arsip': { label: 'Arsip', ...WARNA_ARSIP },
     'arsip_elektronik': { label: 'Arsip Elektronik', ...WARNA_ARSIP },
     'file_attachment': { label: 'Berkas', ...WARNA_NETRAL },
     'storage_location': { label: 'Lokasi Penyimpanan', ...WARNA_ARSIP },
-    'archive_lending': { label: 'Peminjaman Arsip', color: 'text-orange-700', bgColor: 'bg-orange-50 dark:bg-orange-500/15' },
-    'layanan_arsip': { label: 'Layanan Arsip', color: 'text-orange-700', bgColor: 'bg-orange-50 dark:bg-orange-500/15' },
+    'archive_lending': { label: 'Peminjaman Arsip', color: 'text-orange-700 dark:text-orange-300', bgColor: 'bg-orange-50 dark:bg-orange-500/15' },
+    'layanan_arsip': { label: 'Layanan Arsip', color: 'text-orange-700 dark:text-orange-300', bgColor: 'bg-orange-50 dark:bg-orange-500/15' },
     'autentikasi': { label: 'Autentikasi Alih Media', ...WARNA_ARSIP },
-    'penyusutan': { label: 'Penyusutan Arsip', color: 'text-rose-700', bgColor: 'bg-rose-50 dark:bg-rose-500/15' },
+    'penyusutan': { label: 'Penyusutan Arsip', color: 'text-rose-700 dark:text-rose-300', bgColor: 'bg-rose-50 dark:bg-rose-500/15' },
     'arsip_rule_assignment': { label: 'Penetapan Aturan Arsip', ...WARNA_ARSIP },
-    'retention_event': { label: 'Pemicu Retensi', color: 'text-rose-700', bgColor: 'bg-rose-50 dark:bg-rose-500/15' },
-    'jra_appraisal': { label: 'Penilaian Arsip', color: 'text-rose-700', bgColor: 'bg-rose-50 dark:bg-rose-500/15' },
-    'permanent_transfer': { label: 'Penyerahan Permanen', color: 'text-rose-700', bgColor: 'bg-rose-50 dark:bg-rose-500/15' },
-    'regulatory_rule_set': { label: 'Versi Aturan Klasifikasi/JRA', color: 'text-indigo-700', bgColor: 'bg-indigo-50 dark:bg-indigo-500/15' },
-    'record_access_grant': { label: 'Persetujuan Akses', color: 'text-amber-700', bgColor: 'bg-amber-50 dark:bg-amber-500/15' },
-    'user': { label: 'Pengguna', color: 'text-orange-600', bgColor: 'bg-orange-50 dark:bg-orange-500/15' },
-    'user_preferences': { label: 'Preferensi Pengguna', color: 'text-orange-600', bgColor: 'bg-orange-50 dark:bg-orange-500/15' },
+    'retention_event': { label: 'Pemicu Retensi', color: 'text-rose-700 dark:text-rose-300', bgColor: 'bg-rose-50 dark:bg-rose-500/15' },
+    'jra_appraisal': { label: 'Penilaian Arsip', color: 'text-rose-700 dark:text-rose-300', bgColor: 'bg-rose-50 dark:bg-rose-500/15' },
+    'permanent_transfer': { label: 'Penyerahan Permanen', color: 'text-rose-700 dark:text-rose-300', bgColor: 'bg-rose-50 dark:bg-rose-500/15' },
+    'regulatory_rule_set': { label: 'Versi Aturan Klasifikasi/JRA', color: 'text-indigo-700 dark:text-indigo-300', bgColor: 'bg-indigo-50 dark:bg-indigo-500/15' },
+    'record_access_grant': { label: 'Persetujuan Akses', color: 'text-amber-700 dark:text-amber-300', bgColor: 'bg-amber-50 dark:bg-amber-500/15' },
+    'user': { label: 'Pengguna', color: 'text-orange-700 dark:text-orange-300', bgColor: 'bg-orange-50 dark:bg-orange-500/15' },
+    'user_preferences': { label: 'Preferensi Pengguna', color: 'text-orange-700 dark:text-orange-300', bgColor: 'bg-orange-50 dark:bg-orange-500/15' },
     'unit_kerja': { label: 'Unit Kerja', ...WARNA_NETRAL },
-    'audit_log': { label: 'Audit Log', color: 'text-indigo-700', bgColor: 'bg-indigo-50 dark:bg-indigo-500/15' },
+    'audit_log': { label: 'Audit Log', color: 'text-indigo-700 dark:text-indigo-300', bgColor: 'bg-indigo-50 dark:bg-indigo-500/15' },
 };
 
 // Nilai pada "Detail Perubahan". Yang diubah hanya bentuk yang sulit dibaca:
@@ -247,7 +247,7 @@ export default function AuditLog() {
             <span className="font-medium text-muted-foreground capitalize">{labelIsianAudit(field)}:</span>
             <div className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-3">
                 {before?.[field] !== undefined && (
-                    <span className="text-red-600 line-through bg-red-50 dark:bg-red-500/15 px-1 rounded truncate max-w-xs block" title={nilaiMentah(before[field])}>
+                    <span className="text-red-700 dark:text-red-400 line-through bg-red-50 dark:bg-red-500/15 px-1 rounded truncate max-w-xs block" title={nilaiMentah(before[field])}>
                         {tulisNilai(before[field])}
                     </span>
                 )}
@@ -255,7 +255,7 @@ export default function AuditLog() {
                     <span className="text-muted-foreground hidden sm:inline">→</span>
                 )}
                 {after?.[field] !== undefined && (
-                    <span className="text-green-600 bg-green-50 dark:bg-green-500/15 px-1 rounded font-medium break-all" title={nilaiMentah(after[field])}>
+                    <span className="text-green-700 dark:text-green-400 bg-green-50 dark:bg-green-500/15 px-1 rounded font-medium break-all" title={nilaiMentah(after[field])}>
                         {tulisNilai(after[field])}
                     </span>
                 )}
@@ -308,9 +308,9 @@ export default function AuditLog() {
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
                 <div className="space-y-1">
                     <h1 className="text-2xl font-bold tracking-tight text-foreground flex items-center gap-2">
-                        <div className="p-2 bg-indigo-100 dark:bg-indigo-500/15 rounded-lg">
-                            <Shield className="h-6 w-6 text-indigo-600 dark:text-indigo-400" />
-                        </div>
+                        <span className="p-2 bg-indigo-100 dark:bg-indigo-500/15 rounded-lg inline-flex">
+                            <Shield className="h-6 w-6 text-indigo-600 dark:text-indigo-400" aria-hidden="true" />
+                        </span>
                         Audit Log
                     </h1>
                     <p className="text-muted-foreground">
@@ -355,6 +355,7 @@ export default function AuditLog() {
                                     id="audit-search"
                                     placeholder="Cari nama pengguna, email, atau ID entitas..."
                                     value={search}
+                                    maxLength={200}
                                     onChange={(e) => applyFilter(setSearch)(e.target.value)}
                                     className="pl-9 bg-background focus:bg-background"
                                 />
@@ -409,9 +410,9 @@ export default function AuditLog() {
                     </div>
                 </CardHeader>
                 <CardContent className="p-0">
-                    <div className="relative p-6">
+                    <div className="relative p-3 sm:p-6">
                         {/* Timeline line */}
-                        <div className="absolute left-9 top-6 bottom-6 w-px bg-border/60" />
+                        <div className="absolute left-6 sm:left-9 top-6 bottom-6 w-px bg-border/60" />
 
                         {loading ? (
                             <div className="space-y-6">
@@ -448,7 +449,7 @@ export default function AuditLog() {
                                     const isExpanded = expandedId === log.id;
 
                                     return (
-                                        <div key={log.id} className="relative pl-12 group">
+                                        <div key={log.id} className="relative pl-9 sm:pl-12 group">
                                             {/* Timeline dot */}
                                             <div className={`absolute left-0 top-1 p-1 bg-background border-2 border-border rounded-full z-10 ${isExpanded ? 'scale-110 border-primary' : 'group-hover:scale-110 group-hover:border-primary'} transition-all duration-200`}>
                                                 <div className={`p-1 rounded-full ${actionConfig.color}`}>
@@ -458,29 +459,24 @@ export default function AuditLog() {
 
                                             {/* Log Content Card */}
                                             <div
-                                                role="button"
-                                                tabIndex={0}
-                                                aria-expanded={isExpanded}
-                                                aria-controls={`audit-detail-${log.id}`}
-                                                className={`rounded-lg border bg-card transition-all duration-200 cursor-pointer overflow-hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 ${isExpanded ? 'shadow-md border-primary/40 ring-1 ring-primary/20' : 'hover:border-primary/40 hover:shadow-sm'}`}
-                                                onClick={() => setExpandedId(isExpanded ? null : log.id)}
-                                                onKeyDown={(event) => {
-                                                    if (event.key === 'Enter' || event.key === ' ') {
-                                                        event.preventDefault();
-                                                        setExpandedId(isExpanded ? null : log.id);
-                                                    }
-                                                }}
+                                                className={`rounded-lg border bg-card transition-all duration-200 overflow-hidden ${isExpanded ? 'shadow-md border-primary/40 ring-1 ring-primary/20' : 'hover:border-primary/40 hover:shadow-sm'}`}
                                             >
-                                                <div className="p-4">
+                                                <button
+                                                    type="button"
+                                                    aria-expanded={isExpanded}
+                                                    aria-controls={`audit-detail-${log.id}`}
+                                                    className="w-full p-4 text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+                                                    onClick={() => setExpandedId(isExpanded ? null : log.id)}
+                                                >
                                                     <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
-                                                        <div className="flex items-start gap-3">
-                                                            <Avatar className="h-9 w-9 border border-border mt-0.5">
+                                                        <div className="flex items-start gap-3 min-w-0">
+                                                            <Avatar className="h-9 w-9 border border-border mt-0.5 shrink-0">
                                                                 <AvatarImage src={log.userImage} />
                                                                 <AvatarFallback className={`${getAvatarColor(log.userName)} text-white`}>
                                                                     {getInitials(log.userName)}
                                                                 </AvatarFallback>
                                                             </Avatar>
-                                                            <div className="space-y-1">
+                                                            <div className="space-y-1 min-w-0">
                                                                 <div className="flex flex-wrap items-center gap-2">
                                                                     <span className="font-semibold text-sm text-foreground">
                                                                         {log.userName || log.userEmail || (log.action === 'sign_in_failed' ? 'Pengguna tidak dikenal' : 'System')}
@@ -494,14 +490,14 @@ export default function AuditLog() {
                                                                         {entityConfig.label}
                                                                     </Badge>
                                                                 </div>
-                                                                <div className="flex items-center gap-3 text-xs text-muted-foreground">
+                                                                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
                                                                     <div className="flex items-center gap-1">
-                                                                        <Clock className="h-3 w-3" />
+                                                                        <Clock className="h-3 w-3 shrink-0" />
                                                                         {formatDate(log.createdAt)}
                                                                     </div>
                                                                     {log.ipAddress && (
                                                                         <div className="flex items-center gap-1" title="IP Address">
-                                                                            <Laptop className="h-3 w-3" />
+                                                                            <Laptop className="h-3 w-3 shrink-0" />
                                                                             {log.ipAddress}
                                                                         </div>
                                                                     )}
@@ -512,12 +508,12 @@ export default function AuditLog() {
                                                             {isExpanded ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
                                                         </span>
                                                     </div>
+                                                </button>
 
-                                                    {/* Expanded Details */}
-                                                    <div id={`audit-detail-${log.id}`} aria-hidden={!isExpanded} className={`grid transition-all duration-300 ease-in-out ${isExpanded ? 'grid-rows-[1fr] opacity-100 mt-2' : 'grid-rows-[0fr] opacity-0'}`}>
-                                                        <div className="overflow-hidden">
-                                                            {renderChanges(log.changes)}
-                                                        </div>
+                                                {/* Expanded Details */}
+                                                <div id={`audit-detail-${log.id}`} aria-hidden={!isExpanded} className={`grid transition-all duration-300 ease-in-out ${isExpanded ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'}`}>
+                                                    <div className="overflow-hidden px-4 pb-4">
+                                                        {renderChanges(log.changes)}
                                                     </div>
                                                 </div>
                                             </div>
@@ -531,7 +527,7 @@ export default function AuditLog() {
 
                 {/* Pagination */}
                 {pagination.totalPages > 1 && (
-                    <div className="flex items-center justify-between px-6 py-4 border-t bg-muted/20">
+                    <div className="flex flex-wrap items-center justify-between gap-2 px-4 sm:px-6 py-4 border-t bg-muted/20">
                         <p className="text-sm text-muted-foreground">
                             Halaman <span className="font-medium text-foreground">{pagination.page}</span> dari <span className="font-medium text-foreground">{pagination.totalPages}</span>
                         </p>

@@ -37,7 +37,7 @@ describe('peringatan meninggalkan halaman selama impor', () => {
         })
         fireEvent.click(screen.getByRole('button', { name: 'Pratinjau' }))
         await waitFor(() => expect(screen.getByRole('button', { name: 'Impor data valid' })).toBeEnabled())
-        expect(tinggalkan()).toBe(false)
+        await waitFor(() => expect(tinggalkan()).toBe(false))
 
         fireEvent.click(screen.getByRole('button', { name: 'Impor data valid' }))
         await waitFor(() => expect(mocks.post).toHaveBeenCalledTimes(2))

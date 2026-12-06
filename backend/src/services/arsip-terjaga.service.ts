@@ -1,6 +1,7 @@
 import { db } from '../config/database';
 import { arsipTerjaga, arsipTerjagaReports, NewArsipTerjaga, ArsipTerjaga, arsip } from '../db/schema';
-import { eq, and, desc, sql, lte, ilike, or, inArray } from 'drizzle-orm';
+import { eq, and, desc, sql, lte, or, inArray } from 'drizzle-orm';
+import { memuatTeks } from '../utils/cari-teks.js';
 import {
     scopedRecordByIdWhere,
     type RecordUnitScope,
@@ -67,10 +68,10 @@ class ArsipTerjagaService {
         if (search) {
             conditions.push(
                 or(
-                    ilike(arsipTerjaga.dasarHukum, `%${search}%`),
-                    ilike(arsipTerjaga.uraianIsi, `%${search}%`),
-                    ilike(arsipTerjaga.catatan, `%${search}%`),
-                    ilike(arsipTerjaga.nomorLaporanANRI, `%${search}%`)
+                    memuatTeks(arsipTerjaga.dasarHukum, search),
+                    memuatTeks(arsipTerjaga.uraianIsi, search),
+                    memuatTeks(arsipTerjaga.catatan, search),
+                    memuatTeks(arsipTerjaga.nomorLaporanANRI, search)
                 )!
             );
         }
@@ -420,7 +421,8 @@ class ArsipTerjagaService {
                     ) <= ${futureDateStr}::date`
                 )
             )
-            .orderBy(arsipTerjaga.tanggalPenetapan);
+            .orderBy(arsipTerjaga.tanggalPenetapan)
+            .limit(500);
 
         return results;
     }
@@ -436,7 +438,10 @@ class ArsipTerjagaService {
             archiveSecurityCondition(securityClassifications),
         ];
         if (tahun) {
-            conditions.push(sql`EXTRACT(YEAR FROM ${arsipTerjaga.tanggalPenetapan}) = ${tahun}`);
+            conditions.push(
+                sql`${arsipTerjaga.tanggalPenetapan} >= ${`${tahun}-01-01`}::date`,
+                sql`${arsipTerjaga.tanggalPenetapan} <= ${`${tahun}-12-31`}::date`,
+            );
         }
 
         const results = await db
@@ -468,7 +473,8 @@ class ArsipTerjagaService {
                 eq(arsip.unitKerjaId, arsipTerjaga.unitKerjaId),
             ))
             .where(and(...conditions))
-            .orderBy(arsipTerjaga.kategoriTerjaga, arsipTerjaga.tanggalPenetapan);
+            .orderBy(arsipTerjaga.kategoriTerjaga, arsipTerjaga.tanggalPenetapan)
+            .limit(2000);
 
         // Group by kategori for the report
         const grouped: Record<string, typeof results> = {};

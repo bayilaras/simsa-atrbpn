@@ -151,7 +151,7 @@ export default function ArsipVitalTable({
             </div>
 
             {/* Pagination */}
-            {totalPages > 1 && (
+            {(totalPages > 1 || page > 1) && (
                 <Pagination>
                     <PaginationContent>
                         <PaginationItem>

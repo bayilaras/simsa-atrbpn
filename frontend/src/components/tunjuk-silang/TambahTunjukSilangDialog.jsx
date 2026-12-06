@@ -114,7 +114,7 @@ function TambahIsi({ menyimpan, setMenyimpan, onOpenChange, onBerhasil }) {
                                 className={cn(
                                     'min-h-9 rounded-md border px-3 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                                     relasi === item.value
-                                        ? 'border-indigo-600 bg-indigo-600 text-white'
+                                        ? 'border-primary bg-primary text-primary-foreground'
                                         : 'border-border bg-card text-muted-foreground hover:text-foreground',
                                 )}
                             >
@@ -141,7 +141,7 @@ function TambahIsi({ menyimpan, setMenyimpan, onOpenChange, onBerhasil }) {
             {galat && <p role="alert" className="text-sm text-destructive">{galat}</p>}
             <DialogFooter sticky>
                 <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={menyimpan}>Batal</Button>
-                <Button type="button" onClick={simpan} disabled={!sumber || !tujuan || menyimpan} className="bg-indigo-600 hover:bg-indigo-700">
+                <Button type="button" onClick={simpan} disabled={!sumber || !tujuan || menyimpan}>
                     {menyimpan && <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />}
                     Simpan Tunjuk Silang
                 </Button>

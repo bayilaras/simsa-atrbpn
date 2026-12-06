@@ -7,6 +7,20 @@ export const ASSIGNABLE_ROLE_OPTIONS = Object.freeze([
 
 export const UNIT_ADMIN_ROLES = Object.freeze(['admin_unit', 'admin_dirjen', 'admin_sesditjen'])
 
+export const ADMIN_ROLES = Object.freeze(['super_admin', ...UNIT_ADMIN_ROLES])
+
+export const ADMIN_AND_AUDITOR_ROLES = Object.freeze([...ADMIN_ROLES, 'auditor'])
+
+export const ROLE_LABELS = Object.freeze({
+    super_admin: 'Super Admin',
+    admin_unit: 'Admin Unit Kerja',
+    admin_dirjen: 'Admin Dirjen',
+    admin_sesditjen: 'Admin Sesditjen',
+    staff: 'Staf',
+    auditor: 'Auditor',
+    user: 'Pengguna',
+})
+
 export function canManageUnit(user, requestedUnitKerjaId = '') {
     if (user?.role === 'super_admin') return true
     if (!UNIT_ADMIN_ROLES.includes(user?.role)) return false

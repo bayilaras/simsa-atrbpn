@@ -149,7 +149,7 @@ export default function ArsipTerjagaForm({ open, onOpenChange, form, setForm, on
                     {/* Jadwal */}
                     <div className="space-y-3">
                         <h3 className="text-base font-semibold leading-none">3. Jadwal Pelaporan</h3>
-                        <div className="grid grid-cols-2 lg:grid-cols-3 gap-4 p-4 bg-muted/40 rounded-lg border">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 p-4 bg-muted/40 rounded-lg border">
                             <FormField label="Tgl. Penetapan" icon={Calendar} className="space-y-2">
                                 {({ id }) => <Input id={id} type="date" value={form.tanggalPenetapan} onChange={e => ubah({ tanggalPenetapan: e.target.value })} />}
                             </FormField>
@@ -169,7 +169,7 @@ export default function ArsipTerjagaForm({ open, onOpenChange, form, setForm, on
                 </div>
                 <DialogFooter sticky>
                     <Button variant="outline" disabled={menyimpan} onClick={() => handleOpenChange(false)}>Batal</Button>
-                    <Button onClick={onSubmit} disabled={!form.arsipId || menyimpan} className="bg-purple-600 hover:bg-purple-700">
+                    <Button onClick={onSubmit} disabled={!form.arsipId || menyimpan}>
                         {menyimpan && <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />}
                         {menyimpan ? 'Menyimpan…' : 'Tetapkan'}
                     </Button>

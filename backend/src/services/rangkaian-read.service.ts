@@ -138,7 +138,10 @@ export interface RangkaianDetail {
  * grant yang membuka node lintas unit, untuk audit `view_via_rangkaian` dan
  * `markGrantUsed`. Handler wajib memisahkannya; JSON.stringify melewatinya.
  */
-export type RangkaianDetailBaca = RangkaianDetail & { readonly grantIds?: string[] };
+export type RangkaianDetailBaca = RangkaianDetail & {
+    readonly grantIds?: string[];
+    readonly readContext?: KonteksBaca;
+};
 
 interface BarisRangkaian {
     id: string; kode: string; asal: string; status: RangkaianDetail['rangkaian']['status'];
@@ -241,6 +244,7 @@ async function muatRelasi(executor: ReadExecutor, rangkaianId: string): Promise<
         FROM rangkaian_relasi r
         WHERE r.rangkaian_id = ${rangkaianId}::uuid AND r.cancelled_at IS NULL
         ORDER BY r.created_at, r.id
+        LIMIT 1000
     `));
 }
 
@@ -257,6 +261,7 @@ async function muatDisposisi(executor: ReadExecutor, rangkaianId: string): Promi
         JOIN unit_kerja u ON u.id = d.target_unit_id
         WHERE d.rangkaian_id = ${rangkaianId}::uuid
         ORDER BY d.sent_at, d.id
+        LIMIT 500
     `));
 }
 
@@ -275,6 +280,7 @@ async function muatPeserta(executor: ReadExecutor, rangkaianId: string, disposis
         ) j
         JOIN unit_kerja u ON u.id = j.unit_kerja_id
         ORDER BY j.unit_kerja_id, j.urutan
+        LIMIT 200
     `));
 }
 
@@ -430,19 +436,23 @@ export const rangkaianReadService = {
             dialihkanDari = asal;
         }
 
-        const ctx = await resolveKonteksBaca(user, executor);
-        const barisAnggota = await muatAnggota(executor, rs.id);
+        const [ctx, barisAnggota] = await Promise.all([
+            resolveKonteksBaca(user, executor),
+            muatAnggota(executor, rs.id),
+        ]);
         const truncated = barisAnggota.length > BATAS_NODE_DETAIL;
         const dipakai = barisAnggota.slice(0, BATAS_NODE_DETAIL);
-        const akses = await recordAccessService.checkMany(
-            user,
-            dipakai.map(row => ({ type: row.jenis, id: row.suratId })),
-            executor,
-            ctx,
-        );
+        const [akses, tingkat] = await Promise.all([
+            recordAccessService.checkMany(
+                user,
+                dipakai.map(row => ({ type: row.jenis, id: row.suratId })),
+                executor,
+                ctx,
+            ),
+            tingkatRangkaian(executor, ctx, rs),
+        ]);
         const aksesAnggota = (row: BarisAnggota): ReadAccessResult | undefined =>
             akses.get(readRefKey({ type: row.jenis, id: row.suratId }));
-        const tingkat = await tingkatRangkaian(executor, ctx, rs);
         const penuh = tingkat !== null;
         if (!penuh && !dipakai.some(row => aksesAnggota(row)?.allowed === true)) return null;
 
@@ -490,7 +500,14 @@ export const rangkaianReadService = {
         const induk = dipakai.find(row => row.peran === 'induk');
         const judul = induk && terlihat.has(induk.anggotaId) ? rs.judul : judulTersamar(rs.kode);
 
-        const relasi: RelasiRangkaian[] = (await muatRelasi(executor, rs.id))
+        const [rawRelasi, rawDisposisi, peserta, rangkaianTerkait] = await Promise.all([
+            muatRelasi(executor, rs.id),
+            muatDisposisi(executor, rs.id),
+            penuh ? muatPeserta(executor, rs.id, ctx.disposisiLamaRead) : Promise.resolve([]),
+            penuh ? muatTerkait(executor, rs.id) : Promise.resolve([]),
+        ]);
+
+        const relasi: RelasiRangkaian[] = rawRelasi
             .filter(row => tampil(row.dariAnggotaId) && tampil(row.keAnggotaId))
             .map(row => ({
                 id: row.id,
@@ -504,7 +521,7 @@ export const rangkaianReadService = {
         const anggotaSm = new Map(dipakai.filter(row => row.jenis === 'surat_masuk').map(row => [row.suratId, row]));
         const anggotaSk = new Map(dipakai.filter(row => row.jenis === 'surat_keluar').map(row => [row.suratId, row]));
         const disposisi: DisposisiRangkaian[] = [];
-        for (const row of await muatDisposisi(executor, rs.id)) {
+        for (const row of rawDisposisi) {
             const sm = anggotaSm.get(row.suratMasukId);
             const smTerlihat = Boolean(sm && terlihat.has(sm.anggotaId));
             if (!penuh && !smTerlihat) continue;
@@ -566,15 +583,16 @@ export const rangkaianReadService = {
             // milik sendiri (tidak ada anggota yang terlihat lewat jalur
             // lintas unit sama sekali).
             aksesMelalui: tingkat ?? viaLintas ?? 'owner',
-            peserta: penuh ? await muatPeserta(executor, rs.id, ctx.disposisiLamaRead) : [],
+            peserta,
             anggota,
             relasi,
             disposisi,
-            rangkaianTerkait: penuh ? await muatTerkait(executor, rs.id) : [],
+            rangkaianTerkait,
             aksiDiizinkan: [],
             truncated,
         };
         Object.defineProperty(detail, 'grantIds', { value: [...grantIds], enumerable: false });
+        Object.defineProperty(detail, 'readContext', { value: ctx, enumerable: false });
         return detail;
     },
 };

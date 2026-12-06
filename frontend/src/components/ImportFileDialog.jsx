@@ -1,11 +1,12 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import { AlertCircle, CheckCircle2, FileSpreadsheet, Upload } from 'lucide-react'
+import { AlertCircle, FileSpreadsheet, Upload } from 'lucide-react'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import ImportRowIssues from '@/components/ImportRowIssues'
 import ImportRowReport from '@/components/ImportRowReport'
 import ImportSyncOption from '@/components/ImportSyncOption'
 import ImportUnitRequiredButton from '@/components/ImportUnitRequiredButton'
+import { ImportProgressSection, ImportSummaryBanner } from '@/components/import/ImportStatusSections'
 import { importMappingLabel, importResultSummary } from '@/lib/import-report'
 import { CATATAN_KELAS_IMPOR_SURAT_MASUK } from '@/lib/kelas-keamanan'
 import api from '@/services/api'
@@ -48,8 +49,9 @@ function ImportFileFlow({ type, unitKerjaId, onImportComplete, onBusyChange, onD
     const [stopping, setStopping] = useState(false)
     const stopRef = useRef(false)
     const [sinkron, setSinkron] = useState(false)
+    const busyLockRef = useRef(false)
     const version = useRef(0)
-    useEffect(() => () => { version.current++; onBusyChange(false) }, [onBusyChange])
+    useEffect(() => () => { version.current++; busyLockRef.current = false; onBusyChange(false) }, [onBusyChange])
     useEffect(() => {
         if (continueAt <= Date.now()) return
         const timer = window.setInterval(() => setNow(Date.now()), 1000)
@@ -63,6 +65,7 @@ function ImportFileFlow({ type, unitKerjaId, onImportComplete, onBusyChange, onD
 
     const chooseFile = event => {
         version.current++
+        busyLockRef.current = false
         const chosen = event.target.files?.[0] || null
         setSheets(null); setSheet(''); setPreview(null); setResult(null); setError(''); setStep('file')
         if (chosen && !/\.(csv|xlsx)$/i.test(chosen.name)) {
@@ -76,7 +79,7 @@ function ImportFileFlow({ type, unitKerjaId, onImportComplete, onBusyChange, onD
             event.target.value = ''
         } else setFile(chosen)
     }
-    const chooseSheet = name => { version.current++; setPreview(null); setError(''); setSheet(name) }
+    const chooseSheet = name => { version.current++; busyLockRef.current = false; setPreview(null); setError(''); setSheet(name) }
 
     const showPreview = async (isCurrent, chosenSheet) => {
         // With the destination unit the server also counts the rows already recorded there.
@@ -91,7 +94,8 @@ function ImportFileFlow({ type, unitKerjaId, onImportComplete, onBusyChange, onD
     }
 
     const handlePreview = async () => {
-        if (!file || busy) return
+        if (!file || busy || busyLockRef.current) return
+        busyLockRef.current = true
         const current = ++version.current
         const isCurrent = () => current === version.current
         setBusy(true)
@@ -112,12 +116,16 @@ function ImportFileFlow({ type, unitKerjaId, onImportComplete, onBusyChange, onD
         } catch (failure) {
             if (isCurrent()) setError(failure?.message || 'Berkas tidak dapat dibaca. Periksa berkas dan coba lagi.')
         } finally {
-            if (isCurrent()) setBusy(false)
+            if (isCurrent()) {
+                busyLockRef.current = false
+                setBusy(false)
+            }
         }
     }
 
     const handleImport = async () => {
-        if (!preview || busy) return
+        if (!preview || busy || busyLockRef.current) return
+        busyLockRef.current = true
         const current = ++version.current
         const isCurrent = () => current === version.current
         stopRef.current = false
@@ -150,6 +158,7 @@ function ImportFileFlow({ type, unitKerjaId, onImportComplete, onBusyChange, onD
             }
         } finally {
             if (isCurrent()) {
+                busyLockRef.current = false
                 setBusy(false)
                 setContinueAt(0)
             }
@@ -159,7 +168,7 @@ function ImportFileFlow({ type, unitKerjaId, onImportComplete, onBusyChange, onD
     const summary = result ? importResultSummary(result) : null
 
     return <div className="min-w-0 space-y-4">
-        {error && <div role="alert" className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700 dark:bg-red-500/15 dark:text-red-300">
+        {error && <div role="alert" className="flex items-start gap-2 rounded-lg border border-red-200 dark:border-red-500/30 bg-red-50 p-3 text-sm text-red-700 dark:bg-red-500/15 dark:text-red-300">
             <AlertCircle aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" /><p className="break-words">{error}</p>
         </div>}
 
@@ -176,13 +185,13 @@ function ImportFileFlow({ type, unitKerjaId, onImportComplete, onBusyChange, onD
             <div className="space-y-2">
                 <label htmlFor={inputId} className="text-sm font-medium">Berkas CSV atau XLSX</label>
                 <input id={inputId} type="file" accept={ACCEPT} disabled={busy} onChange={chooseFile}
-                    className="block w-full min-w-0 rounded-md border p-2 text-sm" />
+                    className="block w-full min-w-0 rounded-md border border-input bg-background p-2 text-sm text-foreground file:mr-3 file:rounded-md file:border-0 file:bg-muted file:px-2.5 file:py-1 file:text-xs file:font-medium file:text-foreground" />
             </div>
             {sheets?.length > 1 && <fieldset disabled={busy}>
                 <legend className="mb-2 text-sm font-medium">Pilih lembar kerja</legend>
                 <div className="max-h-48 space-y-2 overflow-y-auto">
                     {sheets.map(item => <label key={item.name} className={`flex cursor-pointer items-center gap-3 rounded-lg border p-2 text-sm ${sheet === item.name ? 'border-primary bg-primary/5' : 'border-border hover:bg-muted/50'}`}>
-                        <input type="radio" name={`${inputId}-sheet`} value={item.name} checked={sheet === item.name} onChange={() => chooseSheet(item.name)} />
+                        <input type="radio" className="accent-primary" name={`${inputId}-sheet`} value={item.name} checked={sheet === item.name} onChange={() => chooseSheet(item.name)} />
                         <span>{item.name}{item.hidden ? ' (tersembunyi)' : ''}</span>
                     </label>)}
                 </div>
@@ -237,49 +246,27 @@ function ImportFileFlow({ type, unitKerjaId, onImportComplete, onBusyChange, onD
             </div>
         </div>}
 
-        {step === 'importing' && progress && <div className="flex flex-col items-center py-6 text-center">
-            <div role="status" aria-live="polite" className="flex w-full flex-col items-center">
-                <p className="text-sm font-medium text-muted-foreground">Mengimpor data…</p>
-                <div role="progressbar" aria-label="Kemajuan impor" aria-valuemin={0} aria-valuemax={progress.totalRows} aria-valuenow={progress.processedRows}
-                    className="mt-4 h-2 w-full max-w-sm overflow-hidden rounded-full bg-muted">
-                    <div className="h-full bg-primary transition-[width]"
-                        style={{ width: `${progress.totalRows ? Math.round(progress.processedRows / progress.totalRows * 100) : 0}%` }} />
-                </div>
-                <p className="mt-2 text-sm">{`${progress.processedRows} dari ${progress.totalRows} baris diproses`}</p>
-                <p className="text-xs text-muted-foreground">{`Tersimpan ${progress.importedRows}${sinkron ? ` · diperbarui ${progress.updatedRows}` : ''} · duplikat ${progress.duplicateRows} · dilewati ${progress.skippedRows}`}</p>
-                {continueSeconds > 0 && <p className="mt-2 text-xs text-amber-700 dark:text-amber-300">
-                    Batas permintaan impor tercapai; dilanjutkan otomatis dalam {continueSeconds} detik.
-                </p>}
-            </div>
-            <p className="mt-3 max-w-sm text-xs text-muted-foreground">
-                Biarkan jendela ini terbuka. Berkas yang panjang diimpor per bagian; baris yang sudah tersimpan tetap tercatat bila impor dihentikan.
-            </p>
-            <Button variant="outline" className="mt-4" onClick={() => { stopRef.current = true; setStopping(true) }} disabled={stopping}>
-                {stopping ? 'Menghentikan setelah bagian ini…' : 'Hentikan setelah bagian ini'}
-            </Button>
-        </div>}
+        {step === 'importing' && progress && (
+            <ImportProgressSection
+                progress={progress}
+                sinkron={sinkron}
+                continueSeconds={continueSeconds}
+                stopping={stopping}
+                onStop={() => { stopRef.current = true; setStopping(true) }}
+                renderStopButton={({ stopping: sedangBerhenti, onStop }) => (
+                    <Button variant="outline" className="mt-4" onClick={onStop} disabled={sedangBerhenti}>
+                        {sedangBerhenti ? 'Menghentikan setelah bagian ini…' : 'Hentikan setelah bagian ini'}
+                    </Button>
+                )}
+            />
+        )}
 
         {step === 'result' && result && <div className="space-y-4">
             {/* Only the summary is announced; the row table below is not a live region. */}
-            <div role="status" aria-live="polite" className={`flex items-start gap-3 rounded-lg border p-4 ${summary.tone === 'warning' ? 'border-amber-200 bg-amber-50 dark:bg-amber-500/15'
-                : summary.tone === 'success' ? 'border-emerald-200 bg-emerald-50 dark:bg-emerald-500/15' : 'border-red-200 bg-red-50 dark:bg-red-500/15'}`}>
-                {summary.tone === 'success'
-                    ? <CheckCircle2 aria-hidden="true" className="mt-0.5 h-5 w-5 text-emerald-600 dark:text-emerald-400" />
-                    : <AlertCircle aria-hidden="true" className={`mt-0.5 h-5 w-5 ${summary.tone === 'warning' ? 'text-amber-600' : 'text-red-600'}`} />}
-                <div>
-                    <p className="font-medium">{summary.title}</p>
-                    {result.notice && <p className="mt-1 text-sm text-amber-700 dark:text-amber-300">{result.notice}</p>}
-                    <p className="mt-1 text-sm text-muted-foreground">{summary.duplicateOnly ? 'Seluruh baris sudah tercatat; tidak ada data baru yang ditambahkan.'
-                        : `${result.importedRows} dari ${result.totalRows} baris berhasil diimpor`}</p>
-                    {result.updatedRows > 0 && <p className="mt-1 text-sm text-blue-600">{`${result.updatedRows} baris diperbarui dari sumber`}</p>}
-                    {summary.lockedRows > 0 && <p className="mt-1 text-sm text-amber-700 dark:text-amber-300">{`${summary.lockedRows} baris tidak diperbarui; lihat rincian di bawah.`}</p>}
-                    {result.skippedRows > 0 && <p className="mt-1 text-sm text-amber-600 dark:text-amber-400">{result.skippedRows} baris dilewati (data tidak valid/kosong)</p>}
-                    {summary.duplicateLines.map(line => <p key={line} className="mt-1 text-sm text-blue-600">{line}</p>)}
-                </div>
-            </div>
+            <ImportSummaryBanner summary={summary} result={result} />
             {result.rows?.length > 0 ? <ImportRowReport rows={result.rows} type={type} /> : result.errors?.length > 0 && <div className="max-h-40 overflow-y-auto rounded-lg border bg-muted/50 p-3">
                 <p className="mb-2 text-xs font-medium text-muted-foreground">Rincian kesalahan (nomor baris menghitung baris data):</p>
-                {result.errors.map((message, index) => <p key={index} className="text-xs leading-relaxed text-red-600">{message}</p>)}
+                {result.errors.map((message, index) => <p key={index} className="text-xs leading-relaxed text-red-600 dark:text-red-400">{message}</p>)}
             </div>}
             <div className="flex justify-end"><Button variant="outline" onClick={onDone}>Tutup</Button></div>
         </div>}

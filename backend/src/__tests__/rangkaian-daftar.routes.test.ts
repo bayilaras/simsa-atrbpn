@@ -47,8 +47,19 @@ describe('GET /api/rangkaian', () => {
         expect(mocks.list).not.toHaveBeenCalled();
     });
 
-    it('mengizinkan staff/auditor (read-only) — cakupan ditentukan layanan', async () => {
-        Object.assign(mocks.user, { role: 'staff', unitKerjaId: 'sesditjen' });
-        await request(app).get('/api/rangkaian').expect(200);
+    it.each([
+        ['staff', 'sesditjen'],
+        ['auditor', 'sesditjen'],
+    ])('mengizinkan %s (read-only) — meneruskan aktor dan mengembalikan payload daftar', async (role, unitKerjaId) => {
+        Object.assign(mocks.user, { role, unitKerjaId });
+        const response = await request(app).get('/api/rangkaian').expect(200);
+        expect(mocks.list).toHaveBeenCalledWith(
+            expect.objectContaining({ role, unitKerjaId }),
+            expect.objectContaining({ page: 1, limit: 20 }),
+        );
+        expect(response.body).toMatchObject({
+            data: [{ id: 'r-1' }],
+            pagination: { page: 2, limit: 20, total: 21, totalPages: 2 },
+        });
     });
 });

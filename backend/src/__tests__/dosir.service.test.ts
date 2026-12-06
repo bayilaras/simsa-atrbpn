@@ -135,9 +135,13 @@ describe('DosirService', () => {
 
         it('allows equal dates and an explicitly cleared optional end date', async () => {
             enqueue([{ id: 'dosir-1', tanggalMulai: '2026-09-14' }], [{ id: 'dosir-1', tanggalSelesai: '2026-09-14' }]);
-            expect(await dosirService.update('dosir-1', { tanggalSelesai: '2026-09-14' }, 'u1')).toBeDefined();
+            expect(await dosirService.update('dosir-1', { tanggalSelesai: '2026-09-14' }, 'u1'))
+                .toEqual({ id: 'dosir-1', tanggalSelesai: '2026-09-14' });
             enqueue([{ id: 'dosir-1', tanggalMulai: '2026-09-14', tanggalSelesai: '2026-09-15' }], [{ id: 'dosir-1', tanggalSelesai: null }]);
-            expect(await dosirService.update('dosir-1', { tanggalSelesai: null }, 'u1')).toBeDefined();
+            expect(await dosirService.update('dosir-1', { tanggalSelesai: null }, 'u1'))
+                .toEqual({ id: 'dosir-1', tanggalSelesai: null });
+            expect(transactionCommits).toBe(2);
+            expect(resultQueue).toHaveLength(0);
         });
 
         it('refuses with DATA_SUDAH_BERUBAH when someone else saved the dosir since the form loaded', async () => {
@@ -288,18 +292,31 @@ describe('DosirService', () => {
     });
 
     describe('removeSuratMasuk', () => {
-        it('should unlink surat masuk from dosir', async () => {
-            enqueue([{ id: 'd1', unitKerjaId: 'u1' }]);
+        it('should unlink surat masuk from dosir and return success', async () => {
+            enqueue([{ id: 'd1', unitKerjaId: 'u1', status: 'open' }]);
             enqueue([{ dosirId: 'd1' }]);
-            await expect(dosirService.removeSuratMasuk('d1', 'sm1', 'u1')).resolves.not.toThrow();
+            await expect(dosirService.removeSuratMasuk('d1', 'sm1', 'u1')).resolves.toEqual({ success: true });
+            expect(resultQueue).toHaveLength(0);
+        });
+
+        it('should return null when surat masuk link is missing or inaccessible', async () => {
+            enqueue([{ id: 'd1', unitKerjaId: 'u1', status: 'open' }]);
+            enqueue([]);
+            await expect(dosirService.removeSuratMasuk('d1', 'sm-missing', 'u1')).resolves.toBeNull();
         });
     });
 
     describe('removeSuratKeluar', () => {
-        it('should unlink surat keluar from dosir', async () => {
-            enqueue([{ id: 'd1', unitKerjaId: 'u1' }]);
+        it('should unlink surat keluar from dosir and return success', async () => {
+            enqueue([{ id: 'd1', unitKerjaId: 'u1', status: 'open' }]);
             enqueue([{ dosirId: 'd1' }]);
-            await expect(dosirService.removeSuratKeluar('d1', 'sk1', 'u1')).resolves.not.toThrow();
+            await expect(dosirService.removeSuratKeluar('d1', 'sk1', 'u1')).resolves.toEqual({ success: true });
+            expect(resultQueue).toHaveLength(0);
+        });
+
+        it('should return null when dosir is outside caller unit scope', async () => {
+            enqueue([]);
+            await expect(dosirService.removeSuratKeluar('d1', 'sk1', 'u2')).resolves.toBeNull();
         });
     });
 

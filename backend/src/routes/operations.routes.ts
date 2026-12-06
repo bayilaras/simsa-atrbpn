@@ -3,23 +3,27 @@ import { authMiddleware, type AuthRequest } from '../middlewares/auth.middleware
 import { roleMiddleware } from '../middlewares/role.middleware.js';
 import { httpMetrics } from '../services/http-metrics.service.js';
 import { pool } from '../config/database.js';
-import { timingSafeEqual } from 'node:crypto';
+import { createHash, timingSafeEqual } from 'node:crypto';
 import { getOperationsStatus, invalidateOperationsStatus } from '../services/operations-status.service.js';
 import { hasWaitingScanWork, listFailedScans, recordScannerRun, requeueFailedScans } from '../services/malware-scan-requeue.service.js';
 import { sensitiveLimiter } from '../middlewares/rate-limiter.middleware.js';
 import { getReadiness } from '../services/readiness.service.js';
 import { scheduleMalwareScanWake } from '../services/malware-scan-dispatch.service.js';
 import { MALWARE_DEFINITION_REFRESH_BEFORE_MS } from '../services/malware-scanner.service.js';
-import { getObjectStorageConfigurationStatus } from '../config/blob-storage.js';
+import { getObjectStorageConfigurationStatus, parseReconcileBatchSize } from '../config/blob-storage.js';
+import { isValidAutomationSecret } from '../config/env.js';
 import { measureStorageLatency, vercelBlobLatencyClient } from '../services/storage-latency.service.js';
 import { clientBlobUploadService } from '../services/client-blob-upload.service.js';
+import { createLogger } from '../utils/logger.js';
 
+const log = createLogger('OperationsRoutes');
 const router = Router();
 // Dedicated automation credentials, never an application session.
 function bearerAuthorized(supplied: string, secret: string) {
-    const suppliedBytes = Buffer.from(supplied), expectedBytes = Buffer.from(`Bearer ${secret}`);
-    return secret.length >= 32 && suppliedBytes.length === expectedBytes.length
-        && timingSafeEqual(suppliedBytes, expectedBytes);
+    if (!isValidAutomationSecret(secret) || supplied.length === 0 || supplied.length > 512) return false;
+    const suppliedDigest = createHash('sha256').update(supplied, 'utf8').digest();
+    const expectedDigest = createHash('sha256').update(`Bearer ${secret}`, 'utf8').digest();
+    return timingSafeEqual(suppliedDigest, expectedDigest);
 }
 const monitorAuthorized = (supplied: string) => bearerAuthorized(supplied, process.env.OPERATIONS_MONITOR_TOKEN || '');
 
@@ -87,7 +91,6 @@ router.get('/scanner-wake', async (req, res) => {
 // uploads whose lease expired without the letter, archive or rule set being
 // saved; the service reserves each lease first, so a claimed upload is never
 // touched. Expired bulk-upload batches stay with their own cleanup.
-const UPLOAD_RECONCILE_BATCH = 100;
 router.get('/upload-reconcile', async (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     if (!bearerAuthorized(req.get('authorization') || '', process.env.CRON_SECRET || '')) {
@@ -100,10 +103,17 @@ router.get('/upload-reconcile', async (req, res) => {
         return;
     }
     try {
-        const { examined, deleted, failed } = await clientBlobUploadService.cleanupExpired(UPLOAD_RECONCILE_BATCH);
+        let batchSize = 100;
+        try {
+            batchSize = parseReconcileBatchSize();
+        } catch {
+            log.warn('Invalid CLIENT_BLOB_RECONCILE_BATCH_SIZE; falling back to 100');
+        }
+        const { examined, deleted, failed } = await clientBlobUploadService.cleanupExpired(batchSize);
         // A failed deletion keeps its lease and is retried on a later run.
         res.status(failed ? 503 : 200).json({ status: failed ? 'incomplete' : 'reconciled', examined, deleted, failed });
-    } catch {
+    } catch (error) {
+        log.error({ err: error }, 'Upload reconcile endpoint failed');
         res.status(503).json({ status: 'failed' });
     }
 });
@@ -129,7 +139,8 @@ router.post('/storage-latency', async (req, res) => {
     try {
         const measurement = await measureStorageLatency(vercelBlobLatencyClient, { sizes: [16 * 1024, 1024 * 1024], rounds: 3 });
         res.json({ status: 'measured', provider: storage.provider, functionRegion: process.env.VERCEL_REGION || null, ...measurement });
-    } catch {
+    } catch (error) {
+        log.error({ err: error }, 'Storage latency measurement failed');
         res.status(503).json({ status: 'failed' });
     } finally {
         storageLatencyInFlight = false;
@@ -142,11 +153,12 @@ router.get('/status', async (_req, res) => {
     res.json({ success: true, data: await getOperationsStatus() });
 });
 // Failed scans only; infected files are never listed or requeued.
-router.get('/scan-failures', async (_req, res) => {
+router.get('/scan-failures', async (req: AuthRequest, res) => {
     res.setHeader('Cache-Control', 'no-store');
     try {
-        res.json({ success: true, data: await listFailedScans() });
-    } catch {
+        res.json({ success: true, data: await listFailedScans(req.user) });
+    } catch (error) {
+        log.error({ err: error }, 'Failed to list failed malware scans');
         res.status(503).json({ success: false, message: 'Daftar berkas yang gagal dipindai belum dapat dimuat. Coba lagi beberapa saat lagi.' });
     }
 });
@@ -170,7 +182,8 @@ async function requeueScans(req: AuthRequest, res: Response, attachmentId?: stri
         let wakeScheduled = false;
         if (result.requeued) { try { wakeScheduled = scheduleMalwareScanWake(); } catch { /* Queue state is already persisted. */ } }
         res.json({ success: true, data: { ...result, wakeScheduled } });
-    } catch {
+    } catch (error) {
+        log.error({ err: error }, 'Failed to requeue malware scans');
         res.status(503).json({ success: false, message: 'Berkas belum dapat diantre ulang. Coba lagi beberapa saat lagi.' });
     }
 }
@@ -190,7 +203,8 @@ router.post('/scanner-run', sensitiveLimiter, async (req: AuthRequest, res) => {
     const audit = { userId: req.user?.id, userEmail: req.user?.email, ipAddress: req.ip };
     try {
         await recordScannerRun(audit);
-    } catch {
+    } catch (error) {
+        log.error({ err: error }, 'Failed to record manual scanner run audit');
         res.status(503).json({ success: false, message: 'Pemindai belum dapat dijalankan. Coba lagi beberapa saat lagi.' });
         return;
     }

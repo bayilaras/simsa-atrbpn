@@ -29,6 +29,72 @@ export function assertPinnedSignature(status){
   const valid=status.split('\n').some(line=>{const words=line.trim().split(/\s+/);return words[0]==='[GNUPG:]'&&words[1]==='VALIDSIG'&&(words[2]===SIGNER||words.at(-1)===SIGNER);});
   if(!valid||/\[GNUPG:\] (?:BADSIG|ERRSIG|EXPSIG|EXPKEYSIG|REVKEYSIG)/.test(status))throw new Error('Release signature verification failed');
 }
+export function readPgpKeyExpiration(armored){
+  const match=String(armored||'').match(/-----BEGIN PGP PUBLIC KEY BLOCK-----\r?\n(?:[^\r\n]*\r?\n)*?\r?\n([\s\S]+?)\r?\n(?:=[A-Za-z0-9+/=]+\r?\n)?-----END PGP PUBLIC KEY BLOCK-----/);
+  if(!match)throw new Error('Invalid ASCII-armored PGP public key');
+  const bytes=Buffer.from(match[1].replace(/\s+/g,''),'base64');
+  let offset=0,primaryCreatedSec=null,latestExpirySec=null;
+  while(offset<bytes.length){
+    const header=bytes[offset++];
+    if((header&0x80)===0)throw new Error('Malformed OpenPGP packet header');
+    let tag,bodyLen;
+    if((header&0x40)===0){
+      tag=(header>>2)&0x0f;
+      const lt=header&0x03;
+      if(lt===0)bodyLen=bytes[offset++];
+      else if(lt===1){bodyLen=bytes.readUInt16BE(offset);offset+=2;}
+      else if(lt===2){bodyLen=bytes.readUInt32BE(offset);offset+=4;}
+      else bodyLen=bytes.length-offset;
+    }else{
+      tag=header&0x3f;
+      const first=bytes[offset++];
+      if(first<192)bodyLen=first;
+      else if(first<224)bodyLen=((first-192)<<8)+bytes[offset++]+192;
+      else if(first===255){bodyLen=bytes.readUInt32BE(offset);offset+=4;}
+      else throw new Error('Unsupported partial OpenPGP packet length');
+    }
+    if(offset+bodyLen>bytes.length)throw new Error('Truncated OpenPGP packet');
+    const body=bytes.subarray(offset,offset+bodyLen);
+    offset+=bodyLen;
+    if(tag===6&&primaryCreatedSec===null&&body.length>=5&&body[0]===4){
+      primaryCreatedSec=body.readUInt32BE(1);
+    }else if(tag===2&&primaryCreatedSec!==null&&body.length>=6&&body[0]===4){
+      const sigType=body[1];
+      if(sigType>=0x10&&sigType<=0x13){
+        const hashedLen=body.readUInt16BE(4);
+        let pos=6,end=Math.min(6+hashedLen,body.length);
+        while(pos<end){
+          const first=body[pos++];
+          let subLen;
+          if(first<192)subLen=first;
+          else if(first<255)subLen=((first-192)<<8)+body[pos++]+192;
+          else{subLen=body.readUInt32BE(pos);pos+=4;}
+          if(subLen<1||pos+subLen>end)break;
+          const subType=body[pos]&0x7f;
+          if(subType===9&&subLen===5){
+            const expOffset=body.readUInt32BE(pos+1);
+            if(expOffset>0){
+              const expAt=primaryCreatedSec+expOffset;
+              if(latestExpirySec===null||expAt>latestExpirySec)latestExpirySec=expAt;
+            }
+          }
+          pos+=subLen;
+        }
+      }
+    }
+  }
+  if(primaryCreatedSec===null)throw new Error('Primary PGP key creation time missing');
+  return {createdAtMs:primaryCreatedSec*1000,expiresAtMs:latestExpirySec===null?null:latestExpirySec*1000};
+}
+export function assertPgpKeyNotExpiringSoon(armored,{now=Date.now(),minRemainingDays=60}={}){
+  const info=readPgpKeyExpiration(armored);
+  if(info.expiresAtMs===null)return info;
+  const remainingDays=(info.expiresAtMs-now)/86_400_000;
+  if(remainingDays<minRemainingDays){
+    throw new Error(`Pinned PGP key expires on ${new Date(info.expiresAtMs).toISOString()} (${Math.floor(remainingDays)} days remaining; minimum required ${minRemainingDays} days)`);
+  }
+  return info;
+}
 export function parseDebData(bytes){
   if(bytes.subarray(0,8).toString()!=='!<arch>\n')throw new Error('Invalid Debian archive');
   for(let pos=8;pos<bytes.length;){

@@ -58,7 +58,14 @@ router.get('/', validateQuery(katalogQuerySchema), async (req: AuthRequest, res:
 
 router.get('/stats', validateQuery(katalogQuerySchema), async (req: AuthRequest, res: Response, next) => {
     try {
-        const stats = await klasifikasiService.getStats(req.query.ruleSetId as string, readsInactiveRuleSets(req));
+        const organizationalScope = (req.query.scope === 'kanwil' || req.query.scope === 'kantah')
+            ? req.query.scope
+            : 'kementerian';
+        const stats = await klasifikasiService.getStats(
+            req.query.ruleSetId as string,
+            readsInactiveRuleSets(req),
+            organizationalScope,
+        );
         res.json({ success: true, data: stats });
     } catch (error) {
         log.error({ err: error }, 'Error fetching stats:');

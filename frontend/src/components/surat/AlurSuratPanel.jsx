@@ -4,6 +4,7 @@ import { GitBranch, Loader2 } from 'lucide-react'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { format } from 'date-fns'
 import { id as localeId } from 'date-fns/locale'
 import rangkaianService from '@/services/rangkaian.service'
@@ -127,7 +128,7 @@ export function AlurSuratPanel({ jenis, suratId, rangkaianId = null, aksesMelalu
     if (state.error) {
         return (
             <Card role="alert">
-                <CardContent className="p-4 flex items-center justify-between gap-3 text-sm text-destructive">
+                <CardContent className="p-4 flex flex-wrap items-center justify-between gap-3 text-sm text-destructive">
                     <span>Alur surat tidak dapat dimuat.</span>
                     <Button type="button" variant="outline" size="sm" onClick={muatUlang}>Coba lagi</Button>
                 </CardContent>
@@ -196,7 +197,7 @@ export function AlurSuratPanel({ jenis, suratId, rangkaianId = null, aksesMelalu
 
                 {d.peserta.length > 0 && (
                     <div className="space-y-2">
-                        <h4 className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Peserta</h4>
+                        <h3 className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Peserta</h3>
                         <ul aria-label="Peserta rangkaian" className="flex flex-wrap gap-2">
                             {d.peserta.map((peserta) => (
                                 <li key={peserta.unitKerjaId} className="max-w-full"><Badge variant="secondary" className="h-auto max-w-full whitespace-normal break-words rounded-md text-left">{peserta.nama}</Badge></li>
@@ -207,53 +208,51 @@ export function AlurSuratPanel({ jenis, suratId, rangkaianId = null, aksesMelalu
 
                 {d.disposisi.length > 0 && (
                     <section aria-label="Status tindak lanjut per penerima" className="space-y-2">
-                        <h4 className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Status Tindak Lanjut per Penerima</h4>
-                        <div className="overflow-x-auto">
-                            <table className="w-full text-sm">
-                                <thead>
-                                    <tr className="text-left text-muted-foreground">
-                                        <th className="py-1 pr-3 font-medium">Unit</th>
-                                        <th className="py-1 pr-3 font-medium">Instruksi</th>
-                                        <th className="py-1 pr-3 font-medium">Batas waktu</th>
-                                        <th className="py-1 pr-3 font-medium">Status</th>
-                                        <th className={bolehTutup ? 'py-1 pr-3 font-medium' : 'py-1 font-medium'}>Penyelesaian</th>
-                                        {bolehTutup && <th className="py-1 font-medium">Aksi</th>}
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {d.disposisi.map((row) => (
-                                        <tr key={row.id} className="border-t align-top">
-                                            <td className="py-2 pr-3">
-                                                <span>{row.targetUnit.nama}</span>
-                                                {row.penanggungJawab && <Badge variant="outline" className="ml-2">Penanggung jawab</Badge>}
-                                            </td>
-                                            <td className="py-2 pr-3 whitespace-pre-line">{row.masked ? DIKECUALIKAN : (row.instruction || '-')}</td>
-                                            <td className="py-2 pr-3 whitespace-nowrap">{tanggalBatas(row.batasWaktu)}</td>
-                                            <td className="py-2 pr-3">
-                                                {STATUS_DISPOSISI_LABEL[row.status] ?? row.status}
-                                                {row.ditutupPengawas ? ' (ditutup pengawas)' : ''}
-                                            </td>
-                                            <td className="py-2 whitespace-pre-line">
-                                                {row.masked
-                                                    ? DIKECUALIKAN
-                                                    : (row.catatanPenyelesaian || row.rejectionReason || (row.penyelesaianAnggotaId ? 'Surat penyelesaian' : '-'))}
-                                            </td>
-                                            {bolehTutup && (
-                                                <td className="py-2">
-                                                    {/* F-I3: server menilai per baris (predikat Tutup, CTRL-1). */}
-                                                    {row.dapatDitutup === true && <TutupDisposisiButton distribusi={row} onChanged={muatUlang} />}
-                                                </td>
-                                            )}
-                                        </tr>
-                                    ))}
-                                </tbody>
-                            </table>
-                        </div>
+                        <h3 className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Status Tindak Lanjut per Penerima</h3>
+                        <Table responsive>
+                            <TableHeader>
+                                <TableRow>
+                                    <TableHead>Unit</TableHead>
+                                    <TableHead>Instruksi</TableHead>
+                                    <TableHead>Batas waktu</TableHead>
+                                    <TableHead>Status</TableHead>
+                                    <TableHead>Penyelesaian</TableHead>
+                                    {bolehTutup && <TableHead>Aksi</TableHead>}
+                                </TableRow>
+                            </TableHeader>
+                            <TableBody>
+                                {d.disposisi.map((row) => (
+                                    <TableRow key={row.id} className="align-top">
+                                        <TableCell data-label="Unit">
+                                            <span>{row.targetUnit.nama}</span>
+                                            {row.penanggungJawab && <Badge variant="outline" className="ml-2">Penanggung jawab</Badge>}
+                                        </TableCell>
+                                        <TableCell data-label="Instruksi" className="whitespace-pre-line">{row.masked ? DIKECUALIKAN : (row.instruction || '-')}</TableCell>
+                                        <TableCell data-label="Batas waktu" className="whitespace-nowrap">{tanggalBatas(row.batasWaktu)}</TableCell>
+                                        <TableCell data-label="Status">
+                                            {STATUS_DISPOSISI_LABEL[row.status] ?? row.status}
+                                            {row.ditutupPengawas ? ' (ditutup pengawas)' : ''}
+                                        </TableCell>
+                                        <TableCell data-label="Penyelesaian" className="whitespace-pre-line">
+                                            {row.masked
+                                                ? DIKECUALIKAN
+                                                : (row.catatanPenyelesaian || row.rejectionReason || (row.penyelesaianAnggotaId ? 'Surat penyelesaian' : '-'))}
+                                        </TableCell>
+                                        {bolehTutup && (
+                                            <TableCell data-label="Aksi">
+                                                {/* F-I3: server menilai per baris (predikat Tutup, CTRL-1). */}
+                                                {row.dapatDitutup === true && <TutupDisposisiButton distribusi={row} onChanged={muatUlang} />}
+                                            </TableCell>
+                                        )}
+                                    </TableRow>
+                                ))}
+                            </TableBody>
+                        </Table>
                     </section>
                 )}
 
                 <section aria-label="Linimasa rangkaian" className="space-y-2">
-                    <h4 className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Linimasa</h4>
+                    <h3 className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Linimasa</h3>
                     <div>
                         {d.anggota.map((node, index) => {
                             const item = keItemLinimasa(node, relasiDari)
@@ -272,7 +271,7 @@ export function AlurSuratPanel({ jenis, suratId, rangkaianId = null, aksesMelalu
 
                 {d.rangkaianTerkait.length > 0 && (
                     <section aria-label="Rangkaian terkait" className="space-y-2">
-                        <h4 className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Rangkaian terkait</h4>
+                        <h3 className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Rangkaian terkait</h3>
                         <ul className="space-y-1 text-sm">
                             {d.rangkaianTerkait.map((terkait) => (
                                 <li key={terkait.id}>

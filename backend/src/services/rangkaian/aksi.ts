@@ -1,8 +1,8 @@
 import { sql, type SQL } from 'drizzle-orm';
 import { db } from '../../config/database.js';
 import {
-    dalamCakupanPengawasSql, deriveStatusAlur, isPengawas, isPengawasRecordUnit, pengawasUntukUnit, tingkatAksesRangkaian,
-    type RangkaianStatus, type RecordReadAccess, type RecordUser, type StatusAlur, type SuratJenis,
+    dalamCakupanPengawasSql, deriveStatusAlur, isPengawas, isPengawasRecordUnit, pengawasUntukKonteks, pengawasUntukUnit, tingkatAksesRangkaian,
+    type KonteksBaca, type RangkaianStatus, type RecordReadAccess, type RecordUser, type StatusAlur, type SuratJenis,
 } from './deps.js';
 import { rangkaianStatusService } from './rangkaian-status.service.js';
 import { wewenangBatalRelasi } from './rangkaian-link.service.js';
@@ -145,31 +145,39 @@ export async function suratAksiPayload(
     access: RecordReadAccess,
 ): Promise<SuratAksiPayload> {
     const unit = unitEfektif(user);
-    const [meta] = rowsOf<MetaSurat>(await db.execute(jenis === 'surat_masuk'
-        ? sql`SELECT sm.is_archived, NULL::text AS naskah_dinas, rs.id::text AS rangkaian_id, rs.kode, rs.status,
-                     rs.unit_pencatat_id, rs.unit_pengolah_id,
-                     EXISTS (SELECT 1 FROM surat_distributions d WHERE d.surat_masuk_id = sm.id AND d.status <> 'rejected') AS ada_disposisi,
-                     ${adaTindakLanjutSql(sql.raw('sm.id'))} AS ada_tindak_lanjut
-                FROM surat_masuk sm
-                LEFT JOIN rangkaian_anggota a ON a.surat_masuk_id = sm.id
-                LEFT JOIN rangkaian_surat rs ON rs.id = a.rangkaian_id
-               WHERE sm.id = ${suratId}`
-        : sql`SELECT sk.is_archived, sk.naskah_dinas, rs.id::text AS rangkaian_id, rs.kode, rs.status,
-                     rs.unit_pencatat_id, rs.unit_pengolah_id,
-                     false AS ada_disposisi,
-                     ${adaTindakLanjutSql()} AS ada_tindak_lanjut
-                FROM surat_keluar sk
-                LEFT JOIN rangkaian_anggota a ON a.surat_keluar_id = sk.id
-                LEFT JOIN rangkaian_surat rs ON rs.id = a.rangkaian_id
-               WHERE sk.id = ${suratId}`));
-    // Disposisi hidup unit saya lebih dulu, lalu yang terbaru.
-    const [distribusi] = jenis === 'surat_masuk' && unit
-        ? rowsOf<{ id: string; status: StatusDistribusi }>(await db.execute(sql`
-            SELECT id::text AS id, status FROM surat_distributions
-             WHERE surat_masuk_id = ${suratId} AND target_unit_id = ${unit}
-             ORDER BY CASE status WHEN 'sent' THEN 0 WHEN 'received' THEN 0 WHEN 'processed' THEN 1 ELSE 2 END,
-                      sent_at DESC, id
-             LIMIT 1`))
+    const [metaRows, distribusiRows, pengawasDalamCakupan] = await Promise.all([
+        db.execute(jenis === 'surat_masuk'
+            ? sql`SELECT sm.is_archived, NULL::text AS naskah_dinas, rs.id::text AS rangkaian_id, rs.kode, rs.status,
+                         rs.unit_pencatat_id, rs.unit_pengolah_id,
+                         EXISTS (SELECT 1 FROM surat_distributions d WHERE d.surat_masuk_id = sm.id AND d.status <> 'rejected') AS ada_disposisi,
+                         ${adaTindakLanjutSql(sql.raw('sm.id'))} AS ada_tindak_lanjut
+                    FROM surat_masuk sm
+                    LEFT JOIN rangkaian_anggota a ON a.surat_masuk_id = sm.id
+                    LEFT JOIN rangkaian_surat rs ON rs.id = a.rangkaian_id
+                   WHERE sm.id = ${suratId}`
+            : sql`SELECT sk.is_archived, sk.naskah_dinas, rs.id::text AS rangkaian_id, rs.kode, rs.status,
+                         rs.unit_pencatat_id, rs.unit_pengolah_id,
+                         false AS ada_disposisi,
+                         ${adaTindakLanjutSql()} AS ada_tindak_lanjut
+                    FROM surat_keluar sk
+                    LEFT JOIN rangkaian_anggota a ON a.surat_keluar_id = sk.id
+                    LEFT JOIN rangkaian_surat rs ON rs.id = a.rangkaian_id
+                   WHERE sk.id = ${suratId}`),
+        jenis === 'surat_masuk' && unit
+            ? db.execute(sql`
+                SELECT id::text AS id, status FROM surat_distributions
+                 WHERE surat_masuk_id = ${suratId} AND target_unit_id = ${unit}
+                 ORDER BY CASE status WHEN 'sent' THEN 0 WHEN 'received' THEN 0 WHEN 'processed' THEN 1 ELSE 2 END,
+                          sent_at DESC, id
+                 LIMIT 1`)
+            : Promise.resolve(null),
+        access.via === 'pengawas'
+            ? Promise.resolve(true)
+            : pengawasUntukUnit(user, access.unitKerjaId),
+    ]);
+    const [meta] = rowsOf<MetaSurat>(metaRows);
+    const [distribusi] = distribusiRows
+        ? rowsOf<{ id: string; status: StatusDistribusi }>(distribusiRows)
         : [];
     const rangkaian = meta?.rangkaian_id
         ? {
@@ -180,7 +188,6 @@ export async function suratAksiPayload(
             unitPengolahId: meta.unit_pengolah_id,
         }
         : null;
-    const pengawasDalamCakupan = access.via === 'pengawas' || await pengawasUntukUnit(user, access.unitKerjaId);
     const distribusiUnitSaya = distribusi ? { id: distribusi.id, status: distribusi.status } : null;
     const ctx: SuratAksiContext = {
         jenis,
@@ -212,8 +219,14 @@ export async function suratAksiPayload(
  * campuran (SM di luar cakupan setelah tautan/gabung) tidak menawarkan Tutup
  * pada baris yang akan ditolak server.
  */
-export async function disposisiDapatDitutup(user: RecordUser, distribusiIds: string[]): Promise<Set<string>> {
-    if (distribusiIds.length === 0 || !isFullAdmin(user) || !(await isPengawas(user))) return new Set();
+export async function disposisiDapatDitutup(
+    user: RecordUser,
+    distribusiIds: string[],
+    konteks?: KonteksBaca,
+): Promise<Set<string>> {
+    if (distribusiIds.length === 0 || !isFullAdmin(user)) return new Set();
+    const pengawas = konteks ? konteks.pengawas : await isPengawas(user);
+    if (!pengawas) return new Set();
     const rows = rowsOf<{ id: string; unit: string | null }>(await db.execute(sql`
         SELECT d.id::text AS id, sm.unit_kerja_id AS unit
           FROM surat_distributions d JOIN surat_masuk sm ON sm.id = d.surat_masuk_id
@@ -247,27 +260,39 @@ export async function relasiDapatDibatalkan(user: RecordUser, relasiIds: string[
 }
 
 /** `aksiDiizinkan` untuk GET rangkaian (id rangkaian yang sudah di-resolve getDetail). */
-export async function rangkaianAksiUntuk(user: RecordUser, rangkaianId: string): Promise<RangkaianAksi[]> {
+export async function rangkaianAksiUntuk(
+    user: RecordUser,
+    rangkaianId: string,
+    konteks?: KonteksBaca,
+): Promise<RangkaianAksi[]> {
     if (!isFullAdmin(user)) return [];
+    const [rangkaianRes, penghalang] = await Promise.all([
+        db.execute(sql`
+            SELECT rs.status, rs.unit_pencatat_id, rs.unit_pengolah_id, rs.selesai_manual,
+                   EXISTS (SELECT 1 FROM surat_distributions d JOIN surat_masuk sm ON sm.id = d.surat_masuk_id
+                            WHERE d.rangkaian_id = rs.id AND d.status IN ('sent', 'received')
+                              AND ${dalamCakupanPengawasSql(sql.raw('sm.unit_kerja_id'))}) AS ada_terbuka_cakupan
+              FROM rangkaian_surat rs WHERE rs.id = ${rangkaianId}`),
+        rangkaianStatusService.hitungPenghalang(db, rangkaianId),
+    ]);
     const [r] = rowsOf<{
         status: RangkaianStatus; unit_pencatat_id: string; unit_pengolah_id: string | null;
         selesai_manual: boolean | null; ada_terbuka_cakupan: boolean;
-    }>(await db.execute(sql`
-        SELECT rs.status, rs.unit_pencatat_id, rs.unit_pengolah_id, rs.selesai_manual,
-               EXISTS (SELECT 1 FROM surat_distributions d JOIN surat_masuk sm ON sm.id = d.surat_masuk_id
-                        WHERE d.rangkaian_id = rs.id AND d.status IN ('sent', 'received')
-                          AND ${dalamCakupanPengawasSql(sql.raw('sm.unit_kerja_id'))}) AS ada_terbuka_cakupan
-          FROM rangkaian_surat rs WHERE rs.id = ${rangkaianId}`));
+    }>(rangkaianRes);
     if (!r || (r.status !== 'aktif' && r.status !== 'selesai')) return [];
-    const [tingkat, pengawasTutup, penghalang] = await Promise.all([
-        tingkatAksesRangkaian(user, rangkaianId),
-        isPengawas(user),
-        rangkaianStatusService.hitungPenghalang(db, rangkaianId),
-    ]);
+    const [pengawas, pengawasTutup] = konteks
+        ? [
+            pengawasUntukKonteks(user, konteks, r.unit_pencatat_id),
+            konteks.pengawas,
+        ]
+        : await Promise.all([
+            tingkatAksesRangkaian(user, rangkaianId).then((tingkat) => tingkat === 'pengawas' || user.role === 'super_admin'),
+            isPengawas(user),
+        ]);
     return computeRangkaianAksi({
         role: user.role ?? '',
         unitEfektif: unitEfektif(user),
-        pengawas: tingkat === 'pengawas' || user.role === 'super_admin',
+        pengawas,
         pengawasTutup,
         rangkaian: { status: r.status, unitPencatatId: r.unit_pencatat_id, unitPengolahId: r.unit_pengolah_id },
         selesaiManual: r.selesai_manual === true,

@@ -15,8 +15,10 @@ import {
     JRA_RULE_SET_2020_ID,
     type RegulatoryRuleSet,
 } from '../db/schema';
-import { ConflictError, NotFoundError, ValidationError } from '../utils/errors';
+import { AppError, ConflictError, NotFoundError, ServiceUnavailableError, ValidationError } from '../utils/errors';
 import { logger } from '../utils/logger.js';
+import { isFileReleased } from './file-release-policy.js';
+import { invalidateRegulatoryCatalogCache } from '../utils/memory-cache.js';
 import type {
     CloneActiveRuleSetInput,
     ImportRegulatoryRuleItemsInput,
@@ -42,8 +44,49 @@ import {
     type FinalObjectWrite,
 } from './durable-final-object.service.js';
 
-type RuleItem = Record<string, any>;
-type JsonObject = Record<string, unknown>;
+import {
+    type JsonObject,
+    type RuleItem,
+    type RuleSetDiffItem,
+    type RuleSetImpactReport,
+    type RuleSetValidationIssue,
+    type RuleSetValidationReport,
+    RegulatoryRuleSetValidationError,
+    addIssue,
+    applyDeclaredCompletenessChecks,
+    applyGovernanceReadinessChecks,
+    asJsonObject,
+    buildRegulatoryDiff,
+    comparableItem,
+    deterministicRegulatoryContentHash,
+    isUniqueViolation,
+    jakartaToday,
+    presentRuleSet,
+    previousIsoDate,
+    ruleIdentity,
+    stableJson,
+    validateRegulatoryRuleItems,
+    withoutComputedMetadata,
+} from './regulatory-rule-set/validation-and-diff.js';
+import {
+    assertRegulatorySourceBlobLocator,
+    assertRegulatorySourceObjectGeneration,
+    safeRegulatorySourceFileName,
+    sourceLocatorFingerprint,
+} from './regulatory-rule-set/source-locator.js';
+
+export {
+    type RuleSetDiffItem,
+    type RuleSetImpactReport,
+    type RuleSetValidationIssue,
+    type RuleSetValidationReport,
+    RegulatoryRuleSetValidationError,
+    buildRegulatoryDiff,
+    deterministicRegulatoryContentHash,
+    validateRegulatoryRuleItems,
+    assertRegulatorySourceBlobLocator,
+    assertRegulatorySourceObjectGeneration,
+};
 
 export { REGULATORY_SOURCE_MAX_BYTES } from '../config/archive-upload.js';
 // The new-upload cap must not make previously retained source evidence unreadable.
@@ -58,646 +101,25 @@ interface VerifiedSourceDocument {
     objectGeneration: string | null;
 }
 
-export interface RuleSetValidationIssue {
-    code: string;
-    message: string;
-    itemCode?: string;
-}
-
-export interface RuleSetValidationReport {
-    valid: boolean;
-    errors: RuleSetValidationIssue[];
-    warnings: RuleSetValidationIssue[];
-    stats: {
-        total: number;
-        active: number;
-        selectable: number;
-        roots: number;
-    };
-    contentHash: string;
-}
-
-export interface RuleSetDiffItem {
-    identity: string;
-    kode: string;
-    itemId: number | null;
-    changedFields?: string[];
-    beforeHash?: string;
-    afterHash?: string;
-}
-
-export interface RuleSetImpactReport {
-    schemaVersion: 1;
-    instrumentType: RegulatoryInstrumentType;
-    candidateRuleSetId: string;
-    predecessorRuleSetId: string | null;
-    candidateContentHash: string;
-    predecessorContentHash: string | null;
-    diff: {
-        added: RuleSetDiffItem[];
-        removed: RuleSetDiffItem[];
-        changed: RuleSetDiffItem[];
-        unchangedCount: number;
-    };
-    archiveImpact: {
-        usingPredecessor: number;
-        affectedByChangedOrRemovedRules: number;
-        operationalAffected: number;
-        legalHoldAffected: number;
-        snapshotReferences: number;
-    };
-}
-
-export class RegulatoryRuleSetValidationError extends ValidationError {
-    readonly report: RuleSetValidationReport;
-
-    constructor(report: RuleSetValidationReport) {
-        super('Draft aturan belum memenuhi syarat untuk diaktifkan.');
-        this.report = report;
-    }
-}
-
-function asJsonObject(value: unknown): JsonObject {
-    if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
-    return { ...(value as JsonObject) };
-}
-
-function stableJson(value: unknown): string {
-    if (value === undefined) return '"__undefined__"';
-    if (value === null || typeof value !== 'object') return JSON.stringify(value);
-    if (Array.isArray(value)) return `[${value.map(stableJson).join(',')}]`;
-
-    const object = value as Record<string, unknown>;
-    return `{${Object.keys(object)
-        .sort()
-        .map((key) => `${JSON.stringify(key)}:${stableJson(object[key])}`)
-        .join(',')}}`;
-}
-
-function comparableItem(instrumentType: RegulatoryInstrumentType, item: RuleItem) {
-    const common = {
-        kode: item.kode,
-        sourceCode: item.sourceCode ?? item.kode,
-        sourceRecordKey: item.sourceRecordKey ?? null,
-        organizationalScope: item.organizationalScope ?? 'kementerian',
-        parentKode: item.parentKode ?? null,
-        kategori: item.kategori ?? null,
-        tipe: item.tipe,
-        level: item.level,
-        isActive: item.isActive,
-        isSelectable: item.isSelectable,
-        sourcePage: item.sourcePage ?? null,
-    };
-
-    if (instrumentType === 'klasifikasi') {
-        return {
-            ...common,
-            jenis: item.jenis,
-            keterangan: item.keterangan ?? null,
-        };
-    }
-
-    return {
-        ...common,
-        uraian: item.uraian,
-        retensiAktif: item.retensiAktif ?? null,
-        retensiInaktif: item.retensiInaktif ?? null,
-        keterangan: item.keterangan ?? null,
-        activeMonths: item.activeMonths ?? null,
-        inactiveMonths: item.inactiveMonths ?? null,
-        calculationMode: item.calculationMode,
-        dispositionCode: item.dispositionCode,
-        triggerGuidance: item.triggerGuidance ?? null,
-    };
-}
-
-/**
- * Hash only the legally meaningful rule content. Database identifiers,
- * timestamps, version labels, and an item's previous hash are excluded so the
- * same edition produces the same digest in every environment.
- */
-export function deterministicRegulatoryContentHash(
-    instrumentType: RegulatoryInstrumentType,
-    items: RuleItem[],
-): string {
-    const content = items
-        .map((item) => comparableItem(instrumentType, item))
-        .sort((left, right) => {
-            if (left.kode === right.kode) return stableJson(left).localeCompare(stableJson(right));
-            return left.kode < right.kode ? -1 : 1;
-        });
-
-    return createHash('sha256')
-        .update(stableJson({ schemaVersion: 1, instrumentType, items: content }), 'utf8')
-        .digest('hex');
-}
-
-function addIssue(
-    target: RuleSetValidationIssue[],
-    code: string,
-    message: string,
-    itemCode?: string,
-) {
-    target.push({ code, message, ...(itemCode ? { itemCode } : {}) });
-}
-
-function applyDeclaredCompletenessChecks(
-    report: RuleSetValidationReport,
-    metadataValue: unknown,
-) {
-    const metadata = asJsonObject(metadataValue);
-    const expectedItemCount = metadata.expectedItemCount;
-    const expectedSelectableCount = metadata.expectedSelectableCount;
-    if (typeof expectedItemCount === 'number'
-        && Number.isInteger(expectedItemCount)
-        && report.stats.total !== expectedItemCount) {
-        addIssue(
-            report.errors,
-            'incomplete_source_item_count',
-            `Jumlah butir ${report.stats.total} tidak sama dengan manifest sumber (${expectedItemCount}).`,
-        );
-    }
-    if (typeof expectedSelectableCount === 'number'
-        && Number.isInteger(expectedSelectableCount)
-        && report.stats.selectable !== expectedSelectableCount) {
-        addIssue(
-            report.errors,
-            'incomplete_selectable_item_count',
-            `Jumlah butir yang dapat dipilih ${report.stats.selectable} tidak sama dengan manifest sumber (${expectedSelectableCount}).`,
-        );
-    }
-    report.valid = report.errors.length === 0;
-}
-
-function pageCovered(page: number, ranges: Array<{ start: number; end: number }>): boolean {
-    return ranges.some(({ start, end }) => page >= start && page <= end);
-}
-
-function applyGovernanceReadinessChecks(
-    report: RuleSetValidationReport,
-    ruleSet: RegulatoryRuleSet,
-    items: RuleItem[],
-    requireImpact = true,
-) {
-    const officialBaseline = allowsLocalRegulatoryBootstrap()
-        && [KLASIFIKASI_RULE_SET_2018_ID, JRA_RULE_SET_2020_ID].includes(ruleSet.id);
-    const manifest = asJsonObject(ruleSet.completenessManifest) as Partial<RegulatoryCompletenessManifestInput>;
-    const ranges = Array.isArray(manifest.coveredPageRanges)
-        ? manifest.coveredPageRanges.filter((range: any) => (
-            Number.isInteger(range?.start) && Number.isInteger(range?.end)
-        )) as Array<{ start: number; end: number }>
-        : [];
-
-    if (!ruleSet.sourceDocumentSha256 || !ruleSet.sourceDocumentVerifiedAt) {
-        addIssue(
-            report.errors,
-            'unverified_source_document',
-            'Dokumen sumber wajib diunggah dan SHA-256 dihitung oleh server sebelum publikasi.',
-        );
-    }
-    if (!officialBaseline && !ruleSet.sourceDocumentVerifiedBy) {
-        addIssue(
-            report.errors,
-            'missing_source_verifier',
-            'Aktor yang melakukan verifikasi byte PDF sumber wajib tercatat.',
-        );
-    }
-    if (ruleSet.sourceDocumentMimeType !== 'application/pdf') {
-        addIssue(report.errors, 'invalid_source_mime', 'Dokumen sumber terverifikasi harus berformat PDF.');
-    }
-    if (!officialBaseline && !ruleSet.sourceDocumentBlobUrl) {
-        addIssue(
-            report.errors,
-            'missing_source_bitstream',
-            'Byte PDF sumber wajib disimpan pada private Blob yang terikat ke versi aturan.',
-        );
-    } else if (ruleSet.sourceDocumentBlobUrl) {
-        try {
-            assertRegulatorySourceBlobLocator(ruleSet.id, ruleSet.sourceDocumentBlobUrl);
-            assertRegulatorySourceObjectGeneration(
-                ruleSet.sourceDocumentBlobUrl,
-                ruleSet.sourceDocumentObjectGeneration,
-            );
-        } catch {
-            addIssue(
-                report.errors,
-                'invalid_source_bitstream_locator',
-                'Locator byte PDF sumber tidak valid atau tidak terikat ke versi aturan.',
-            );
-        }
-    }
-    if (!officialBaseline && (!Number.isInteger(ruleSet.sourceDocumentSizeBytes)
-        || Number(ruleSet.sourceDocumentSizeBytes) <= 0)) {
-        addIssue(report.errors, 'missing_source_size', 'Ukuran PDF sumber belum diverifikasi server.');
-    }
-    if (!Number.isInteger(ruleSet.sourceDocumentPageCount)
-        || Number(ruleSet.sourceDocumentPageCount) <= 0) {
-        addIssue(report.errors, 'missing_source_page_count', 'Jumlah halaman PDF sumber belum diverifikasi server.');
-    }
-    if (!ruleSet.completenessManifest
-        || !ruleSet.completenessManifestSha256
-        || !ruleSet.completenessVerifiedAt) {
-        addIssue(
-            report.errors,
-            'unverified_completeness_manifest',
-            'Manifest kelengkapan jumlah dan cakupan halaman wajib diverifikasi.',
-        );
-    } else if (regulatoryEvidenceHash(ruleSet.completenessManifest) !== ruleSet.completenessManifestSha256) {
-        addIssue(report.errors, 'manifest_hash_mismatch', 'Hash manifest kelengkapan tidak sesuai isinya.');
-    }
-    if (!Number.isInteger(manifest.expectedItemCount)
-        || manifest.expectedItemCount !== report.stats.total) {
-        addIssue(
-            report.errors,
-            'incomplete_source_item_count',
-            `Jumlah butir ${report.stats.total} tidak sama dengan manifest (${manifest.expectedItemCount ?? 'belum diisi'}).`,
-        );
-    }
-    if (!Number.isInteger(manifest.expectedSelectableCount)
-        || manifest.expectedSelectableCount !== report.stats.selectable) {
-        addIssue(
-            report.errors,
-            'incomplete_selectable_item_count',
-            `Jumlah butir selectable ${report.stats.selectable} tidak sama dengan manifest (${manifest.expectedSelectableCount ?? 'belum diisi'}).`,
-        );
-    }
-    if (!Number.isInteger(manifest.sourcePageCount)
-        || manifest.sourcePageCount !== ruleSet.sourceDocumentPageCount) {
-        addIssue(
-            report.errors,
-            'source_page_count_mismatch',
-            'Jumlah halaman manifest tidak sama dengan hasil pembacaan PDF oleh server.',
-        );
-    }
-    if (ranges.length === 0) {
-        addIssue(report.errors, 'missing_page_coverage', 'Manifest wajib menyatakan rentang halaman sumber yang diperiksa.');
-    }
-    for (const item of items) {
-        const page = Number(item.sourcePage);
-        if (!Number.isInteger(page) || page <= 0) {
-            addIssue(report.errors, 'missing_item_source_page', 'Butir tidak memiliki halaman sumber.', item.kode);
-        } else if (!pageCovered(page, ranges)) {
-            addIssue(
-                report.errors,
-                'item_outside_page_coverage',
-                `Halaman sumber ${page} berada di luar cakupan manifest.`,
-                item.kode,
-            );
-        }
-    }
-    if (ruleSet.supersedesId && String(ruleSet.changeSummary || '').trim().length < 10) {
-        addIssue(report.errors, 'missing_change_summary', 'Ringkasan perubahan wajib diisi untuk edisi pengganti.');
-    }
-
-    if (requireImpact) {
-        const impact = asJsonObject(ruleSet.impactReport);
-        if (!ruleSet.impactReport || !ruleSet.impactReportSha256 || !ruleSet.impactReportGeneratedAt) {
-            addIssue(report.errors, 'missing_impact_report', 'Diff dan analisis dampak wajib dibuat sebelum pengajuan.');
-        } else if (regulatoryEvidenceHash(ruleSet.impactReport) !== ruleSet.impactReportSha256) {
-            addIssue(report.errors, 'impact_report_hash_mismatch', 'Hash laporan dampak tidak sesuai isinya.');
-        } else if (impact.candidateContentHash !== report.contentHash) {
-            addIssue(report.errors, 'stale_impact_report', 'Isi draft berubah setelah laporan dampak dibuat. Buat laporan baru.');
-        }
-    }
-    report.valid = report.errors.length === 0;
-}
-
-/** Pure validation used both by the preview endpoint and transactional activation. */
-export function validateRegulatoryRuleItems(
-    instrumentType: RegulatoryInstrumentType,
-    items: RuleItem[],
-): RuleSetValidationReport {
-    const errors: RuleSetValidationIssue[] = [];
-    const warnings: RuleSetValidationIssue[] = [];
-    const sortedItems = [...items].sort((left, right) => {
-        const leftCode = String(left.kode || '');
-        const rightCode = String(right.kode || '');
-        return leftCode < rightCode ? -1 : leftCode > rightCode ? 1 : 0;
-    });
-    // Klasifikasi in the source regulation contains deliberate duplicate
-    // printed codes, so its identity is a stable source-row key. JRA has a
-    // unique legal code and deliberately does not require sourceRecordKey.
-    const isClassification = instrumentType === 'klasifikasi';
-    const byIdentityKey = new Map<string, RuleItem>();
-    const byScopedCode = new Map<string, RuleItem[]>();
-    const scopeFor = (item: RuleItem) => isClassification
-        ? String(item.organizationalScope || 'kementerian').trim()
-        : 'jra';
-    const identityFor = (item: RuleItem) => isClassification
-        ? `source:${String(item.sourceRecordKey || '').trim()}`
-        : `code:${String(item.kode || '').trim()}`;
-
-    for (const item of sortedItems) {
-        const code = String(item.kode || '').trim();
-        if (!code) {
-            addIssue(errors, 'blank_code', 'Kode aturan tidak boleh kosong.');
-            continue;
-        }
-        if (isClassification) {
-            const sourceRecordKey = String(item.sourceRecordKey || '').trim();
-            if (!sourceRecordKey) {
-                addIssue(errors, 'blank_source_record_key', 'Identitas baris sumber tidak boleh kosong.', code);
-                continue;
-            }
-            if (byIdentityKey.has(identityFor(item))) {
-                addIssue(
-                    errors,
-                    'duplicate_source_record_key',
-                    `Identitas sumber ${sourceRecordKey} muncul lebih dari sekali.`,
-                    code,
-                );
-                continue;
-            }
-        } else if (byIdentityKey.has(identityFor(item))) {
-            addIssue(errors, 'duplicate_code', `Kode JRA ${code} muncul lebih dari sekali.`, code);
-            continue;
-        }
-
-        byIdentityKey.set(identityFor(item), item);
-        const scopedCode = `${scopeFor(item)}|${code}`;
-        byScopedCode.set(scopedCode, [...(byScopedCode.get(scopedCode) || []), item]);
-    }
-
-    const childCount = new Map<string, number>();
-    for (const item of byIdentityKey.values()) {
-        const code = String(item.kode).trim();
-        const parentCode = item.parentKode == null ? null : String(item.parentKode).trim();
-        if (parentCode === null) {
-            if (item.level !== 0) {
-                addIssue(errors, 'invalid_root_level', 'Item root harus memiliki level 0.', code);
-            }
-            continue;
-        }
-        if (!parentCode) {
-            addIssue(errors, 'blank_parent', 'Parent kode harus null atau berisi kode yang valid.', code);
-            continue;
-        }
-        if (parentCode === code) {
-            addIssue(errors, 'self_parent', 'Item tidak boleh menjadi parent bagi dirinya sendiri.', code);
-            continue;
-        }
-        const parentCandidates = byScopedCode.get(`${scopeFor(item)}|${parentCode}`) || [];
-        if (parentCandidates.length === 0) {
-            addIssue(errors, 'missing_parent', `Parent ${parentCode} tidak ditemukan dalam draft yang sama.`, code);
-            continue;
-        }
-        if (parentCandidates.length > 1) {
-            addIssue(errors, 'ambiguous_parent', `Parent ${parentCode} ambigu dalam lingkup yang sama.`, code);
-            continue;
-        }
-        const parent = parentCandidates[0];
-        const parentKey = identityFor(parent);
-        childCount.set(parentKey, (childCount.get(parentKey) || 0) + 1);
-        if (item.level !== Number(parent.level) + 1) {
-            addIssue(
-                errors,
-                'invalid_level',
-                `Level harus tepat satu tingkat di bawah parent ${parentCode}.`,
-                code,
-            );
-        }
-    }
-
-    const visitState = new Map<string, 0 | 1 | 2>();
-    const reportedCycles = new Set<string>();
-    const visit = (identityKey: string, path: string[]) => {
-        const state = visitState.get(identityKey) || 0;
-        if (state === 2) return;
-        if (state === 1) {
-            const cycleStart = path.indexOf(identityKey);
-            const cycle = [...path.slice(Math.max(cycleStart, 0)), identityKey];
-            const signature = [...new Set(cycle)].sort().join('|');
-            if (!reportedCycles.has(signature)) {
-                reportedCycles.add(signature);
-                const itemCode = String(byIdentityKey.get(identityKey)?.kode || identityKey);
-                addIssue(errors, 'hierarchy_cycle', `Siklus hierarki terdeteksi: ${cycle.join(' -> ')}.`, itemCode);
-            }
-            return;
-        }
-
-        visitState.set(identityKey, 1);
-        const item = byIdentityKey.get(identityKey);
-        const parentCode = item?.parentKode;
-        if (item && parentCode != null) {
-            const parentCandidates = byScopedCode.get(`${scopeFor(item)}|${String(parentCode).trim()}`) || [];
-            if (parentCandidates.length === 1) {
-                visit(identityFor(parentCandidates[0]), [...path, identityKey]);
-            }
-        }
-        visitState.set(identityKey, 2);
-    };
-    for (const identityKey of byIdentityKey.keys()) visit(identityKey, []);
-
-    let activeCount = 0;
-    let selectableCount = 0;
-    for (const [identityKey, item] of byIdentityKey) {
-        const code = String(item.kode);
-        if (item.isActive) activeCount += 1;
-        if (item.isActive && item.isSelectable) selectableCount += 1;
-
-        if (item.isSelectable && !item.isActive) {
-            addIssue(errors, 'inactive_selectable', 'Item nonaktif tidak boleh selectable.', code);
-        }
-        if (item.isSelectable && (childCount.get(identityKey) || 0) > 0) {
-            addIssue(errors, 'selectable_parent', 'Item yang memiliki child tidak boleh selectable.', code);
-        }
-
-        if (instrumentType === 'jra' && item.isActive && item.isSelectable) {
-            if (!['duration', 'manual'].includes(item.calculationMode)) {
-                addIssue(errors, 'invalid_calculation_mode', 'Mode perhitungan JRA tidak valid.', code);
-            }
-            if (!['musnah', 'permanen', 'dinilai_kembali', 'manual_review'].includes(item.dispositionCode)) {
-                addIssue(errors, 'invalid_disposition', 'Kode hasil akhir JRA tidak valid.', code);
-            }
-            if (item.calculationMode === 'duration') {
-                const activeMonths = item.activeMonths;
-                const inactiveMonths = item.inactiveMonths;
-                if (!Number.isInteger(activeMonths) || activeMonths < 0
-                    || !Number.isInteger(inactiveMonths) || inactiveMonths < 0
-                    || activeMonths + inactiveMonths <= 0) {
-                    addIssue(
-                        errors,
-                        'invalid_duration',
-                        'JRA duration wajib memiliki bulan aktif/inaktif nonnegatif dengan total lebih dari nol.',
-                        code,
-                    );
-                }
-            } else if (
-                (item.activeMonths != null || item.inactiveMonths != null)
-                && !String(item.triggerGuidance || '').trim()
-            ) {
-                addIssue(
-                    warnings,
-                    'manual_duration_guidance',
-                    'JRA manual memiliki angka durasi tetapi belum memiliki petunjuk pemicu.',
-                    code,
-                );
-            }
-            if (item.dispositionCode === 'manual_review') {
-                addIssue(
-                    warnings,
-                    'manual_disposition',
-                    'Hasil akhir memerlukan penilaian manual dan tidak boleh disusutkan otomatis.',
-                    code,
-                );
-            }
-        }
-    }
-
-    if (items.length === 0) {
-        addIssue(errors, 'empty_rule_set', 'Draft belum memiliki item aturan.');
-    } else if (selectableCount === 0) {
-        addIssue(errors, 'no_selectable_items', 'Draft harus memiliki sedikitnya satu item aktif yang selectable.');
-    }
-
-    return {
-        valid: errors.length === 0,
-        errors,
-        warnings,
-        stats: {
-            total: items.length,
-            active: activeCount,
-            selectable: selectableCount,
-            roots: items.filter((item) => item.parentKode == null).length,
-        },
-        contentHash: deterministicRegulatoryContentHash(instrumentType, items),
-    };
-}
-
-function presentRuleSet(ruleSet: RegulatoryRuleSet) {
-    const metadata = asJsonObject(ruleSet.metadata);
-    const {
-        sourceDocumentBlobUrl,
-        sourceDocumentObjectGeneration: _sourceDocumentObjectGeneration,
-        ...visibleRuleSet
-    } = ruleSet;
-    return {
-        ...visibleRuleSet,
-        // The private object URL is an internal locator, not an access grant or
-        // public API field. Clients only need to know whether the exact bytes
-        // have been retained.
-        sourceDocumentStored: Boolean(sourceDocumentBlobUrl),
-        contentHash: typeof metadata.contentHash === 'string' ? metadata.contentHash : null,
-    };
-}
-
-function previousIsoDate(value: string): string {
-    const date = new Date(`${value}T00:00:00.000Z`);
-    date.setUTCDate(date.getUTCDate() - 1);
-    return date.toISOString().slice(0, 10);
-}
-
-function jakartaToday(): string {
-    const parts = new Intl.DateTimeFormat('en-CA', {
-        timeZone: 'Asia/Jakarta',
-        year: 'numeric',
-        month: '2-digit',
-        day: '2-digit',
-    }).formatToParts(new Date());
-    const values = Object.fromEntries(parts.map((part) => [part.type, part.value]));
-    return `${values.year}-${values.month}-${values.day}`;
-}
-
-function withoutComputedMetadata(value: unknown): JsonObject {
-    const metadata = asJsonObject(value);
-    delete metadata.contentHash;
-    delete metadata.contentHashAlgorithm;
-    delete metadata.contentSchemaVersion;
-    delete metadata.contentItemCount;
-    delete metadata.validatedAt;
-    // Completeness expectations belong to one source edition and must never
-    // silently constrain a later regulation that legitimately adds/removes rows.
-    delete metadata.expectedItemCount;
-    delete metadata.expectedSelectableCount;
-    return metadata;
-}
-
-function isUniqueViolation(error: unknown): boolean {
-    return Boolean(error && typeof error === 'object' && (
-        (error as any).code === '23505' || (error as any).cause?.code === '23505'
-    ));
-}
-
-function ruleIdentity(instrumentType: RegulatoryInstrumentType, item: RuleItem): string {
-    return instrumentType === 'klasifikasi'
-        ? String(item.sourceRecordKey || '').trim()
-        : String(item.kode || '').trim();
-}
-
-function changedFields(before: Record<string, unknown>, after: Record<string, unknown>): string[] {
-    return [...new Set([...Object.keys(before), ...Object.keys(after)])]
-        .filter((key) => stableJson(before[key]) !== stableJson(after[key]))
-        .sort();
-}
-
-export function buildRegulatoryDiff(
-    instrumentType: RegulatoryInstrumentType,
-    candidateItems: RuleItem[],
-    predecessorItems: RuleItem[],
-) {
-    const candidate = new Map(candidateItems.map((item) => [ruleIdentity(instrumentType, item), item]));
-    const predecessor = new Map(predecessorItems.map((item) => [ruleIdentity(instrumentType, item), item]));
-    const added: RuleSetDiffItem[] = [];
-    const removed: RuleSetDiffItem[] = [];
-    const changed: RuleSetDiffItem[] = [];
-    let unchangedCount = 0;
-
-    for (const [identity, item] of candidate) {
-        const previous = predecessor.get(identity);
-        const after = comparableItem(instrumentType, item) as Record<string, unknown>;
-        if (!previous) {
-            added.push({
-                identity,
-                kode: String(item.kode),
-                itemId: Number.isInteger(item.id) ? item.id : null,
-                afterHash: regulatoryEvidenceHash(after),
-            });
-            continue;
-        }
-        const before = comparableItem(instrumentType, previous) as Record<string, unknown>;
-        const fields = changedFields(before, after);
-        if (fields.length === 0) {
-            unchangedCount += 1;
-        } else {
-            changed.push({
-                identity,
-                kode: String(item.kode),
-                itemId: Number.isInteger(previous.id) ? previous.id : null,
-                changedFields: fields,
-                beforeHash: regulatoryEvidenceHash(before),
-                afterHash: regulatoryEvidenceHash(after),
-            });
-        }
-    }
-    for (const [identity, item] of predecessor) {
-        if (candidate.has(identity)) continue;
-        removed.push({
-            identity,
-            kode: String(item.kode),
-            itemId: Number.isInteger(item.id) ? item.id : null,
-            beforeHash: regulatoryEvidenceHash(comparableItem(instrumentType, item)),
-        });
-    }
-    const byIdentity = (left: RuleSetDiffItem, right: RuleSetDiffItem) => left.identity.localeCompare(right.identity);
-    return {
-        added: added.sort(byIdentity),
-        removed: removed.sort(byIdentity),
-        changed: changed.sort(byIdentity),
-        unchangedCount,
-    };
-}
-
 async function pdfPageCount(buffer: Buffer): Promise<number> {
+    let loadingTask: { promise: Promise<{ numPages: number }>; destroy: () => Promise<void> } | null = null;
     try {
         const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
-        const loadingTask = pdfjs.getDocument({
+        loadingTask = pdfjs.getDocument({
             data: new Uint8Array(buffer),
             useWorkerFetch: false,
+            stopAtErrors: true,
+            useSystemFonts: false,
+            disableFontFace: true,
         });
-        const document = await loadingTask.promise;
-        const count = document.numPages;
-        await loadingTask.destroy();
-        return count;
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        const timeout = new Promise<never>((_resolve, reject) => {
+            timer = setTimeout(() => reject(new Error('PDFParserTimeout')), 15_000);
+        });
+        const document = await Promise.race([loadingTask.promise, timeout]).finally(() => {
+            if (timer) clearTimeout(timer);
+        });
+        return document.numPages;
     } catch (error) {
         const name = error instanceof Error ? error.name : 'UnknownError';
         const invalidDocument = ['InvalidPDFException', 'PasswordException', 'MissingPDFException'].includes(name);
@@ -709,107 +131,52 @@ async function pdfPageCount(buffer: Buffer): Promise<number> {
             errorType: safeName,
         }, 'Regulatory source PDF inspection failed');
         throw new ValidationError('PDF sumber tidak dapat dibaca atau rusak.');
+    } finally {
+        if (loadingTask) {
+            await loadingTask.destroy().catch(() => undefined);
+        }
     }
 }
 
-function sourceLocatorFingerprint(
-    blobUrl: string | null | undefined,
-    generation?: string | null,
-): string | null {
-    if (!blobUrl) return null;
-    const immutableIdentity = generation ? `${blobUrl}#generation=${generation}` : blobUrl;
-    return createHash('sha256').update(immutableIdentity, 'utf8').digest('hex');
-}
+const MAX_CONCURRENT_SOURCE_INSPECTIONS = 2;
+let activeSourceInspections = 0;
 
-/**
- * Validate that a private object locator is bound specifically to this rule
- * set. This rejects public/signed URLs, encoded separators, and cross-rule-set
- * substitution.
- */
-export function assertRegulatorySourceBlobLocator(ruleSetId: string, candidate: string): string {
-    let url: URL;
-    try {
-        url = new URL(candidate);
-    } catch {
-        throw new ValidationError('Locator Blob PDF sumber tidak valid.');
-    }
-    if (
-        url.protocol !== 'https:'
-        || !url.hostname.endsWith('.private.blob.vercel-storage.com')
-        || url.username
-        || url.password
-        || url.port
-        || url.search
-        || url.hash
-    ) {
-        throw new ValidationError('PDF sumber harus berada pada penyimpanan privat tanpa URL akses sementara.');
-    }
-    if (/%2f|%5c|%2e/i.test(url.pathname)) {
-        throw new ValidationError('Path Blob PDF sumber mengandung encoding yang tidak diizinkan.');
-    }
-    const rawSegments = url.pathname.split('/');
-    if (rawSegments.length !== 4 || rawSegments[0] !== '') {
-        throw new ValidationError('Path Blob PDF sumber tidak sesuai namespace regulasi.');
-    }
-    let folder: string;
-    let boundRuleSetId: string;
-    let objectName: string;
-    try {
-        [, folder, boundRuleSetId, objectName] = rawSegments.map(decodeURIComponent);
-    } catch {
-        throw new ValidationError('Path Blob PDF sumber tidak dapat dibaca.');
-    }
-    if (
-        folder !== 'regulatory-sources'
-        || boundRuleSetId !== ruleSetId.toLowerCase()
-        || !objectName
-        || objectName === '.'
-        || objectName === '..'
-        || /[\\/\u0000-\u001f\u007f]/.test(objectName)
-    ) {
-        throw new ValidationError('Blob PDF sumber tidak terikat pada versi aturan ini.');
-    }
-    return url.href;
-}
-
-export function assertRegulatorySourceObjectGeneration(
-    blobUrl: string,
-    generation: string | null | undefined,
-): string | undefined {
-    if (blobUrl.startsWith('gs://')) {
-        throw new ValidationError('Locator Cloud Storage PDF sumber tidak didukung.');
-    }
-    if (generation) {
-        throw new ValidationError('Generasi objek tidak boleh dipasang pada sumber Vercel Blob.');
-    }
-    return undefined;
-}
-
-function safeRegulatorySourceFileName(originalName: string): string {
-    const normalized = originalName
-        .normalize('NFKC')
-        .replace(/[\\/\u0000-\u001f\u007f]/g, '_')
-        .replace(/\.{2,}/g, '.')
-        .trim();
-    const withExtension = normalized.toLowerCase().endsWith('.pdf')
-        ? normalized
-        : `${normalized || 'source-document'}.pdf`;
-    return withExtension.slice(-240);
-}
-
-async function readLimitedStream(stream: NodeJS.ReadableStream, maximumBytes: number): Promise<Buffer> {
+async function readLimitedStream(
+    stream: NodeJS.ReadableStream,
+    maximumBytes: number,
+    signal?: AbortSignal,
+): Promise<Buffer> {
     const chunks: Buffer[] = [];
     let total = 0;
-    for await (const chunk of stream as AsyncIterable<Buffer | Uint8Array | string>) {
-        const bytes = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
-        total += bytes.length;
-        if (total > maximumBytes) {
-            if (typeof (stream as any).destroy === 'function') (stream as any).destroy();
-            throw new ValidationError('PDF sumber melebihi batas 50 MiB.');
+    const onAbort = () => {
+        if (typeof (stream as any).destroy === 'function') {
+            (stream as any).destroy(new ValidationError('Pengambilan PDF sumber melebihi batas waktu.'));
         }
-        chunks.push(bytes);
+    };
+    if (signal?.aborted) {
+        onAbort();
+        throw new ValidationError('Pengambilan PDF sumber melebihi batas waktu.');
     }
-    return Buffer.concat(chunks, total);
+    signal?.addEventListener('abort', onAbort, { once: true });
+    try {
+        for await (const chunk of stream as AsyncIterable<Buffer | Uint8Array | string>) {
+            const bytes = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+            total += bytes.length;
+            if (total > maximumBytes) {
+                if (typeof (stream as any).destroy === 'function') (stream as any).destroy();
+                throw new ValidationError('PDF sumber melebihi batas 50 MiB.');
+            }
+            chunks.push(bytes);
+        }
+        return Buffer.concat(chunks, total);
+    } catch (error) {
+        if (signal?.aborted) {
+            throw new ValidationError('Pengambilan PDF sumber melebihi batas waktu.');
+        }
+        throw error;
+    } finally {
+        signal?.removeEventListener('abort', onAbort);
+    }
 }
 
 async function inspectSourcePdf(
@@ -864,27 +231,46 @@ async function retrieveAndInspectSourceBlob(
         throw new ValidationError('PDF sumber melebihi batas 50 MiB.');
     }
 
-    const downloaded = await blobStorageService.downloadFile(blobUrl, {
-        generation: objectGeneration,
-        throwOnError: true,
-    });
-    if (!downloaded) throw new ValidationError('Byte PDF sumber tidak dapat diambil dari private Blob.');
-    if (downloaded.mimeType !== 'application/pdf') {
-        if (typeof (downloaded.stream as any).destroy === 'function') downloaded.stream.destroy();
-        throw new ValidationError('Content-Type byte PDF sumber tidak sesuai metadata.');
+    if (activeSourceInspections >= MAX_CONCURRENT_SOURCE_INSPECTIONS) {
+        throw new ServiceUnavailableError('Pemeriksaan PDF sumber sedang sibuk. Silakan coba beberapa saat lagi.');
     }
-    const buffer = await readLimitedStream(downloaded.stream, REGULATORY_SOURCE_MAX_BYTES);
-    if (buffer.length !== metadata.size) {
-        throw new ValidationError('Ukuran byte unduhan berbeda dari metadata private Blob.');
+    activeSourceInspections += 1;
+    const controller = new AbortController();
+    const timer = setTimeout(() => {
+        controller.abort(new ServiceUnavailableError('Pengambilan PDF sumber dari penyimpanan melebihi batas waktu. Silakan coba lagi.'));
+    }, 120_000);
+    timer.unref?.();
+    let stream: NodeJS.ReadableStream | undefined;
+    try {
+        const downloaded = await blobStorageService.downloadFile(blobUrl, {
+            generation: objectGeneration,
+            throwOnError: true,
+            abortSignal: controller.signal,
+        });
+        if (!downloaded) throw new ValidationError('Byte PDF sumber tidak dapat diambil dari private Blob.');
+        stream = downloaded.stream;
+        if (downloaded.mimeType !== 'application/pdf') {
+            throw new ValidationError('Content-Type byte PDF sumber tidak sesuai metadata.');
+        }
+        const buffer = await readLimitedStream(downloaded.stream, REGULATORY_SOURCE_MAX_BYTES, controller.signal);
+        if (buffer.length !== metadata.size) {
+            throw new ValidationError('Ukuran byte unduhan berbeda dari metadata private Blob.');
+        }
+        const { sha256, pageCount } = await inspectSourcePdf(buffer, buffer.length);
+        return {
+            sha256,
+            sizeBytes: buffer.length,
+            pageCount,
+            blobUrl,
+            objectGeneration: objectGeneration || null,
+        };
+    } finally {
+        clearTimeout(timer);
+        activeSourceInspections = Math.max(0, activeSourceInspections - 1);
+        if (stream && typeof (stream as any).destroy === 'function' && !(stream as any).readableEnded) {
+            (stream as any).destroy();
+        }
     }
-    const { sha256, pageCount } = await inspectSourcePdf(buffer, buffer.length);
-    return {
-        sha256,
-        sizeBytes: buffer.length,
-        pageCount,
-        blobUrl,
-        objectGeneration: objectGeneration || null,
-    };
 }
 
 function governanceContext(
@@ -908,7 +294,8 @@ export class RegulatoryRuleSetService {
             .select()
             .from(regulatoryRuleSets)
             .where(conditions.length ? and(...conditions) : undefined)
-            .orderBy(desc(regulatoryRuleSets.effectiveFrom), desc(regulatoryRuleSets.createdAt));
+            .orderBy(desc(regulatoryRuleSets.effectiveFrom), desc(regulatoryRuleSets.createdAt))
+            .limit(200);
         return rows.map(presentRuleSet);
     }
 
@@ -927,7 +314,7 @@ export class RegulatoryRuleSetService {
      * The private locator never leaves this service; callers receive only the
      * stream and safe response metadata.
      */
-    async getSourceDocumentStream(id: string) {
+    async getSourceDocumentStream(id: string, options: { abortSignal?: AbortSignal } = {}) {
         const [ruleSet] = await db
             .select()
             .from(regulatoryRuleSets)
@@ -949,6 +336,23 @@ export class RegulatoryRuleSetService {
             blobUrl,
             ruleSet.sourceDocumentObjectGeneration,
         );
+        const [trackedAttachment] = await db
+            .select({
+                storageAccess: fileAttachments.storageAccess,
+                sha256: fileAttachments.sha256,
+                malwareScanStatus: fileAttachments.malwareScanStatus,
+                integrityStatus: fileAttachments.integrityStatus,
+            })
+            .from(fileAttachments)
+            .where(and(
+                eq(fileAttachments.entityType, 'regulatory_rule_set'),
+                eq(fileAttachments.entityId, id),
+                eq(fileAttachments.fileUrl, blobUrl),
+            ))
+            .limit(1);
+        if (trackedAttachment && !isFileReleased(trackedAttachment)) {
+            throw new ConflictError('PDF sumber tidak tersedia karena gagal pemeriksaan integritas atau masih dikarantina.');
+        }
         const metadata = await blobStorageService.getFile(blobUrl, { generation: objectGeneration });
         if (!metadata) throw new ConflictError('PDF sumber tidak lagi tersedia pada private Blob.');
         if (
@@ -967,6 +371,7 @@ export class RegulatoryRuleSetService {
         const downloaded = await blobStorageService.downloadFile(blobUrl, {
             generation: objectGeneration,
             throwOnError: true,
+            abortSignal: options.abortSignal,
         });
         if (!downloaded) throw new ConflictError('Byte PDF sumber tidak dapat diambil dari private Blob.');
         if (downloaded.mimeType !== 'application/pdf') {
@@ -1060,80 +465,98 @@ export class RegulatoryRuleSetService {
         let copiedSourceEvidence: Omit<VerifiedSourceDocument, 'originalName'> | null = null;
         let copiedSourceWrite: FinalObjectWrite | null = null;
         try {
-            return await db.transaction(async (tx: any) => {
-                const [active] = await tx
-                    .select()
-                    .from(regulatoryRuleSets)
-                    .where(and(
-                        eq(regulatoryRuleSets.instrumentType, instrumentType),
-                        eq(regulatoryRuleSets.status, 'active'),
-                    ))
-                    .limit(1)
-                    .for('share');
-                if (!active) throw new NotFoundError(`Aturan aktif ${instrumentType}`);
+            const [active] = await db
+                .select()
+                .from(regulatoryRuleSets)
+                .where(and(
+                    eq(regulatoryRuleSets.instrumentType, instrumentType),
+                    eq(regulatoryRuleSets.status, 'active'),
+                ))
+                .limit(1);
+            if (!active) throw new NotFoundError(`Aturan aktif ${instrumentType}`);
 
-                const inheritedMetadata = withoutComputedMetadata(active.metadata);
-                const requestedMetadata = withoutComputedMetadata(input.metadata);
-                const reuseVerifiedSource = input.reuseVerifiedSource === true;
-                if (reuseVerifiedSource && (
-                    input.sourceDocumentName !== undefined
-                    || input.sourceDocumentSha256 !== undefined
-                    || input.sourceUrl !== undefined
-                )) {
+            const inheritedMetadata = withoutComputedMetadata(active.metadata);
+            const requestedMetadata = withoutComputedMetadata(input.metadata);
+            const reuseVerifiedSource = input.reuseVerifiedSource === true;
+            if (reuseVerifiedSource && (
+                input.sourceDocumentName !== undefined
+                || input.sourceDocumentSha256 !== undefined
+                || input.sourceUrl !== undefined
+            )) {
+                throw new ValidationError(
+                    'Metadata sumber tidak boleh diubah ketika memakai ulang PDF terverifikasi.',
+                );
+            }
+            if (reuseVerifiedSource && !actorId) {
+                throw new ValidationError(
+                    'Aktor wajib tercatat untuk memverifikasi ulang salinan PDF sumber.',
+                );
+            }
+            if (reuseVerifiedSource && (
+                !active.sourceDocumentSha256
+                || !active.sourceDocumentBlobUrl
+                || active.sourceDocumentMimeType !== 'application/pdf'
+                || !Number.isInteger(active.sourceDocumentSizeBytes)
+                || Number(active.sourceDocumentSizeBytes) <= 0
+                || !Number.isInteger(active.sourceDocumentPageCount)
+                || Number(active.sourceDocumentPageCount) <= 0
+                || !active.sourceDocumentVerifiedAt
+            )) {
+                throw new ConflictError(
+                    'PDF versi aktif tidak memiliki bukti verifikasi server yang lengkap dan tidak dapat dipakai ulang.',
+                );
+            }
+            const draftId = randomUUID();
+            if (reuseVerifiedSource) {
+                assertRegulatorySourceBlobLocator(active.id, active.sourceDocumentBlobUrl!);
+                const activeSourceGeneration = assertRegulatorySourceObjectGeneration(
+                    active.sourceDocumentBlobUrl!,
+                    active.sourceDocumentObjectGeneration,
+                );
+                copiedSourceWrite = await durableFinalObjectService.copy(draftId, {
+                    sourceUrl: active.sourceDocumentBlobUrl!,
+                    sourceGeneration: activeSourceGeneration,
+                    folder: `regulatory-sources/${draftId}`,
+                    fileName: safeRegulatorySourceFileName(active.sourceDocumentName || 'source-document.pdf'),
+                    mimeType: 'application/pdf',
+                });
+                const copied = copiedSourceWrite.stored;
+                copiedSourceBlobUrl = copied.url;
+                copiedSourceGeneration = copied.generation || null;
+                copiedSourceBlobUrl = assertRegulatorySourceBlobLocator(draftId, copiedSourceBlobUrl);
+                copiedSourceEvidence = await retrieveAndInspectSourceBlob(
+                    draftId,
+                    copiedSourceBlobUrl,
+                    copiedSourceGeneration,
+                );
+                if (
+                    copiedSourceEvidence.sizeBytes !== active.sourceDocumentSizeBytes
+                    || copiedSourceEvidence.pageCount !== active.sourceDocumentPageCount
+                    || copiedSourceEvidence.sha256 !== String(active.sourceDocumentSha256).toLowerCase()
+                ) {
                     throw new ValidationError(
-                        'Metadata sumber tidak boleh diubah ketika memakai ulang PDF terverifikasi.',
+                        'Salinan PDF sumber berbeda dari SHA-256, jumlah halaman, atau ukuran sumber terverifikasi.',
                     );
                 }
-                if (reuseVerifiedSource && !actorId) {
-                    throw new ValidationError(
-                        'Aktor wajib tercatat untuk memverifikasi ulang salinan PDF sumber.',
-                    );
-                }
-                if (reuseVerifiedSource && (
-                    !active.sourceDocumentSha256
-                    || !active.sourceDocumentBlobUrl
-                    || active.sourceDocumentMimeType !== 'application/pdf'
-                    || !Number.isInteger(active.sourceDocumentSizeBytes)
-                    || Number(active.sourceDocumentSizeBytes) <= 0
-                    || !Number.isInteger(active.sourceDocumentPageCount)
-                    || Number(active.sourceDocumentPageCount) <= 0
-                    || !active.sourceDocumentVerifiedAt
-                )) {
-                    throw new ConflictError(
-                        'PDF versi aktif tidak memiliki bukti verifikasi server yang lengkap dan tidak dapat dipakai ulang.',
-                    );
-                }
-                const draftId = randomUUID();
-                if (reuseVerifiedSource) {
-                    assertRegulatorySourceBlobLocator(active.id, active.sourceDocumentBlobUrl!);
-                    const activeSourceGeneration = assertRegulatorySourceObjectGeneration(
-                        active.sourceDocumentBlobUrl!,
-                        active.sourceDocumentObjectGeneration,
-                    );
-                    copiedSourceWrite = await durableFinalObjectService.copy(draftId, {
-                        sourceUrl: active.sourceDocumentBlobUrl!,
-                        sourceGeneration: activeSourceGeneration,
-                        folder: `regulatory-sources/${draftId}`,
-                        fileName: safeRegulatorySourceFileName(active.sourceDocumentName || 'source-document.pdf'),
-                        mimeType: 'application/pdf',
-                    });
-                    const copied = copiedSourceWrite.stored;
-                    copiedSourceBlobUrl = copied.url;
-                    copiedSourceGeneration = copied.generation || null;
-                    copiedSourceBlobUrl = assertRegulatorySourceBlobLocator(draftId, copiedSourceBlobUrl);
-                    copiedSourceEvidence = await retrieveAndInspectSourceBlob(
-                        draftId,
-                        copiedSourceBlobUrl,
-                        copiedSourceGeneration,
-                    );
-                    if (
-                        copiedSourceEvidence.sizeBytes !== active.sourceDocumentSizeBytes
-                        || copiedSourceEvidence.pageCount !== active.sourceDocumentPageCount
-                        || copiedSourceEvidence.sha256 !== String(active.sourceDocumentSha256).toLowerCase()
-                    ) {
-                        throw new ValidationError(
-                            'Salinan PDF sumber berbeda dari SHA-256, jumlah halaman, atau ukuran sumber terverifikasi.',
-                        );
+            }
+
+            return await db.transaction(async (tx: any) => {
+                if (typeof tx?.execute === 'function') {
+                    const lockedResult = await tx.execute(sql`
+                        WITH locked AS (
+                            SELECT id
+                              FROM regulatory_rule_sets
+                             WHERE id = ${active.id} AND status = 'active'
+                             FOR SHARE
+                        )
+                        SELECT count(*)::int AS active_count FROM locked`);
+                    const lockedRows = Array.isArray(lockedResult)
+                        ? lockedResult
+                        : Array.isArray((lockedResult as any)?.rows)
+                            ? (lockedResult as any).rows
+                            : [];
+                    if (lockedRows.length > 0 && Number(lockedRows[0]?.active_count) === 0) {
+                        throw new ConflictError('Versi aturan aktif berubah saat penyalinan berlangsung. Silakan coba lagi.');
                     }
                 }
                 const copiedSourceVerifiedAt = copiedSourceEvidence ? new Date() : null;
@@ -1280,10 +703,16 @@ export class RegulatoryRuleSetService {
             try {
                 await this.assertStoredSourceAvailable(ruleSet);
             } catch (error) {
+                const safeMessage = error instanceof AppError && error.isOperational && error.statusCode < 500
+                    ? error.message
+                    : 'Byte PDF sumber tidak dapat diverifikasi pada penyimpanan.';
+                if (!(error instanceof AppError) || error.statusCode >= 500) {
+                    logger.error({ err: error, ruleSetId: id }, 'Failed to verify stored regulatory source bitstream');
+                }
                 addIssue(
                     report.errors,
                     'source_bitstream_unavailable',
-                    error instanceof Error ? error.message : 'Byte PDF sumber tidak dapat diverifikasi pada penyimpanan.',
+                    safeMessage,
                 );
                 report.valid = false;
             }
@@ -1805,28 +1234,43 @@ export class RegulatoryRuleSetService {
             // Seal every item while the parent is still a mutable draft. Once
             // submitted, the database trigger freezes the item collection and
             // activation may only verify (never repair) these digests.
+            const dirtyItems: Array<{ id: number; hash: string }> = [];
             for (const item of items) {
                 const itemHash = deterministicRegulatoryContentHash(
                     candidate.instrumentType as RegulatoryInstrumentType,
                     [item],
                 );
-                if (item.contentHash === itemHash) continue;
-                if (candidate.instrumentType === 'klasifikasi') {
-                    await tx.update(klasifikasiArsip).set({
-                        contentHash: itemHash,
-                        updatedAt: new Date(),
-                    }).where(and(
-                        eq(klasifikasiArsip.id, item.id),
-                        eq(klasifikasiArsip.ruleSetId, candidate.id),
-                    ));
-                } else {
-                    await tx.update(jadwalRetensiArsip).set({
-                        contentHash: itemHash,
-                        updatedAt: new Date(),
-                    }).where(and(
-                        eq(jadwalRetensiArsip.id, item.id),
-                        eq(jadwalRetensiArsip.ruleSetId, candidate.id),
-                    ));
+                if (item.contentHash !== itemHash) dirtyItems.push({ id: item.id, hash: itemHash });
+            }
+            if (dirtyItems.length > 10 && typeof tx?.execute === 'function') {
+                const valuesSql = sql.join(dirtyItems.map((entry) => sql`(${entry.id}::int, ${entry.hash}::text)`), sql`, `);
+                const tableSql = candidate.instrumentType === 'klasifikasi'
+                    ? sql.raw('klasifikasi_arsip')
+                    : sql.raw('jadwal_retensi_arsip');
+                await tx.execute(sql`
+                    UPDATE ${tableSql} t
+                       SET content_hash = v.hash, updated_at = now()
+                      FROM (VALUES ${valuesSql}) AS v(id, hash)
+                     WHERE t.id = v.id AND t.rule_set_id = ${candidate.id}`);
+            } else {
+                for (const entry of dirtyItems) {
+                    if (candidate.instrumentType === 'klasifikasi') {
+                        await tx.update(klasifikasiArsip).set({
+                            contentHash: entry.hash,
+                            updatedAt: new Date(),
+                        }).where(and(
+                            eq(klasifikasiArsip.id, entry.id),
+                            eq(klasifikasiArsip.ruleSetId, candidate.id),
+                        ));
+                    } else {
+                        await tx.update(jadwalRetensiArsip).set({
+                            contentHash: entry.hash,
+                            updatedAt: new Date(),
+                        }).where(and(
+                            eq(jadwalRetensiArsip.id, entry.id),
+                            eq(jadwalRetensiArsip.ruleSetId, candidate.id),
+                        ));
+                    }
                 }
             }
             const now = new Date();
@@ -2016,7 +1460,7 @@ export class RegulatoryRuleSetService {
             throw new ValidationError('Keputusan aktivasi wajib mencatat superadmin yang mengesahkan instrumen.');
         }
         try {
-            return await db.transaction(async (tx: any) => {
+            const activationResult = await db.transaction(async (tx: any) => {
                 const [candidate] = await tx
                     .select()
                     .from(regulatoryRuleSets)
@@ -2060,6 +1504,7 @@ export class RegulatoryRuleSetService {
 
                 // Direct publication seals a mutable draft inside this same
                 // transaction. Previously submitted content remains frozen.
+                const dirtyActivationItems: Array<{ id: number; hash: string }> = [];
                 for (const item of items) {
                     const itemHash = deterministicRegulatoryContentHash(instrumentType, [item]);
                     if (item.contentHash === itemHash) continue;
@@ -2068,20 +1513,35 @@ export class RegulatoryRuleSetService {
                             `Hash butir ${item.kode} berubah setelah pengajuan. Aktivasi dibatalkan.`,
                         );
                     }
-                    if (instrumentType === 'klasifikasi') {
-                        await tx.update(klasifikasiArsip)
-                            .set({ contentHash: itemHash, updatedAt: new Date() })
-                            .where(and(
-                                eq(klasifikasiArsip.id, item.id),
-                                eq(klasifikasiArsip.ruleSetId, candidate.id),
-                            ));
-                    } else {
-                        await tx.update(jadwalRetensiArsip)
-                            .set({ contentHash: itemHash, updatedAt: new Date() })
-                            .where(and(
-                                eq(jadwalRetensiArsip.id, item.id),
-                                eq(jadwalRetensiArsip.ruleSetId, candidate.id),
-                            ));
+                    dirtyActivationItems.push({ id: item.id, hash: itemHash });
+                }
+                if (dirtyActivationItems.length > 10 && typeof tx?.execute === 'function') {
+                    const valuesSql = sql.join(dirtyActivationItems.map((entry) => sql`(${entry.id}::int, ${entry.hash}::text)`), sql`, `);
+                    const tableSql = instrumentType === 'klasifikasi'
+                        ? sql.raw('klasifikasi_arsip')
+                        : sql.raw('jadwal_retensi_arsip');
+                    await tx.execute(sql`
+                        UPDATE ${tableSql} t
+                           SET content_hash = v.hash, updated_at = now()
+                          FROM (VALUES ${valuesSql}) AS v(id, hash)
+                         WHERE t.id = v.id AND t.rule_set_id = ${candidate.id}`);
+                } else {
+                    for (const entry of dirtyActivationItems) {
+                        if (instrumentType === 'klasifikasi') {
+                            await tx.update(klasifikasiArsip)
+                                .set({ contentHash: entry.hash, updatedAt: new Date() })
+                                .where(and(
+                                    eq(klasifikasiArsip.id, entry.id),
+                                    eq(klasifikasiArsip.ruleSetId, candidate.id),
+                                ));
+                        } else {
+                            await tx.update(jadwalRetensiArsip)
+                                .set({ contentHash: entry.hash, updatedAt: new Date() })
+                                .where(and(
+                                    eq(jadwalRetensiArsip.id, entry.id),
+                                    eq(jadwalRetensiArsip.ruleSetId, candidate.id),
+                                ));
+                        }
                     }
                 }
 
@@ -2205,6 +1665,8 @@ export class RegulatoryRuleSetService {
                     validation: report,
                 };
             });
+            invalidateRegulatoryCatalogCache();
+            return activationResult;
         } catch (error) {
             if (isUniqueViolation(error)) {
                 throw new ConflictError('Sudah ada versi aktif untuk jenis instrumen ini.');

@@ -1,8 +1,21 @@
+import { createRequire } from 'node:module';
 import pino, { type LoggerOptions } from 'pino';
 import { env } from '../config/env';
 import { currentRequestId } from './request-context.js';
 
-const isProduction = env.NODE_ENV === 'production';
+const isProduction = env.NODE_ENV === 'production' || Boolean(process.env.VERCEL);
+
+function canUsePrettyTransport(): boolean {
+    if (isProduction || env.NODE_ENV !== 'development') return false;
+    try {
+        createRequire(import.meta.url).resolve('pino-pretty');
+        return true;
+    } catch {
+        return false;
+    }
+}
+
+const usePrettyTransport = canUsePrettyTransport();
 
 const SAFE_ERROR_TYPES = new Set([
     'Error', 'TypeError', 'RangeError', 'SyntaxError', 'ReferenceError', 'AggregateError', 'AbortError',
@@ -10,6 +23,8 @@ const SAFE_ERROR_TYPES = new Set([
     'GoneError', 'PayloadTooLargeError', 'ServiceUnavailableError', 'DatabaseError',
     'DrizzleQueryError', 'ZodError', 'MulterError', 'AxiosError', 'ApiError',
     'BitstreamInspectionError', 'MalwareScannerError',
+    'DataSudahBerubahError', 'CatalogNotReadyError', 'BulkUploadError',
+    'SrikandiDeliveryError', 'ExportCompletenessError', 'OCRProcessingError',
 ]);
 const SAFE_ERROR_CODES = new Set([
     'ECONNREFUSED', 'ECONNRESET', 'ECONNABORTED', 'ETIMEDOUT', 'EPIPE', 'ENOTFOUND', 'EAI_AGAIN',
@@ -95,7 +110,9 @@ export const loggerPrivacyOptions: LoggerOptions = {
         paths: [
             'req.headers.authorization', 'req.headers.cookie', 'res.headers["set-cookie"]',
             'req.body', 'req.query', 'password', 'token', 'secret', 'accessToken', 'refreshToken',
+            'connectionString', 'apiKey', 'apiToken', 'authorization', 'cookie',
             '*.password', '*.token', '*.secret', '*.accessToken', '*.refreshToken',
+            '*.connectionString', '*.apiKey', '*.apiToken', '*.authorization', '*.cookie',
             'errorMessage', '*.errorMessage', 'message', 'stack', 'cause',
         ],
         censor: '[REDACTED]',
@@ -109,9 +126,9 @@ export const loggerPrivacyOptions: LoggerOptions = {
 export const logger = pino({
     ...loggerPrivacyOptions,
     level: isProduction ? 'info' : 'debug',
-    ...(isProduction
+    ...(!usePrettyTransport
         ? {
-            // Production: JSON, no pretty-print, redact sensitive fields
+            // Production / test / environments without pino-pretty: JSON, no pretty-print
             formatters: {
                 level(label: string) {
                     return { level: label };
@@ -119,7 +136,7 @@ export const logger = pino({
             },
         }
         : {
-            // Development: pretty-printed with colors
+            // Local development with pino-pretty installed: pretty-printed with colors
             transport: {
                 target: 'pino-pretty',
                 options: {

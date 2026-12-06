@@ -23,6 +23,7 @@ import {
 import { arsipService } from './arsip.service';
 import { klasifikasiInSql } from './access/visibility-spec';
 import { jakartaDate, jakartaYearMonth } from '../utils/jakarta-date.js';
+import { jedaTiapBaris } from './export-pdf-tabel.js';
 
 const SUPERVISION_RETENTION_SELECT = {
     id: arsip.id,
@@ -149,37 +150,142 @@ export class SupervisionService {
         const in90Days = new Date(`${today}T00:00:00.000Z`);
         in90Days.setUTCDate(in90Days.getUTCDate() + 90);
 
-        // Every operational metric is derived from the immutable rule snapshot,
-        // current independently verified trigger and current effective appraisal.
-        // Denormalized cache columns are not counted as authority.
-        const archiveRows = await retentionGovernanceJoins(
-            db.select(SUPERVISION_RETENTION_SELECT).from(arsip),
-        );
+        // Push column-level coverage/hold/staleness aggregates into SQL so
+        // unverified, untriggered, and already-disposed archives are never
+        // hydrated into Node.js memory.
+        const { arsipElektronik } = await import('../db/schema/arsip-elektronik');
+        const { year, month } = jakartaYearMonth(now);
+        const startOfMonth = new Date(Date.UTC(year, month - 1, 1) - 7 * 3_600_000);
+
+        const hasExecute = typeof (db as any).execute === 'function';
+        let sqlCounts: {
+            totalArchives: number;
+            verified: number;
+            legacyUnverified: number;
+            pendingJra: number;
+            missingTriggerEvidence: number;
+            legalHolds: number;
+            staleRuleVersion: number;
+        } | null = null;
+        let archiveRows: any[];
+        let masterRules: { manualRules?: number } | undefined;
+        let unverifiedElectronic: { count?: number }[];
+        let newArchives: { count?: number } | undefined;
+
+        if (hasExecute) {
+            const [rawCounts, filteredArchiveRows, [masterRulesRow], unverifiedRows, [newArchivesRow]] = await Promise.all([
+                db.execute(sql`
+                    SELECT
+                        count(*)::int AS "totalArchives",
+                        count(*) FILTER (WHERE a.rule_provenance_status = 'verified')::int AS "verified",
+                        count(*) FILTER (WHERE a.rule_provenance_status = 'legacy_unverified')::int AS "legacyUnverified",
+                        count(*) FILTER (WHERE a.rule_provenance_status = 'pending_jra' OR a.jra_item_id IS NULL)::int AS "pendingJra",
+                        count(*) FILTER (WHERE a.current_retention_trigger_event_id IS NULL)::int AS "missingTriggerEvidence",
+                        count(*) FILTER (WHERE a.legal_hold = true)::int AS "legalHolds",
+                        count(*) FILTER (WHERE a.rule_provenance_status = 'verified' AND coalesce(rs.status, '') <> 'active')::int AS "staleRuleVersion"
+                    FROM arsip a
+                    LEFT JOIN regulatory_rule_sets rs ON rs.id = a.jra_rule_set_id
+                `),
+                retentionGovernanceJoins(
+                    db.select(SUPERVISION_RETENTION_SELECT).from(arsip),
+                ).where(and(
+                    eq(arsip.ruleProvenanceStatus, 'verified'),
+                    isNotNull(arsip.currentRetentionTriggerEventId),
+                    sql`coalesce(${arsip.disposalStatus}, 'active') = 'active'`,
+                )),
+                db
+                    .select({
+                        manualRules: sql<number>`count(*) filter (where ${jadwalRetensiArsip.isSelectable} = true and ${jadwalRetensiArsip.dispositionCode} in ('manual_review', 'dinilai_kembali'))::int`,
+                    })
+                    .from(jadwalRetensiArsip)
+                    .innerJoin(
+                        regulatoryRuleSets,
+                        and(
+                            eq(jadwalRetensiArsip.ruleSetId, regulatoryRuleSets.id),
+                            eq(regulatoryRuleSets.status, 'active'),
+                        ),
+                    ),
+                db
+                    .select({ count: sql<number>`count(*)::int` })
+                    .from(arsipElektronik)
+                    .where(eq(arsipElektronik.statusVerifikasi, 'pending')),
+                db
+                    .select({ count: sql<number>`count(*)::int` })
+                    .from(arsip)
+                    .where(gte(arsip.createdAt, startOfMonth)),
+            ]);
+            const countRows = Array.isArray(rawCounts) ? rawCounts : ((rawCounts as any)?.rows ?? []);
+            const row0 = countRows[0] as Record<string, unknown> | undefined;
+            sqlCounts = {
+                totalArchives: Number(row0?.totalArchives ?? 0),
+                verified: Number(row0?.verified ?? 0),
+                legacyUnverified: Number(row0?.legacyUnverified ?? 0),
+                pendingJra: Number(row0?.pendingJra ?? 0),
+                missingTriggerEvidence: Number(row0?.missingTriggerEvidence ?? 0),
+                legalHolds: Number(row0?.legalHolds ?? 0),
+                staleRuleVersion: Number(row0?.staleRuleVersion ?? 0),
+            };
+            archiveRows = filteredArchiveRows;
+            masterRules = masterRulesRow;
+            unverifiedElectronic = unverifiedRows;
+            newArchives = newArchivesRow;
+        } else {
+            const [allArchiveRows, [masterRulesRow], unverifiedRows, [newArchivesRow]] = await Promise.all([
+                retentionGovernanceJoins(
+                    db.select(SUPERVISION_RETENTION_SELECT).from(arsip),
+                ),
+                db
+                    .select({
+                        manualRules: sql<number>`count(*) filter (where ${jadwalRetensiArsip.isSelectable} = true and ${jadwalRetensiArsip.dispositionCode} in ('manual_review', 'dinilai_kembali'))::int`,
+                    })
+                    .from(jadwalRetensiArsip)
+                    .innerJoin(
+                        regulatoryRuleSets,
+                        and(
+                            eq(jadwalRetensiArsip.ruleSetId, regulatoryRuleSets.id),
+                            eq(regulatoryRuleSets.status, 'active'),
+                        ),
+                    ),
+                db
+                    .select({ count: sql<number>`count(*)::int` })
+                    .from(arsipElektronik)
+                    .where(eq(arsipElektronik.statusVerifikasi, 'pending')),
+                db
+                    .select({ count: sql<number>`count(*)::int` })
+                    .from(arsip)
+                    .where(gte(arsip.createdAt, startOfMonth)),
+            ]);
+            archiveRows = allArchiveRows;
+            masterRules = masterRulesRow;
+            unverifiedElectronic = unverifiedRows;
+            newArchives = newArchivesRow;
+        }
+
         const in30DaysIso = in30Days.toISOString().split('T')[0];
         const in90DaysIso = in90Days.toISOString().split('T')[0];
         const quality = {
-            totalArchives: archiveRows.length,
-            verified: 0,
-            legacyUnverified: 0,
-            pendingJra: 0,
-            missingTriggerEvidence: 0,
+            totalArchives: sqlCounts ? sqlCounts.totalArchives : archiveRows.length,
+            verified: sqlCounts?.verified ?? 0,
+            legacyUnverified: sqlCounts?.legacyUnverified ?? 0,
+            pendingJra: sqlCounts?.pendingJra ?? 0,
+            missingTriggerEvidence: sqlCounts?.missingTriggerEvidence ?? 0,
             manualReviewBacklog: 0,
-            legalHolds: 0,
-            staleRuleVersion: 0,
+            legalHolds: sqlCounts?.legalHolds ?? 0,
+            staleRuleVersion: sqlCounts?.staleRuleVersion ?? 0,
             overdueRetention: 0,
             dueWithin30Days: 0,
             dueWithin90Days: 0,
         };
-        for (const row of archiveRows) {
-            if (row.ruleProvenanceStatus === 'verified') quality.verified += 1;
-            if (row.ruleProvenanceStatus === 'legacy_unverified') quality.legacyUnverified += 1;
-            if (row.ruleProvenanceStatus === 'pending_jra' || !row.jraItemId) quality.pendingJra += 1;
-            if (!row.currentRetentionTriggerEventId) quality.missingTriggerEvidence += 1;
-            if (row.legalHold) quality.legalHolds += 1;
-            if (row.ruleProvenanceStatus === 'verified' && row.jraRuleSetStatus !== 'active') {
-                quality.staleRuleVersion += 1;
+        for (const [index, row] of archiveRows.entries()) {
+            await jedaTiapBaris(index);
+            if (!sqlCounts) {
+                if (row.ruleProvenanceStatus === 'verified') quality.verified += 1;
+                else if (row.ruleProvenanceStatus === 'legacy_unverified') quality.legacyUnverified += 1;
+                if (row.ruleProvenanceStatus === 'pending_jra' || !row.jraItemId) quality.pendingJra += 1;
+                if (!row.currentRetentionTriggerEventId) quality.missingTriggerEvidence += 1;
+                if (row.legalHold) quality.legalHolds += 1;
+                if (row.ruleProvenanceStatus === 'verified' && row.jraRuleSetStatus !== 'active') quality.staleRuleVersion += 1;
             }
-
             const evaluation = arsipService.evaluateCanonicalRetention(row);
             if (!evaluation.verified) continue;
             if (!evaluation.effectiveDispositionCode
@@ -194,41 +300,6 @@ export class SupervisionService {
             else if (expiry <= in30DaysIso) quality.dueWithin30Days += 1;
             else if (expiry <= in90DaysIso) quality.dueWithin90Days += 1;
         }
-
-        const [masterRules] = await db
-            .select({
-                manualRules: sql<number>`count(*) filter (where ${jadwalRetensiArsip.isSelectable} = true and ${jadwalRetensiArsip.dispositionCode} in ('manual_review', 'dinilai_kembali'))::int`,
-            })
-            .from(jadwalRetensiArsip)
-            .innerJoin(
-                regulatoryRuleSets,
-                and(
-                    eq(jadwalRetensiArsip.ruleSetId, regulatoryRuleSets.id),
-                    eq(regulatoryRuleSets.status, 'active'),
-                ),
-            );
-
-        // 2. Unverified Archives (if verification workflow exists)
-        // Assuming 'status_verifikasi' or similar exists, or checking if verifiedBy is null
-        // Based on previous tasks, we have 'statusVerifikasi' in 'arsip_elektronik'. 
-        // For general arsip, let's check basic completeness or specific fields.
-        // Let's use 'arsip_elektronik' for unverified count as strict verification is there.
-        const { arsipElektronik } = await import('../db/schema/arsip-elektronik');
-
-        const unverifiedElectronic = await db
-            .select({ count: sql<number>`count(*)::int` })
-            .from(arsipElektronik)
-            .where(eq(arsipElektronik.statusVerifikasi, 'pending'));
-
-        // 3. Metadata Completeness (Example: missing optional but important fields like 'deskripsi' or 'box_number')
-        // For now, let's count archives created this month
-        // 1st of the Jakarta month at 00:00 WIB (UTC+7, no daylight saving) as a UTC instant.
-        const { year, month } = jakartaYearMonth(now);
-        const startOfMonth = new Date(Date.UTC(year, month - 1, 1) - 7 * 3_600_000);
-        const [newArchives] = await db
-            .select({ count: sql<number>`count(*)::int` })
-            .from(arsip)
-            .where(gte(arsip.createdAt, startOfMonth));
 
         return {
             ...quality,
@@ -259,9 +330,12 @@ export class SupervisionService {
             db.select(SUPERVISION_RETENTION_SELECT).from(arsip),
         )
             .where(klasifikasiInSql(arsip.klasifikasiKeamanan, securityClassifications))
-            .orderBy(desc(arsip.updatedAt));
+            .orderBy(desc(arsip.updatedAt))
+            .limit(5000);
 
-        return rows.flatMap((row: any) => {
+        const collected: any[] = [];
+        for (const [index, row] of rows.entries()) {
+            await jedaTiapBaris(index);
             const issues: string[] = [];
             if (row.ruleProvenanceStatus === 'legacy_unverified') issues.push('legacy_unverified');
             if (row.ruleProvenanceStatus === 'pending_jra' || !row.jraItemId) issues.push('pending_jra');
@@ -279,8 +353,8 @@ export class SupervisionService {
             if (row.jraRuleSetStatus && row.jraRuleSetStatus !== 'active') issues.push('stale_rule_version');
             const expiry = evaluation.verified ? evaluation.dates.tanggalKadaluarsa : null;
             if (expiry && expiry >= today && expiry <= dueCutoff) issues.push('due_within_90_days');
-            if (issues.length === 0) return [];
-            return [{
+            if (issues.length === 0) continue;
+            collected.push({
                 id: row.id,
                 nomorBerkas: row.nomorBerkas,
                 uraianBerkas: row.uraianBerkas,
@@ -300,8 +374,10 @@ export class SupervisionService {
                 jraRuleSetStatus: row.jraRuleSetStatus,
                 createdAt: row.createdAt,
                 issues,
-            }];
-        }).slice(0, safeLimit);
+            });
+            if (collected.length >= safeLimit) break;
+        }
+        return collected;
     }
 }
 

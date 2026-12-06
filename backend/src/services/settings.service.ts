@@ -2,9 +2,13 @@ import { db } from '../config/database';
 import { users, User } from '../db/schema/users';
 import { unitKerja, UnitKerja } from '../db/schema/unit-kerja';
 import { suratTemplates, userPreferences } from '../db/schema/settings';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { ValidationError } from '../utils/errors';
 import auditLogService, { type CriticalAuditContext } from './audit-log.service.js';
+import { lockAuthorizationMandatesExclusive } from '../utils/authorization-mandate-lock.js';
+import { stripDriveConfig } from '../utils/unit-kerja-publik.js';
+import { invalidateNotificationCache, invalidateUnitKerjaCache, unitKerjaCache } from '../utils/memory-cache.js';
+import { rowsOf } from './rangkaian/sql-rows.js';
 
 // Types
 export interface ProfileUpdateData {
@@ -109,31 +113,45 @@ export function assertTemplateFormat(value: string, field: string): void {
     }
 }
 
+function stripInternalProfileFields<T extends Record<string, any>>(user: T): Omit<T, 'firebaseUid' | 'identityProvider' | 'authMigratedAt'> {
+    const {
+        firebaseUid: _firebaseUid,
+        identityProvider: _identityProvider,
+        authMigratedAt: _authMigratedAt,
+        ...publicProfile
+    } = user;
+    return publicProfile;
+}
+
 class SettingsService {
     // ==================== PROFILE SETTINGS ====================
 
-    async getProfile(userId: string): Promise<User | null> {
+    async getProfile(userId: string): Promise<Omit<User, 'firebaseUid' | 'identityProvider' | 'authMigratedAt'> | null> {
         const [user] = await db
             .select()
             .from(users)
             .where(eq(users.id, userId))
             .limit(1);
 
-        return user || null;
+        return user ? stripInternalProfileFields(user) : null;
     }
 
     async updateProfile(
         userId: string,
         data: ProfileUpdateData,
         auditContext?: CriticalAuditContext,
-    ): Promise<User | null> {
+    ): Promise<Omit<User, 'firebaseUid' | 'identityProvider' | 'authMigratedAt'> | null> {
+        const normalizedPatch: ProfileUpdateData = {
+            ...(data.name !== undefined ? { name: data.name } : {}),
+            ...(data.image !== undefined ? { image: data.image === '' ? null : data.image } : {}),
+        };
         return db.transaction(async (tx) => {
         const [before] = await tx.select().from(users).where(eq(users.id, userId)).limit(1).for('update');
         if (!before) return null;
         const [updated] = await tx
             .update(users)
             .set({
-                ...data,
+                ...normalizedPatch,
                 updatedAt: new Date(),
             })
             .where(eq(users.id, userId))
@@ -145,10 +163,10 @@ class SettingsService {
                 action: 'update',
                 entityType: 'user',
                 entityId: userId,
-                changes: { before, after: updated, fields: Object.keys(data) },
+                changes: { before: stripInternalProfileFields(before), after: stripInternalProfileFields(updated), fields: Object.keys(normalizedPatch) },
             }, tx);
         }
-        return updated || null;
+        return updated ? stripInternalProfileFields(updated) : null;
         });
     }
 
@@ -165,12 +183,12 @@ class SettingsService {
     }
 
     async getAllUnitKerja(): Promise<UnitKerja[]> {
-        const units = await db
-            .select()
-            .from(unitKerja)
-            .orderBy(unitKerja.name);
-
-        return units;
+        return unitKerjaCache.getOrLoad('settings:all', () =>
+            db
+                .select()
+                .from(unitKerja)
+                .orderBy(unitKerja.name),
+        );
     }
 
     async updateUnitKerja(
@@ -178,7 +196,10 @@ class SettingsService {
         data: UnitKerjaUpdateData,
         auditContext?: CriticalAuditContext,
     ): Promise<UnitKerja | null> {
-        return db.transaction(async (tx) => {
+        const result = await db.transaction(async (tx) => {
+        if (data.isUnitPengawas !== undefined && typeof (tx as { execute?: unknown }).execute === 'function') {
+            await lockAuthorizationMandatesExclusive(tx);
+        }
         const [before] = await tx.select().from(unitKerja)
             .where(eq(unitKerja.id, unitKerjaId)).limit(1).for('update');
         if (!before) return null;
@@ -191,6 +212,58 @@ class SettingsService {
             .where(eq(unitKerja.id, unitKerjaId))
             .returning();
 
+        if (
+            updated
+            && before.isUnitPengawas === true
+            && updated.isUnitPengawas === false
+            && typeof (tx as { execute?: unknown }).execute === 'function'
+        ) {
+            // Revoke cross-unit grants held by users of this unit when supervisory status is removed.
+            const invalidated = rowsOf<{ id: string; before_status: string; after_status: string; target_user_id: string; entity_type: string; entity_id: string }>(
+                await tx.execute(sql`
+                    UPDATE record_access_grants g
+                       SET status = CASE WHEN g.status = 'approved' THEN 'revoked' ELSE 'denied' END,
+                           revoked_by = CASE WHEN g.status = 'approved' THEN ${auditContext?.userId ?? null}::uuid ELSE g.revoked_by END,
+                           revoked_at = CASE WHEN g.status = 'approved' THEN now() ELSE g.revoked_at END,
+                           revocation_reason = CASE WHEN g.status = 'approved' THEN 'Mandat unit pengawas dicabut.' ELSE g.revocation_reason END,
+                           decided_by = CASE WHEN g.status = 'pending' THEN ${auditContext?.userId ?? null}::uuid ELSE g.decided_by END,
+                           decided_at = CASE WHEN g.status = 'pending' THEN now() ELSE g.decided_at END,
+                           decision_reason = CASE WHEN g.status = 'pending' THEN 'Mandat unit pengawas dicabut.' ELSE g.decision_reason END,
+                           updated_at = now()
+                      FROM users u
+                     WHERE u.id = g.target_user_id
+                       AND u.unit_kerja_id = ${unitKerjaId}
+                       AND u.role <> 'super_admin'
+                       AND g.unit_kerja_id <> ${unitKerjaId}
+                       AND g.status IN ('pending', 'approved')
+                 RETURNING g.id,
+                           CASE WHEN g.status = 'revoked' THEN 'approved' ELSE 'pending' END AS before_status,
+                           g.status AS after_status,
+                           g.target_user_id::text AS target_user_id,
+                           g.entity_type,
+                           g.entity_id::text AS entity_id
+                `),
+            );
+            for (const grant of invalidated) {
+                await auditLogService.logActionOrThrow({
+                    ...(auditContext || {}),
+                    action: grant.after_status === 'revoked' ? 'revoke_access' : 'deny_access',
+                    entityType: 'record_access_grant',
+                    entityId: grant.id,
+                    changes: {
+                        before: { status: grant.before_status },
+                        after: {
+                            status: grant.after_status,
+                            targetUserId: grant.target_user_id,
+                            entityType: grant.entity_type,
+                            entityId: grant.entity_id,
+                            reason: 'Mandat unit pengawas dicabut.',
+                        },
+                    },
+                }, tx);
+            }
+        }
+
         if (updated && auditContext) {
             await auditLogService.logActionOrThrow({
                 ...auditContext,
@@ -198,8 +271,8 @@ class SettingsService {
                 entityType: 'unit_kerja',
                 changes: {
                     unitKerjaId,
-                    before,
-                    after: updated,
+                    before: stripDriveConfig(before),
+                    after: stripDriveConfig(updated),
                     fields: Object.keys(data).filter((key) => data[key as keyof UnitKerjaUpdateData] !== undefined),
                     ...(data.isUnitPengawas !== undefined && before.isUnitPengawas !== updated.isUnitPengawas
                         ? { pengawas: { before: before.isUnitPengawas, after: updated.isUnitPengawas } }
@@ -209,6 +282,8 @@ class SettingsService {
         }
         return updated || null;
         });
+        if (result) invalidateUnitKerjaCache();
+        return result;
     }
 
     async createUnitKerja(data: {
@@ -218,8 +293,8 @@ class SettingsService {
         parentId?: string;
         unitType?: string;
     }, auditContext?: CriticalAuditContext): Promise<UnitKerja> {
-        return db.transaction(async (tx) => {
-        const [created] = await tx
+        const created = await db.transaction(async (tx) => {
+        const [row] = await tx
             .insert(unitKerja)
             .values(data)
             .returning();
@@ -229,11 +304,13 @@ class SettingsService {
                 ...auditContext,
                 action: 'create',
                 entityType: 'unit_kerja',
-                changes: { unitKerjaId: created.id, after: created },
+                changes: { unitKerjaId: row.id, after: stripDriveConfig(row) },
             }, tx);
         }
-        return created;
+        return row;
         });
+        invalidateUnitKerjaCache();
+        return created;
     }
 
     // ==================== SURAT TEMPLATES ====================
@@ -365,7 +442,7 @@ class SettingsService {
             updates.emailNotifications = preferences.emailNotifications;
         }
 
-        return db.transaction(async (tx) => {
+        const saved = await db.transaction(async (tx) => {
         const [before] = await tx.select().from(userPreferences)
             .where(eq(userPreferences.userId, userId)).limit(1).for('update');
         const [stored] = await tx.insert(userPreferences).values({
@@ -397,6 +474,8 @@ class SettingsService {
         }
         return toUserPreferences(stored);
         });
+        invalidateNotificationCache(userId);
+        return saved;
     }
 }
 

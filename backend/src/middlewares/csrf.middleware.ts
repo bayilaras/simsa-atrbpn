@@ -2,6 +2,7 @@ import { Request, Response, NextFunction } from 'express';
 import crypto from 'crypto';
 import { buildCloudPlatformConfig } from '../config/cloud-platform.js';
 import { usesSharedRateLimits } from '../config/rate-limits.js';
+import { isTrustedOrigin } from '../config/trusted-origins.js';
 
 /**
  * CSRF Protection Middleware — Double-Submit Cookie Pattern
@@ -44,8 +45,7 @@ export function csrfCookieSetter(req: Request, res: Response, next: NextFunction
         res.cookie(CSRF_COOKIE_NAME, token, {
             httpOnly: false,   // Must be readable by JavaScript
             secure: deployedRuntime,
-            sameSite: deployedRuntime ? 'none' : 'strict',
-            partitioned: deployedRuntime, // Required for cross-domain cookies
+            sameSite: deployedRuntime ? 'lax' : 'strict',
             path: '/',
             maxAge: 8 * 60 * 60 * 1000, // 8 hours — tighter security for CSRF tokens
         } as any);
@@ -85,7 +85,36 @@ export function csrfProtection(req: Request, res: Response, next: NextFunction):
         cloudConfig.storageProvider === 'vercel-blob'
         && (req.path === '/client-upload' || req.path === '/client-upload/')
     ) {
-        return next();
+        const hasVercelSignature = typeof req.headers['x-vercel-signature'] === 'string'
+            && req.headers['x-vercel-signature'].trim().length > 0;
+        if (hasVercelSignature) {
+            return next();
+        }
+        // Browser token-generation calls via @vercel/blob/client may not send X-CSRF-Token,
+        // so enforce JSON Content-Type + Fetch Metadata / Origin verification when X-CSRF-Token is absent.
+        if (!req.headers[CSRF_HEADER_NAME]) {
+            const contentType = String(req.headers['content-type'] || '').toLowerCase();
+            if (!contentType.includes('application/json')) {
+                res.status(415).json({
+                    error: 'Unsupported Media Type',
+                    message: 'Gunakan application/json.',
+                });
+                return;
+            }
+            const originOrReferer = req.headers.origin || req.headers.referer;
+            const fetchSite = req.headers['sec-fetch-site'];
+            if (
+                (fetchSite === 'cross-site' && !isTrustedOrigin(req.headers.origin))
+                || (typeof originOrReferer === 'string' && originOrReferer.length > 0 && !isTrustedOrigin(originOrReferer))
+            ) {
+                res.status(403).json({
+                    error: 'CSRF token missing',
+                    message: 'Asal permintaan unggah tidak diizinkan.',
+                });
+                return;
+            }
+            return next();
+        }
     }
 
     const cookieToken = req.cookies?.[CSRF_COOKIE_NAME];

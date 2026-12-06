@@ -6,17 +6,20 @@ import { Textarea } from '@/components/ui/textarea'
 import { Label } from '@/components/ui/label'
 import { useAppConfig } from '@/context/app-config-context'
 import { FileAvailabilityNotice } from '@/components/FileAvailabilityNotice'
-import { archiveUploadError } from '@/lib/archive-upload'
+import { executionEvidenceUploadError } from '@/lib/archive-upload'
 
-const selectClass = 'w-full rounded-md border border-input bg-background px-3 py-2 text-sm'
+const selectClass = 'h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground shadow-xs transition-[color,box-shadow] outline-none focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px] disabled:cursor-not-allowed disabled:opacity-50'
 
 export default function PenyusutanExecutionForm({ batch, unitKerjaId, onComplete }) {
     const { capabilities } = useAppConfig()
     const mounted = useRef(true)
     const [options, setOptions] = useState({ attachments: [], witnesses: [] })
     const [revision, setRevision] = useState(0)
-    const [loading, setLoading] = useState(true)
+    const requestKey = `${batch.id}:${unitKerjaId || ''}:${revision}`
+    const [loadedKey, setLoadedKey] = useState('')
+    const loading = loadedKey !== requestKey
     const [busy, setBusy] = useState(false)
+    const busyLockRef = useRef(false)
     const [error, setError] = useState('')
     const [notice, setNotice] = useState('')
     const [file, setFile] = useState(null)
@@ -27,13 +30,18 @@ export default function PenyusutanExecutionForm({ batch, unitKerjaId, onComplete
 
     useEffect(() => {
         let active = true
-        setLoading(true)
         penyusutanService.getExecutionOptions(batch.id, unitKerjaId).then(result => {
-            if (active) { setOptions(result); setError('') }
+            if (active) {
+                setOptions({
+                    attachments: Array.isArray(result?.attachments) ? result.attachments : [],
+                    witnesses: Array.isArray(result?.witnesses) ? result.witnesses : [],
+                })
+                setError('')
+            }
         }).catch(err => { if (active) setError(err.message || 'Pilihan bukti gagal dimuat.') })
-            .finally(() => { if (active) setLoading(false) })
+            .finally(() => { if (active) setLoadedKey(requestKey) })
         return () => { active = false }
-    }, [batch.id, unitKerjaId, revision])
+    }, [batch.id, unitKerjaId, requestKey])
 
     const change = (field, value) => setForm(previous => ({ ...previous, [field]: value }))
     const changeWitness = (index, field, value) => setForm(previous => ({ ...previous,
@@ -41,39 +49,51 @@ export default function PenyusutanExecutionForm({ batch, unitKerjaId, onComplete
     const attachmentOptions = options.attachments.map(item => <option key={item.id} value={item.id}>{item.fileName}</option>)
     const attachmentSelect = (label, value, onChange, id) => <div className="space-y-1.5">
         <Label htmlFor={id}>{label}</Label>
-        <select id={id} className={selectClass} required value={value} disabled={busy || loading} onChange={event => onChange(event.target.value)}>
+        <select id={id} data-slot="select-trigger" className={selectClass} required value={value} disabled={busy || loading} onChange={event => onChange(event.target.value)}>
             <option value="">Pilih lampiran terverifikasi</option>{attachmentOptions}
         </select>
     </div>
 
     const upload = async () => {
-        if (!file || busy || !capabilities.fileUploads) return
-        const invalid = archiveUploadError(file)
+        if (!file || busy || busyLockRef.current || !capabilities.fileUploads) return
+        const invalid = executionEvidenceUploadError(file)
         if (invalid) { setError(invalid); setNotice(''); return }
+        busyLockRef.current = true
         setBusy(true); setError(''); setNotice('')
         try {
             await penyusutanService.uploadExecutionEvidence(batch.id, unitKerjaId, uploadArchiveId, file)
             setNotice('Bukti diunggah ke karantina. Pilih Perbarui bukti setelah pemeriksaan malware dan integritas selesai.')
             setRevision(value => value + 1)
         } catch (err) { setError(err.message || 'Unggah bukti gagal.') }
-        finally { setBusy(false) }
+        finally { busyLockRef.current = false; setBusy(false) }
     }
     const submit = async event => {
         event.preventDefault()
-        if (busy || !capabilities.files) return
+        if (busy || busyLockRef.current || !capabilities.files) return
+        const parsedPerformedAt = form.performedAt ? new Date(form.performedAt) : null
+        if (!parsedPerformedAt || Number.isNaN(parsedPerformedAt.getTime())) {
+            setError('Waktu pelaksanaan wajib diisi dengan format tanggal dan waktu yang valid.')
+            return
+        }
+        const [witnessA, witnessB] = form.witnesses
+        if (witnessA?.userId && witnessB?.userId && witnessA.userId === witnessB.userId) {
+            setError('Saksi 1 dan Saksi 2 harus merupakan dua pengguna yang berbeda.')
+            return
+        }
+        busyLockRef.current = true
         setBusy(true); setError('')
         try {
             await penyusutanService.updateStatus(batch.id, unitKerjaId, { executionEvidence: {
-                ...form, performedAt: new Date(form.performedAt).toISOString(),
+                ...form, performedAt: parsedPerformedAt.toISOString(),
             } })
             if (mounted.current) onComplete()
         } catch (err) { setError(err.message || 'Bukti belum dapat dicatat.') }
-        finally { setBusy(false) }
+        finally { busyLockRef.current = false; setBusy(false) }
     }
 
     return <section aria-labelledby="execution-evidence-title" className="mt-6 space-y-4 rounded-lg border p-4">
         <div>
-            <h4 id="execution-evidence-title" className="font-semibold">Catat pelaksanaan pemusnahan</h4>
+            <h3 id="execution-evidence-title" className="font-semibold">Catat pelaksanaan pemusnahan</h3>
             <p className="mt-1 text-sm text-muted-foreground">Catat setelah kegiatan dilaksanakan sesuai keputusan yang sah. Sistem memeriksa lampiran dan identitas pengguna; pejabat tetap menilai keabsahan kewenangan serta isi bukti. Pencatatan ini tidak menghapus objek atau backup secara otomatis.</p>
         </div>
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
@@ -81,14 +101,14 @@ export default function PenyusutanExecutionForm({ batch, unitKerjaId, onComplete
         <FileAvailabilityNotice />
         <div className="space-y-3 rounded-md bg-muted/40 p-3">
             <Label htmlFor="evidence-archive">Arsip tempat bukti dilampirkan</Label>
-            <select id="evidence-archive" className={selectClass} value={uploadArchiveId} disabled={busy} onChange={event => setUploadArchiveId(event.target.value)}>
+            <select id="evidence-archive" data-slot="select-trigger" className={selectClass} value={uploadArchiveId} disabled={busy} onChange={event => setUploadArchiveId(event.target.value)}>
                 {(batch.items || []).map(item => <option key={item.arsipId} value={item.arsipId}>{item.arsip?.nomorBerkas || item.arsip?.uraianBerkas || `Arsip ${item.nomorUrut || ''}`}</option>)}
             </select>
-            <Label htmlFor="execution-file">Unggah dokumen bukti (PDF; maksimal 10 MiB)</Label>
-            <Input id="execution-file" type="file" accept=".pdf,application/pdf" disabled={busy || !capabilities.fileUploads}
+            <Label htmlFor="execution-file">Unggah dokumen bukti (PDF, JPEG, atau PNG; maksimal 10 MiB)</Label>
+            <Input id="execution-file" type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" disabled={busy || !capabilities.fileUploads}
                 onChange={event => {
                     const selected = event.target.files?.[0] || null
-                    const invalid = selected ? archiveUploadError(selected) : null
+                    const invalid = selected ? executionEvidenceUploadError(selected) : null
                     setFile(invalid ? null : selected); setError(invalid || ''); setNotice('')
                     if (invalid) event.target.value = ''
                 }} />
@@ -112,7 +132,7 @@ export default function PenyusutanExecutionForm({ batch, unitKerjaId, onComplete
             {form.witnesses.map((witness, index) => <fieldset key={index} className="space-y-3 rounded-md border p-3">
                 <legend className="px-1 text-sm font-medium">Saksi {index + 1}</legend>
                 <Label htmlFor={`execution-witness-${index}`}>Pengguna saksi {index + 1}</Label>
-                <select id={`execution-witness-${index}`} className={selectClass} required value={witness.userId} disabled={busy || loading}
+                <select id={`execution-witness-${index}`} data-slot="select-trigger" className={selectClass} required value={witness.userId} disabled={busy || loading}
                     onChange={event => changeWitness(index, 'userId', event.target.value)}>
                     <option value="">Pilih saksi</option>{options.witnesses.map(person => <option key={person.id} value={person.id}>{person.name}{person.jabatan ? ` — ${person.jabatan}` : ''}</option>)}
                 </select>

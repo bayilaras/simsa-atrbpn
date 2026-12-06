@@ -21,7 +21,7 @@ describe('reserved bulk object storage', () => {
     it('looks up an exact Vercel name and refuses a foreign response namespace', async () => {
         blob.head.mockResolvedValueOnce({ url, downloadUrl: url, contentType: 'application/pdf', size: 5 });
         await expect(new VercelBlobAdapter().getFileByReservedName(reservedName)).resolves.toMatchObject({ url });
-        expect(blob.head).toHaveBeenCalledWith(reservedName);
+        expect(blob.head).toHaveBeenCalledWith(reservedName, { abortSignal: expect.any(AbortSignal) });
         blob.head.mockResolvedValueOnce({ url: 'https://fixture.private.blob.vercel-storage.com/other.pdf' });
         await expect(new VercelBlobAdapter().getFileByReservedName(reservedName)).rejects.toThrow('reserved bulk namespace');
     });

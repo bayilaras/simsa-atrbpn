@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useCallback } from 'react'
+import { useState, useEffect, useMemo, useCallback, useRef } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { Button } from "@/components/ui/button"
 import { GagalMuatDaftar } from '@/components/GagalMuatDaftar'
@@ -28,20 +28,23 @@ function TreeNode({ node, level = 0, onEdit, onDelete, editable }) {
     return (
         <div className="select-none animate-in fade-in slide-in-from-left-2 duration-300">
             <div
-                className={`flex items-center gap-2 py-3 px-3 border-b border-border/50 hover:bg-muted/50 group transition-all
+                className={`flex flex-wrap items-center gap-2 py-3 px-3 border-b border-border/50 hover:bg-muted/50 group transition-all
           ${level === 0 ? 'bg-muted/30 font-semibold' : ''}`}
-                style={{ paddingLeft: `${level * 24 + 12}px` }}
+                style={{ paddingLeft: `${Math.min(level, 4) * 16 + 12}px` }}
             >
                 <div className="w-5 flex justify-center shrink-0">
                     {hasChildren ? (
                         <button
+                            type="button"
+                            aria-expanded={isOpen}
+                            aria-label={`${isOpen ? 'Ciutkan' : 'Buka'} sub-klasifikasi ${node.kode}`}
                             onClick={() => setIsOpen(!isOpen)}
-                            className="p-0.5 hover:bg-muted rounded-sm transition-colors"
+                            className="p-0.5 hover:bg-muted rounded-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                         >
                             {isOpen ? (
-                                <ChevronDown className="h-4 w-4 text-muted-foreground" />
+                                <ChevronDown aria-hidden="true" className="h-4 w-4 text-muted-foreground" />
                             ) : (
-                                <ChevronRight className="h-4 w-4 text-muted-foreground" />
+                                <ChevronRight aria-hidden="true" className="h-4 w-4 text-muted-foreground" />
                             )}
                         </button>
                     ) : (
@@ -53,7 +56,7 @@ function TreeNode({ node, level = 0, onEdit, onDelete, editable }) {
                     {node.kode}
                 </Badge>
 
-                <span className="flex-1 text-sm font-medium text-foreground/90 truncate" title={node.jenis}>
+                <span className="min-w-0 flex-1 text-sm font-medium text-foreground/90 truncate" title={node.jenis}>
                     {node.jenis}
                 </span>
 
@@ -97,9 +100,9 @@ function filterKlasifikasiTree(nodes, query) {
     if (!query) return nodes
     const lowerQuery = query.toLowerCase()
 
-    return nodes.reduce((acc, node) => {
-        const matches = node.kode.toLowerCase().includes(lowerQuery) ||
-            node.jenis.toLowerCase().includes(lowerQuery)
+    return (nodes || []).reduce((acc, node) => {
+        const matches = (node.kode || '').toLowerCase().includes(lowerQuery) ||
+            (node.jenis || '').toLowerCase().includes(lowerQuery)
         const filteredChildren = node.children
             ? filterKlasifikasiTree(node.children, query)
             : []
@@ -156,10 +159,14 @@ export default function KlasifikasiArsip() {
     })
 
     // Fetch tree data
+    const treeSeqRef = useRef(0)
+    const statsSeqRef = useRef(0)
     const fetchData = useCallback(async () => {
+        const seq = ++treeSeqRef.current
         setLoading(true)
         try {
             const response = await api.get(`/api/klasifikasi`, { format: 'tree', tipe: activeTab, ruleSetId, scope: scopeFilter })
+            if (seq !== treeSeqRef.current) return
             if (response.success) {
                 setTreeData(response.data)
                 setGagalMuat(false)
@@ -167,31 +174,41 @@ export default function KlasifikasiArsip() {
                 setGagalMuat(true)
             }
         } catch (error) {
+            if (seq !== treeSeqRef.current) return
             console.error('Gagal memuat data klasifikasi:', error)
             setGagalMuat(true)
         } finally {
-            setLoading(false)
+            if (seq === treeSeqRef.current) setLoading(false)
         }
     }, [activeTab, ruleSetId, scopeFilter])
 
     // Fetch stats
     const fetchStats = useCallback(async () => {
+        const seq = ++statsSeqRef.current
         try {
-            const response = await api.get('/api/klasifikasi/stats', { ruleSetId })
+            const response = await api.get('/api/klasifikasi/stats', { ruleSetId, scope: scopeFilter })
+            if (seq !== statsSeqRef.current) return
             if (response.success) {
                 setStats(response.data)
             }
         } catch (error) {
+            if (seq !== statsSeqRef.current) return
             console.error('Error fetching stats:', error)
         }
-    }, [ruleSetId])
+    }, [ruleSetId, scopeFilter])
 
     useEffect(() => {
-        fetchData()
+        async function loadTree() {
+            await fetchData()
+        }
+        void loadTree()
     }, [fetchData])
 
     useEffect(() => {
-        fetchStats()
+        async function loadStats() {
+            await fetchStats()
+        }
+        void loadStats()
     }, [fetchStats])
 
     useEffect(() => {
@@ -248,6 +265,7 @@ export default function KlasifikasiArsip() {
                 })
                 if (response?.success === false) throw new Error(response.message || '')
                 fetchData()
+                fetchStats()
             } else {
                 // Create
                 const response = await api.post('/api/klasifikasi', {
@@ -354,9 +372,9 @@ export default function KlasifikasiArsip() {
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
                 <div className="space-y-1">
                     <h1 className="text-2xl font-bold tracking-tight text-foreground flex items-center gap-2">
-                        <div className="p-2 bg-indigo-100 dark:bg-indigo-500/15 rounded-lg">
-                            <FolderTree className="h-6 w-6 text-indigo-600 dark:text-indigo-400" />
-                        </div>
+                        <span className="p-2 bg-indigo-100 dark:bg-indigo-500/15 rounded-lg inline-flex">
+                            <FolderTree className="h-6 w-6 text-indigo-600 dark:text-indigo-400" aria-hidden="true" />
+                        </span>
                         Klasifikasi Arsip
                     </h1>
                     <p className="text-muted-foreground">
@@ -364,7 +382,7 @@ export default function KlasifikasiArsip() {
                     </p>
                 </div>
                 {editable && (
-                    <Button onClick={handleAddNew} className="h-9 shadow-sm bg-indigo-600 hover:bg-indigo-700">
+                    <Button onClick={handleAddNew} className="h-9 shadow-sm">
                         <Plus className="mr-2 h-4 w-4" />
                         Tambah Klasifikasi
                     </Button>
@@ -388,7 +406,7 @@ export default function KlasifikasiArsip() {
 
             {/* Stats Cards */}
             {stats && (
-                <div className="grid grid-cols-1 lg:grid-cols-4 gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                     <Card className="shadow-sm border-l-4 border-l-slate-400">
                         <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
                             <CardTitle className="text-sm font-medium">Total Klasifikasi</CardTitle>
@@ -431,7 +449,7 @@ export default function KlasifikasiArsip() {
             {/* Main Content */}
             <Card className="shadow-sm border-border/60">
                 <CardHeader className="pb-4 bg-muted/20">
-                    <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-center sm:justify-between gap-4">
+                    <div className="flex min-w-0 flex-col gap-3 lg:flex-row lg:items-center lg:justify-between flex-wrap">
                         <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full sm:w-auto">
                             <TabsList className="bg-muted/50 p-1">
                                 <TabsTrigger value="fasilitatif" className="gap-2">
@@ -503,13 +521,13 @@ export default function KlasifikasiArsip() {
             </Card>
 
             {/* Create/Edit Dialog */}
-            <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
+            <Dialog open={dialogOpen} onOpenChange={(next) => { if (!saving) setDialogOpen(next) }}>
                 <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-[640px]">
                     <DialogHeader>
                         <DialogTitle className="flex items-center gap-2 text-xl">
-                            <div className="p-1.5 bg-primary/10 rounded-md">
-                                <Edit2 className="h-5 w-5 text-primary" />
-                            </div>
+                            <span className="p-1.5 bg-primary/10 rounded-md inline-flex">
+                                <Edit2 className="h-5 w-5 text-primary" aria-hidden="true" />
+                            </span>
                             {editMode ? 'Edit Klasifikasi' : 'Tambah Klasifikasi Baru'}
                         </DialogTitle>
                         <DialogDescription>

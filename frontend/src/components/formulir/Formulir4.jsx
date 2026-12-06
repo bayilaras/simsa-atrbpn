@@ -15,7 +15,7 @@ const Formulir4 = () => {
 
             {/* Kop Surat Placeholder */}
             <div className="text-center mb-4 border-b-2 border-black pb-2">
-                <h2 className="text-lg font-bold">KOP SURAT</h2>
+                <p className="text-lg font-bold">KOP SURAT</p>
                 <p className="text-sm italic text-gray-500">(Sesuaikan dengan Unit Kerja)</p>
             </div>
 
@@ -38,38 +38,38 @@ const Formulir4 = () => {
             <table className="form-table w-full text-xs">
                 <thead>
                     <tr>
-                        <th rowSpan="2" className="w-8">No. Berkas</th>
-                        <th rowSpan="2" className="w-20">Kode Klasifikasi</th>
-                        <th rowSpan="2">Uraian Informasi Berkas</th>
-                        <th rowSpan="2" className="w-20">Kurun Waktu Berkas</th>
-                        <th rowSpan="2" className="w-16">Jumlah Berkas</th>
-                        <th colSpan="4">Item Arsip</th>
-                        <th rowSpan="2" className="w-20">Tingkat Perkembangan</th>
-                        <th rowSpan="2" className="w-20">Lokasi Simpan</th>
-                        <th rowSpan="2" className="w-20">Tingkat Klasifikasi Keamanan & Akses</th>
-                        <th rowSpan="2" className="w-20">Ket.</th>
+                        <th scope="col" rowSpan="2" className="w-8">No. Berkas</th>
+                        <th scope="col" rowSpan="2" className="w-20">Kode Klasifikasi</th>
+                        <th scope="col" rowSpan="2">Uraian Informasi Berkas</th>
+                        <th scope="col" rowSpan="2" className="w-20">Kurun Waktu Berkas</th>
+                        <th scope="col" rowSpan="2" className="w-16">Jumlah Berkas</th>
+                        <th scope="colgroup" colSpan="4">Item Arsip</th>
+                        <th scope="col" rowSpan="2" className="w-20">Tingkat Perkembangan</th>
+                        <th scope="col" rowSpan="2" className="w-20">Lokasi Simpan</th>
+                        <th scope="col" rowSpan="2" className="w-20">Tingkat Klasifikasi Keamanan & Akses</th>
+                        <th scope="col" rowSpan="2" className="w-20">Ket.</th>
                     </tr>
                     <tr>
-                        <th className="w-8">No. Item</th>
-                        <th>Uraian Informasi Arsip</th>
-                        <th className="w-20">Tanggal</th>
-                        <th className="w-12">Jml</th>
+                        <th scope="col" className="w-8">No. Item</th>
+                        <th scope="col">Uraian Informasi Arsip</th>
+                        <th scope="col" className="w-20">Tanggal</th>
+                        <th scope="col" className="w-12">Jml</th>
                     </tr>
                     {/* Column Numbering inferred */}
                     <tr className="italic text-xs font-normal bg-gray-100 print:bg-transparent">
-                        <th>(1)</th>
-                        <th>(2)</th>
-                        <th>(3)</th>
-                        <th>(4)</th>
-                        <th>(5)</th>
-                        <th>(6)</th>
-                        <th>(7)</th>
-                        <th>(8)</th>
-                        <th>(9)</th>
-                        <th>(10)</th>
-                        <th>(11)</th>
-                        <th>(12)</th>
-                        <th>(13)</th>
+                        <th scope="col">(1)</th>
+                        <th scope="col">(2)</th>
+                        <th scope="col">(3)</th>
+                        <th scope="col">(4)</th>
+                        <th scope="col">(5)</th>
+                        <th scope="col">(6)</th>
+                        <th scope="col">(7)</th>
+                        <th scope="col">(8)</th>
+                        <th scope="col">(9)</th>
+                        <th scope="col">(10)</th>
+                        <th scope="col">(11)</th>
+                        <th scope="col">(12)</th>
+                        <th scope="col">(13)</th>
                     </tr>
                 </thead>
                 <tbody>

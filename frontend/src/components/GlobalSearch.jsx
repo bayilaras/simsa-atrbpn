@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Search, X, FileText, Mail, Send, Archive, Folder, Loader2, GitBranch } from 'lucide-react';
-import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -10,6 +10,16 @@ import searchService from '@/services/search.service';
 import { lacakHref, lacakQueryForResult } from '@/lib/lacak-link';
 import { LACAK_MIN_CHARS } from '@/lib/lacak-cache';
 import { useAppConfig } from '@/context/app-config-context';
+import { useAuth } from '@/context/AuthContext';
+import { ADMIN_ROLES } from '@/lib/role-access';
+
+function useOptionalUser() {
+    try {
+        return useAuth()?.user ?? null;
+    } catch {
+        return null;
+    }
+}
 
 // Jumlah hasil per permintaan; "Tampilkan lebih banyak" meminta halaman berikutnya.
 const UKURAN_HALAMAN = 10;
@@ -45,8 +55,15 @@ const TYPE_COLORS = {
 const LACAK_TYPES = new Set(['surat_masuk', 'surat_keluar']);
 
 export function GlobalSearch({ open, onOpenChange }) {
+    if (!open) return null;
+    return <GlobalSearchDialog open={open} onOpenChange={onOpenChange} />;
+}
+
+function GlobalSearchDialog({ open, onOpenChange }) {
     const navigate = useNavigate();
     const { capabilities } = useAppConfig();
+    const user = useOptionalUser();
+    const bolehAksesDosir = !user || ADMIN_ROLES.includes(user.role);
     const tampilkanCakupan = capabilities?.bulkOcr === false;
     const inputRef = useRef(null);
     const searchSequenceRef = useRef(0);
@@ -60,20 +77,11 @@ export function GlobalSearch({ open, onOpenChange }) {
     const [moreError, setMoreError] = useState('');
     const [selectedIndex, setSelectedIndex] = useState(0);
 
-    // Focus input when dialog opens
+    // Focus input when dialog mounts
     useEffect(() => {
-        if (open) {
-            searchSequenceRef.current += 1;
-            setTimeout(() => inputRef.current?.focus(), 100);
-            setQuery('');
-            setResults(null);
-            setLoading(false);
-            setLoadingMore(false);
-            setSearchError('');
-            setMoreError('');
-            setSelectedIndex(0);
-        }
-    }, [open]);
+        const focusTimer = setTimeout(() => inputRef.current?.focus(), 100);
+        return () => clearTimeout(focusTimer);
+    }, []);
 
     // Debounced search
     const doSearch = useCallback(async (searchQuery) => {
@@ -96,10 +104,19 @@ export function GlobalSearch({ open, onOpenChange }) {
         setLoadingMore(false);
         setLoading(true);
         try {
-            const data = await searchService.search(normalizedQuery, { limit: UKURAN_HALAMAN });
+            const options = bolehAksesDosir
+                ? { limit: UKURAN_HALAMAN }
+                : { limit: UKURAN_HALAMAN, modules: ['surat_masuk', 'surat_keluar', 'arsip'] };
+            const data = await searchService.search(normalizedQuery, options);
             if (requestSequence === searchSequenceRef.current) {
                 resultQueryRef.current = normalizedQuery;
-                setResults(data);
+                setResults(bolehAksesDosir || !data
+                    ? data
+                    : {
+                        ...data,
+                        results: (data.results || []).filter((item) => item.type !== 'dosir'),
+                        counts: { ...data.counts, dosir: 0 },
+                    });
             }
         } catch (error) {
             if (requestSequence === searchSequenceRef.current) {
@@ -111,7 +128,7 @@ export function GlobalSearch({ open, onOpenChange }) {
                 setLoading(false);
             }
         }
-    }, []);
+    }, [bolehAksesDosir]);
 
     // Halaman berikutnya untuk kata kunci yang sama, ditambahkan di bawah hasil yang sudah tampil.
     const loadMore = async () => {
@@ -121,11 +138,21 @@ export function GlobalSearch({ open, onOpenChange }) {
         setLoadingMore(true);
         setMoreError('');
         try {
-            const data = await searchService.search(resultQueryRef.current, { limit: UKURAN_HALAMAN, page: nextPage });
+            const options = bolehAksesDosir
+                ? { limit: UKURAN_HALAMAN, page: nextPage }
+                : { limit: UKURAN_HALAMAN, page: nextPage, modules: ['surat_masuk', 'surat_keluar', 'arsip'] };
+            const data = await searchService.search(resultQueryRef.current, options);
             if (requestSequence !== searchSequenceRef.current) return;
             setResults((current) => {
+                const incoming = bolehAksesDosir
+                    ? data.results
+                    : (data.results || []).filter((item) => item.type !== 'dosir');
                 const shown = new Set(current.results.map((result) => `${result.type}-${result.id}`));
-                return { ...data, results: [...current.results, ...data.results.filter((result) => !shown.has(`${result.type}-${result.id}`))] };
+                return {
+                    ...data,
+                    ...(bolehAksesDosir ? {} : { counts: { ...data.counts, dosir: 0 } }),
+                    results: [...current.results, ...incoming.filter((result) => !shown.has(`${result.type}-${result.id}`))],
+                };
             });
         } catch (error) {
             if (requestSequence === searchSequenceRef.current) {
@@ -139,13 +166,14 @@ export function GlobalSearch({ open, onOpenChange }) {
         }
     };
 
-    // Debounce input
+    // Debounce input only while the search dialog is open
     useEffect(() => {
+        if (!open) return undefined;
         const timer = setTimeout(() => {
             doSearch(query);
         }, 300);
         return () => clearTimeout(timer);
-    }, [query, doSearch]);
+    }, [open, query, doSearch]);
 
     // Navigate to result
     const handleSelect = (result) => {
@@ -200,9 +228,10 @@ export function GlobalSearch({ open, onOpenChange }) {
         <Dialog open={open} onOpenChange={onOpenChange}>
             <DialogContent className="sm:max-w-[600px] p-0 gap-0 overflow-hidden">
                 <DialogTitle className="sr-only">Pencarian Global</DialogTitle>
+                <DialogDescription className="sr-only">Telusuri surat masuk, surat keluar, arsip, dan dosir.</DialogDescription>
 
                 {/* Search Input */}
-                <div className="flex items-center border-b px-3">
+                <div className="flex items-center border-b pl-3 pr-12">
                     <Search className="h-4 w-4 text-muted-foreground shrink-0" aria-hidden="true" />
                     <Input
                         id="global-search-input"
@@ -317,9 +346,9 @@ export function GlobalSearch({ open, onOpenChange }) {
                                         <p role="alert" className="px-3 pt-2 text-sm text-destructive">{moreError}</p>
                                     )}
                                 </>
-                            ) : query.length >= 2 ? (
+                            ) : trimmedQuery.length >= 2 ? (
                                 <div className="text-center py-8 text-muted-foreground" role="status">
-                                    Tidak ada hasil untuk "{query}"
+                                    Tidak ada hasil untuk "{trimmedQuery}"
                                     {tampilkanCakupan && <p className="text-xs mt-1">{KETERANGAN_CAKUPAN}</p>}
                                 </div>
                             ) : null}
@@ -336,7 +365,7 @@ export function GlobalSearch({ open, onOpenChange }) {
                     )}
 
                     {/* Empty State */}
-                    {!results && !searchError && query.length < 2 && (
+                    {!results && !searchError && trimmedQuery.length < 2 && (
                         <div className="text-center py-8 text-muted-foreground">
                             <Search className="h-8 w-8 mx-auto mb-2 opacity-50" />
                             <p>Ketik minimal 2 karakter untuk mencari</p>
@@ -356,9 +385,9 @@ export function GlobalSearch({ open, onOpenChange }) {
                 )}
 
                 {/* Footer hints */}
-                <div className="border-t px-3 py-2 text-xs text-muted-foreground flex items-center justify-between">
+                <div className="border-t px-3 py-2 text-xs text-muted-foreground flex flex-wrap items-center justify-between gap-2">
                     <span>↑↓ Navigasi • Enter Pilih • Shift+Enter Lihat rangkaian • Esc Tutup</span>
-                    <kbd className="px-1.5 py-0.5 bg-muted rounded text-xs">Ctrl K</kbd>
+                    <kbd className="hidden px-1.5 py-0.5 bg-muted rounded text-xs sm:inline-block">Ctrl K</kbd>
                 </div>
             </DialogContent>
         </Dialog>

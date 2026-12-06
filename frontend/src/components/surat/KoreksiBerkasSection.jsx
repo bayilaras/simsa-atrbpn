@@ -62,7 +62,14 @@ export default function KoreksiBerkasSection({ rangkaianId, status, onChanged })
         }
     }, [rangkaianId])
 
-    useEffect(() => { if (aktif) muat() }, [aktif, muat])
+    useEffect(() => {
+        if (!aktif) return undefined
+        async function muatAwal() {
+            await muat()
+        }
+        void muatAwal()
+        return undefined
+    }, [aktif, muat])
 
     if (!aktif || tersembunyi) return null
     if (!data) return error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null
@@ -127,7 +134,7 @@ export default function KoreksiBerkasSection({ rangkaianId, status, onChanged })
                                 <div className="text-muted-foreground">Unit yang kehilangan akses: {daftarNama(item.unitKehilanganAkses)}</div>
                             )}
                             {item.dapatDiputuskan === true && (akanDisetujui === item.id ? (
-                                <div className="mt-2 space-y-2 rounded border border-amber-300 bg-amber-50 p-2 dark:bg-amber-500/10">
+                                <div className="mt-2 space-y-2 rounded border border-amber-300 dark:border-amber-500/30 bg-amber-50 p-2 dark:bg-amber-500/10">
                                     <p>
                                         {item.unitKehilanganAkses?.length > 0
                                             ? `Unit yang kehilangan akses: ${daftarNama(item.unitKehilanganAkses)}`
@@ -156,7 +163,7 @@ export default function KoreksiBerkasSection({ rangkaianId, status, onChanged })
             )}
 
             {data.dapatMengajukan === true && (konfirmasi ? (
-                <div className="space-y-2 rounded border border-amber-300 bg-amber-50 p-2 text-sm dark:bg-amber-500/10">
+                <div className="space-y-2 rounded border border-amber-300 dark:border-amber-500/30 bg-amber-50 p-2 text-sm dark:bg-amber-500/10">
                     <p>Unit pengolah: {namaUnit(lama.unitPengolah)} → {namaUnit(unitBaru)}</p>
                     <p>Klasifikasi: {labelKlasifikasi(lama.klasifikasi)} → {labelKlasifikasi(klasBaru)}</p>
                     <p className="text-muted-foreground">Keduanya menentukan retensi. Periksa kembali sebelum mengajukan.</p>
@@ -170,7 +177,7 @@ export default function KoreksiBerkasSection({ rangkaianId, status, onChanged })
             ) : (
                 <div className="space-y-2">
                     <Label htmlFor={`koreksi-unit-${rangkaianId}`}>Unit pengolah baru</Label>
-                    <select id={`koreksi-unit-${rangkaianId}`} className="w-full rounded border bg-background p-2 text-sm" value={unitBaruId}
+                    <select id={`koreksi-unit-${rangkaianId}`} data-slot="select-trigger" className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground shadow-xs transition-[color,box-shadow] outline-none focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px]" value={unitBaruId}
                         onChange={(event) => setForm((prev) => ({ ...prev, unitPengolahBaru: event.target.value }))}>
                         {opsiUnit.map((unit) => <option key={unit.id} value={unit.id}>{unit.name}</option>)}
                     </select>

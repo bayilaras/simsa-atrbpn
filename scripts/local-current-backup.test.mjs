@@ -4,7 +4,7 @@ import { randomBytes } from 'node:crypto';
 import { resolve } from 'node:path';
 import { spawn } from 'node:child_process';
 import { EventEmitter, once } from 'node:events';
-import { mkdtemp, open, writeFile, readFile, access, rename } from 'node:fs/promises';
+import { mkdtemp, open, writeFile, readFile, access, rename, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import * as currentCore from './local-current-backup-core.mjs';
 import { SOURCE, CURRENT_FORMAT, assertSourceIdentity, assertTargetIdentity, assertTargetLocation,
@@ -92,39 +92,63 @@ test('report or status publication failure always releases only the owned lock a
     const directory = await mkdtemp(resolve(tmpdir(), 'simsa-backup-lock-test-'));
     const file = resolve(directory, 'operation.lock');
     const identity = { pid: process.pid, operation_id: randomBytes(16).toString('hex') };
-    const handle = await open(file, 'wx'); await handle.writeFile(JSON.stringify(identity));
-    await assert.rejects(currentCore.finalizeWithOwnedLock({
-      writeReport: async () => { if (failAt === 'report') throw new Error('injected report failure'); },
-      publishStatus: async () => { if (failAt === 'status') throw new Error('injected status failure'); },
-      releaseLock: () => currentCore.releaseOwnedLock(file, handle, identity),
-    }), new RegExp(`injected ${failAt} failure`));
-    await assert.rejects(access(file), { code: 'ENOENT' });
+    const handle = await open(file, 'wx');
+    try {
+      await handle.writeFile(JSON.stringify(identity));
+      await assert.rejects(currentCore.finalizeWithOwnedLock({
+        writeReport: async () => { if (failAt === 'report') throw new Error('injected report failure'); },
+        publishStatus: async () => { if (failAt === 'status') throw new Error('injected status failure'); },
+        releaseLock: () => currentCore.releaseOwnedLock(file, handle, identity),
+      }), new RegExp(`injected ${failAt} failure`));
+      await assert.rejects(access(file), { code: 'ENOENT' });
+    } finally {
+      await handle.close().catch(() => {});
+      await rm(directory, { recursive: true, force: true });
+    }
   }
 });
 test('cleanup never deletes a lock that now identifies another operation', async () => {
   const directory = await mkdtemp(resolve(tmpdir(), 'simsa-backup-lock-test-'));
   const file = resolve(directory, 'operation.lock'); const own = { pid: process.pid, operation_id: 'own' };
-  const handle = await open(file, 'wx'); await handle.writeFile(JSON.stringify(own));
-  const foreign = { pid: process.pid + 1, operation_id: 'foreign' }; await writeFile(file, JSON.stringify(foreign));
-  await assert.rejects(currentCore.releaseOwnedLock(file, handle, own), /identity/);
-  assert.deepEqual(JSON.parse(await readFile(file)), foreign);
+  const handle = await open(file, 'wx');
+  try {
+    await handle.writeFile(JSON.stringify(own));
+    const foreign = { pid: process.pid + 1, operation_id: 'foreign' }; await writeFile(file, JSON.stringify(foreign));
+    await assert.rejects(currentCore.releaseOwnedLock(file, handle, own), /identity/);
+    assert.deepEqual(JSON.parse(await readFile(file)), foreign);
+  } finally {
+    await handle.close().catch(() => {});
+    await rm(directory, { recursive: true, force: true });
+  }
 });
 test('failed identity write releases an empty or partial lock created by the same handle', async () => {
   for (const partial of ['', '{"pid":']) {
     const directory = await mkdtemp(resolve(tmpdir(), 'simsa-backup-partial-lock-test-'));
     const file = resolve(directory, 'operation.lock'); const own = { pid: process.pid, operation_id: 'own' };
-    const handle = await open(file, 'wx'); await handle.writeFile(partial);
-    await currentCore.releaseOwnedLock(file, handle, own);
-    await assert.rejects(access(file), { code: 'ENOENT' });
+    const handle = await open(file, 'wx');
+    try {
+      await handle.writeFile(partial);
+      await currentCore.releaseOwnedLock(file, handle, own);
+      await assert.rejects(access(file), { code: 'ENOENT' });
+    } finally {
+      await handle.close().catch(() => {});
+      await rm(directory, { recursive: true, force: true });
+    }
   }
 });
 test('partial content does not authorize deleting a replacement file at the lock path', async () => {
   const directory = await mkdtemp(resolve(tmpdir(), 'simsa-backup-swapped-lock-test-'));
   const file = resolve(directory, 'operation.lock'); const own = { pid: process.pid, operation_id: 'own' };
-  const handle = await open(file, 'wx'); await handle.writeFile('{');
-  await rename(file, file + '.original'); await writeFile(file, '{');
-  await assert.rejects(currentCore.releaseOwnedLock(file, handle, own), /identity/);
-  assert.equal(await readFile(file, 'utf8'), '{');
+  const handle = await open(file, 'wx');
+  try {
+    await handle.writeFile('{');
+    await rename(file, file + '.original'); await writeFile(file, '{');
+    await assert.rejects(currentCore.releaseOwnedLock(file, handle, own), /identity/);
+    assert.equal(await readFile(file, 'utf8'), '{');
+  } finally {
+    await handle.close().catch(() => {});
+    await rm(directory, { recursive: true, force: true });
+  }
 });
 test('idle snapshot disconnect is handled, aborts the owned child, and cannot report success', async () => {
   const client = new EventEmitter(), controller = new AbortController();

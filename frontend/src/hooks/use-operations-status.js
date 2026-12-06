@@ -1,49 +1,25 @@
-import { useEffect, useState } from 'react'
 import api from '@/services/api'
 import { OPERATIONS_STATUS_EVENT, OPERATIONS_STATUS_REFRESH_MS } from '@/lib/operations-status'
+import { useVisibilityPolledResource } from './use-visibility-polled-resource'
 
 const STATUS_DIKENAL = ['healthy', 'attention', 'failed']
+const muatStatus = () => api.get('/api/operations/status')
+const bacaHasil = (hasil) => (STATUS_DIKENAL.includes(hasil?.data?.status) ? hasil.data.status : undefined)
+const bacaPeristiwa = (event) => (STATUS_DIKENAL.includes(event.detail?.status) ? event.detail.status : undefined)
 
 /**
  * Status keseluruhan Monitoring Operasional untuk indikator header Super Admin.
- * Pola sama dengan usePersetujuanMenungguCount: paling sering satu permintaan
- * per refreshMs, hanya saat tab terlihat, dan status yang diumumkan halaman
- * Monitoring Operasional dipakai tanpa request tambahan. Bila gagal memuat,
- * status terakhir dipertahankan.
  */
 export function useOperationsStatus({ enabled = true, refreshMs = OPERATIONS_STATUS_REFRESH_MS } = {}) {
-    const [status, setStatus] = useState(null)
+    const status = useVisibilityPolledResource({
+        enabled,
+        refreshMs,
+        initialValue: null,
+        fetcher: muatStatus,
+        parseResult: bacaHasil,
+        eventName: OPERATIONS_STATUS_EVENT,
+        parseEvent: bacaPeristiwa,
+    })
 
-    useEffect(() => {
-        if (!enabled) return undefined
-        let aktif = true
-        let terakhir = -Infinity
-        const muat = () => {
-            if (document.visibilityState === 'hidden') return
-            if (Date.now() - terakhir < refreshMs) return
-            terakhir = Date.now()
-            Promise.resolve()
-                .then(() => api.get('/api/operations/status'))
-                .then((hasil) => { if (aktif && STATUS_DIKENAL.includes(hasil?.data?.status)) setStatus(hasil.data.status) })
-                .catch(() => { /* Indikator bukan jalur kritis: status terakhir dipertahankan, dicoba lagi pada siklus berikutnya. */ })
-        }
-        const terimaStatus = (event) => {
-            const nilai = event.detail?.status
-            if (!aktif || !STATUS_DIKENAL.includes(nilai)) return
-            terakhir = Date.now()
-            setStatus(nilai)
-        }
-        muat()
-        const timer = window.setInterval(muat, refreshMs)
-        document.addEventListener('visibilitychange', muat)
-        window.addEventListener(OPERATIONS_STATUS_EVENT, terimaStatus)
-        return () => {
-            aktif = false
-            window.clearInterval(timer)
-            document.removeEventListener('visibilitychange', muat)
-            window.removeEventListener(OPERATIONS_STATUS_EVENT, terimaStatus)
-        }
-    }, [enabled, refreshMs])
-
-    return { status: enabled ? status : null }
+    return { status }
 }

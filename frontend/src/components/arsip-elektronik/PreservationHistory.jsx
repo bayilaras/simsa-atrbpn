@@ -1,7 +1,6 @@
 import { useState, useEffect } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { format } from 'date-fns';
-import { id as idLocale } from 'date-fns/locale';
+import { formatTanggalPola } from '@/lib/format-tanggal';
 import { Loader2, History, User } from 'lucide-react';
 import { api } from '@/services/api';
 import { Button } from '@/components/ui/button';
@@ -17,7 +16,7 @@ export default function PreservationHistory({ arsipId, refreshVersion = 0 }) {
     useEffect(() => {
         let active = true;
         api.get(`/api/arsip-elektronik/${arsipId}/preservasi`).then(data => {
-            if (active) { setHistory(data); setError(''); }
+            if (active) { setHistory(Array.isArray(data) ? data : []); setError(''); }
         }).catch(err => { if (active) setError(err.message || 'Riwayat gagal dimuat'); })
             .finally(() => { if (active) setLoadedScope(scope); });
         return () => { active = false; };
@@ -65,9 +64,9 @@ export default function PreservationHistory({ arsipId, refreshVersion = 0 }) {
                             <div className="absolute -left-[9px] top-0 h-4 w-4 rounded-full bg-primary" />
                             <div className="space-y-2">
                                 <div className="flex items-center justify-between">
-                                    <h4 className="font-semibold text-sm capitalize">{item.action.replace('_', ' ')}</h4>
+                                    <h4 className="font-semibold text-sm capitalize">{(item.action || '-').replaceAll('_', ' ')}</h4>
                                     <span className="text-xs text-muted-foreground">
-                                        {format(new Date(item.performedAt), 'dd MMM yyyy HH:mm', { locale: idLocale })}
+                                        {formatTanggalPola(item.performedAt, 'dd MMM yyyy HH:mm')}
                                     </span>
                                 </div>
 

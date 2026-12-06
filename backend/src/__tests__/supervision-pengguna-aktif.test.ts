@@ -28,8 +28,10 @@ describe('Pengguna Paling Aktif', () => {
             await database.exec(`CREATE TABLE "${config.name}" (${columns})`);
         }
         await database.query(`INSERT INTO users (id, email, name) VALUES ($1, 'petugas@example.test', 'Petugas Arsip'), ($2, 'pembaca@example.test', 'Pembaca Surat')`, [PETUGAS, PEMBACA]);
+        // Gunakan cap waktu historis eksplisit (bukan DEFAULT now()) agar tidak pernah
+        // bertabrakan dengan jendela 7 hari uji WIB di bawah setelah 24 Des 2026.
         const tulis = (userId: string | null, action: string, times: number) => database.query(
-            `INSERT INTO audit_log (user_id, user_email, action, entity_type) SELECT $1, 'x@example.test', $2, 'user' FROM generate_series(1, $3)`,
+            `INSERT INTO audit_log (user_id, user_email, action, entity_type, created_at) SELECT $1, 'x@example.test', $2, 'user', '2026-06-01 12:00:00'::timestamp FROM generate_series(1, $3)`,
             [userId, action, times],
         );
         // Signing in and out many times is not work in the application.

@@ -8,6 +8,7 @@ import { createRequire } from 'node:module';
 import { parseNeonBackupOperation,appliedMigrations } from './neon-backup-core.mjs';
 import { runNeonBackup } from './neon-backup.mjs';
 import { makeBackupWorkspace } from './neon-backup-runtime.mjs';
+import { MAX_ARCHIVE_BYTES } from './local-backup-drill-core.mjs';
 import { authenticatedDatabaseBundle,restoreDatabaseProof } from './operations-recovery-database.mjs';
 import { restoreDeliveryProof } from './operations-recovery-delivery.mjs';
 import { seal,unseal,sha256,parseCopyTable,documentReferences,documentBudgetUsage,documentBudgetAnnotation,documentBudgetFailureMessage,documentBudgetFromEnvironment,DOCUMENT_BUDGET_SETTINGS,backupDocuments,restoreDocuments,privateBlobConfiguration } from './operations-recovery-documents.mjs';
@@ -71,6 +72,7 @@ export async function runRecovery(environment){
   output=required(environment,'OPERATIONS_RECOVERY_DELIVERY');
   check([pgBin,parent,output].every(isAbsolute),'ABSOLUTE_RECOVERY_PATHS_REQUIRED');
   const passphrase=required(environment,'BACKUP_ENCRYPTION_PASSPHRASE');check(passphrase.length>=32,'BACKUP_PASSPHRASE_TOO_SHORT');
+  check(new Set(passphrase).size>=10,'BACKUP_PASSPHRASE_LOW_ENTROPY');
   const {token}=privateBlobConfiguration(environment);
   const {limits,error:invalidDocumentBudget}=deferredDocumentBudget(environment);
   await mkdir(output,{mode:0o700});
@@ -79,6 +81,10 @@ export async function runRecovery(environment){
   const workspace=await makeBackupWorkspace(pgBin,join(parent,'verification'));
   stage='authenticate_database';plain=await authenticatedDatabaseBundle(backup,workspace);
   report.sourceSnapshotAt=plain.body.snapshot_at;report.archiveSha256=sha256(plain.archive);report.migrations=appliedMigrations(plain.body).length;report.backup.databaseVerified=true;
+  const archiveBytes=plain.archive.length;
+  const archiveUtilizationPercent=Math.round((archiveBytes/MAX_ARCHIVE_BYTES)*1000)/10;
+  report.databaseArchiveBudget={archiveBytes,maxArchiveBytes:MAX_ARCHIVE_BYTES,utilizationPercent:archiveUtilizationPercent,warning:archiveBytes>=Math.floor(MAX_ARCHIVE_BYTES*0.75)};
+  if(report.databaseArchiveBudget.warning&&environment.GITHUB_ACTIONS==='true'){console.log(`::warning::Database backup archive reached ${archiveUtilizationPercent}% of the ${Math.round(MAX_ARCHIVE_BYTES/(1024*1024))} MiB cap; plan streaming dump migration.`);}
   // Persist encrypted database and recoverable wrapped keys before later phases,
   // so a failed document fetch/restore cannot erase a valid database capture.
   documentKey=randomBytes(32);targetKey=randomBytes(32);

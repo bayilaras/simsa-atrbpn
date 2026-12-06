@@ -15,15 +15,19 @@ import {
 import { usePaginatedResource } from '@/hooks/use-paginated-resource';
 import { useDebouncedValue } from '@/hooks/use-debounced-value';
 import { ResourcePagination } from '@/components/ResourcePagination';
+import { TableSkeleton } from '@/components/skeletons';
 import { autentikasiService } from '@/services/autentikasi.service';
 import { useToast } from "@/hooks/use-toast";
 import { Badge } from '@/components/ui/badge';
+import { formatTanggalPola } from '@/lib/format-tanggal';
 import { unduhBlob } from '@/lib/unduh-blob';
+import { pesanGalat } from '@/lib/pesan-galat';
 
 const PAGE_SIZE = 20;
 
 export default function AutentikasiIndex() {
     const [searchTerm, setSearchTerm] = useState('');
+    const [downloadingId, setDownloadingId] = useState(null);
     const search = useDebouncedValue(searchTerm.trim(), 300);
     const { toast } = useToast();
 
@@ -38,15 +42,18 @@ export default function AutentikasiIndex() {
     const { rows: currentData, page: currentPage, loading, error } = resource;
 
     const handleDownload = async (id) => {
+        setDownloadingId(id);
         try {
             const pdf = await autentikasiService.getPdf(id);
             unduhBlob(pdf, `berita-acara-autentikasi-${id}.pdf`);
-        } catch {
+        } catch (error) {
             toast({
                 title: "Gagal",
-                description: "Gagal mengunduh dokumen",
+                description: pesanGalat(error, "Gagal mengunduh dokumen"),
                 variant: "destructive"
             });
+        } finally {
+            setDownloadingId(null);
         }
     };
 
@@ -62,20 +69,20 @@ export default function AutentikasiIndex() {
                         Kelola Berita Acara Autentikasi Arsip Hasil Alih Media
                     </p>
                 </div>
-                <Link to="/autentikasi/create">
-                    <Button>
-                        <Plus className="mr-2 h-4 w-4" />
+                <Button asChild>
+                    <Link to="/autentikasi/create">
+                        <Plus className="mr-2 h-4 w-4" aria-hidden="true" />
                         Buat Autentikasi Baru
-                    </Button>
-                </Link>
+                    </Link>
+                </Button>
             </div>
 
             <Card>
                 <CardHeader>
                     <div className="flex flex-wrap items-center justify-between gap-3">
                         <CardTitle>Daftar Autentikasi</CardTitle>
-                        <div className="relative w-72">
-                            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                        <div className="relative w-full sm:w-72">
+                            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
                             <Input
                                 aria-label="Cari nomor berita acara"
                                 placeholder="Cari nomor berita acara..."
@@ -88,9 +95,7 @@ export default function AutentikasiIndex() {
                 </CardHeader>
                 <CardContent>
                     {loading ? (
-                        <div className="flex justify-center py-8">
-                            <Loader2 className="h-8 w-8 animate-spin text-primary" />
-                        </div>
+                        <TableSkeleton columns={7} rows={5} />
                     ) : error ? null : (
                         <>
                             <Table responsive>
@@ -109,7 +114,7 @@ export default function AutentikasiIndex() {
                                     {currentData.length === 0 ? (
                                         <TableRow>
                                             <TableCell colSpan={7} className="text-center py-8 text-muted-foreground">
-                                                Belum ada data autentikasi
+                                                {search ? 'Tidak ada berita acara autentikasi yang cocok dengan pencarian.' : 'Belum ada data autentikasi'}
                                             </TableCell>
                                         </TableRow>
                                     ) : (
@@ -118,9 +123,7 @@ export default function AutentikasiIndex() {
                                                 <TableCell data-label="No.">{(currentPage - 1) * PAGE_SIZE + index + 1}</TableCell>
                                                 <TableCell data-label="Nomor Berita Acara" className="font-medium">{item.nomorBeritaAcara}</TableCell>
                                                 <TableCell data-label="Tanggal">
-                                                    {new Date(item.tanggalAutentikasi).toLocaleDateString('id-ID', {
-                                                        day: 'numeric', month: 'long', year: 'numeric'
-                                                    })}
+                                                    {formatTanggalPola(item.tanggalAutentikasi, 'd MMMM yyyy')}
                                                 </TableCell>
                                                 <TableCell data-label="Kegiatan">{item.kegiatan}</TableCell>
                                                 <TableCell data-label="Jumlah Arsip">
@@ -133,10 +136,13 @@ export default function AutentikasiIndex() {
                                                     <Button
                                                         variant="ghost"
                                                         size="sm"
+                                                        disabled={downloadingId === item.id}
                                                         onClick={() => handleDownload(item.id)}
                                                     >
-                                                        <Download className="h-4 w-4 mr-2" />
-                                                        Unduh BA
+                                                        {downloadingId === item.id
+                                                            ? <Loader2 className="h-4 w-4 mr-2 animate-spin" aria-hidden="true" />
+                                                            : <Download className="h-4 w-4 mr-2" aria-hidden="true" />}
+                                                        {downloadingId === item.id ? 'Mengunduh...' : 'Unduh BA'}
                                                     </Button>
                                                 </TableCell>
                                             </TableRow>

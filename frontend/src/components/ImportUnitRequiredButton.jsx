@@ -13,7 +13,7 @@ export default function ImportUnitRequiredButton({ className, children }) {
             {children}
         </button>
         <span id={hintId} role="tooltip"
-            className="pointer-events-none absolute left-0 top-full z-20 mt-1 hidden whitespace-nowrap rounded-md border bg-popover px-2 py-1 text-xs text-popover-foreground shadow-md peer-hover:block peer-focus:block">
+            className="pointer-events-none absolute left-0 top-full z-20 mt-1 hidden w-max max-w-[calc(100vw-2rem)] whitespace-normal rounded-md border bg-popover px-2 py-1 text-xs text-popover-foreground shadow-md peer-hover:block peer-focus:block">
             {IMPORT_UNIT_REQUIRED}
         </span>
     </span>

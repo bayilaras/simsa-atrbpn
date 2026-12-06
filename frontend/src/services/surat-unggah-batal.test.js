@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 // Unggah berkas surat dapat dibatalkan: sinyal pembatal diteruskan ke unggahan,
 // dan surat tidak dikirim ke server bila pembatalan datang tepat saat unggahan
@@ -23,6 +23,7 @@ beforeEach(() => {
     mocks.post.mockResolvedValue({ data: { id: 'baru' } })
     mocks.put.mockResolvedValue({ data: { id: 'lama' } })
 })
+afterEach(() => vi.restoreAllMocks())
 
 describe.each([
     ['surat masuk', suratMasukService, 'surat-masuk'],

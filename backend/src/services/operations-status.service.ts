@@ -1,6 +1,7 @@
 import { get } from '@vercel/blob';
 import type { QueryConfig } from 'pg';
 import { pool } from '../config/database.js';
+import { buildCloudPlatformConfig } from '../config/cloud-platform.js';
 import { getReadiness } from './readiness.service.js';
 
 export const RECOVERY_STATUS_PATH = 'operations/recovery-status-v1.json';
@@ -94,7 +95,8 @@ export function buildOperationsStatus(input: { now: number; readiness: unknown; 
 }
 
 async function readRecoveryEvidence() {
-    if (process.env.OBJECT_STORAGE_PROVIDER !== 'vercel-blob' || !process.env.BLOB_READ_WRITE_TOKEN) return null;
+    const cloudConfig = buildCloudPlatformConfig();
+    if (cloudConfig.storageProvider !== 'vercel-blob' || !process.env.BLOB_READ_WRITE_TOKEN) return null;
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 5000);
     try {

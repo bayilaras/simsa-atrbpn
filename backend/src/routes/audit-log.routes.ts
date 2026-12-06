@@ -11,6 +11,7 @@ import { ExportCompletenessError } from '../services/export-completeness.js';
 import { excelDariTabel, JENIS_KONTEN, SaringanEksporTidakSah } from '../services/export-tabel';
 import { validateQuery } from '../middlewares/validate.middleware.js';
 import { auditLogQuerySchema } from '../validators/daftar-query.schemas.js';
+import { publicErrorResponse, publicErrorStatus } from '../utils/public-error.js';
 
 const log = createLogger('AuditLogRoutes');
 
@@ -82,7 +83,7 @@ router.get('/', validateQuery(auditLogQuerySchema), async (req: Request, res: Re
         res.json({ success: true, ...result });
     } catch (error) {
         log.error({ err: error }, 'List audit logs error:');
-        res.status(500).json({ error: 'Internal server error', message: 'Terjadi kesalahan pada server.' });
+        res.status(publicErrorStatus(error)).json(publicErrorResponse(error, res.locals?.requestId));
     }
 });
 
@@ -145,19 +146,26 @@ router.get('/export/excel', exportLimiter, async (req: AuthRequest, res: Respons
             return;
         }
         log.error({ err: error }, 'Export audit logs error:');
-        res.status(500).json({ error: 'Gagal mengekspor audit log. Silakan coba lagi.' });
+        res.status(publicErrorStatus(error)).json(publicErrorResponse(error, res.locals?.requestId));
     }
 });
+
+const POLA_UUID_AUDIT = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const POLA_ENTITY_TYPE = /^[a-z0-9_]{2,50}$/;
 
 router.get('/:entityType/:entityId', async (req: Request, res: Response) => {
     try {
         const entityType = req.params.entityType as string;
         const entityId = req.params.entityId as string;
+        if (!POLA_ENTITY_TYPE.test(entityType) || !POLA_UUID_AUDIT.test(entityId)) {
+            res.status(400).json({ success: false, error: 'Parameter riwayat entitas tidak valid.' });
+            return;
+        }
         const history = await auditLogService.getEntityHistory(entityType, entityId);
         res.json({ success: true, data: history });
     } catch (error) {
         log.error({ err: error }, 'Get entity history error:');
-        res.status(500).json({ error: 'Internal server error', message: 'Terjadi kesalahan pada server.' });
+        res.status(publicErrorStatus(error)).json(publicErrorResponse(error, res.locals?.requestId));
     }
 });
 

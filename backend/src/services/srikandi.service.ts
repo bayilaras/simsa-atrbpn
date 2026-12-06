@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import {
     and,
+    asc,
     desc,
     eq,
     inArray,
@@ -141,6 +142,31 @@ export function planSrikandiFailure(
 // pihak, dan apa pun yang ditambahkan producer kelak) ikut disamarkan.
 const PAYLOAD_TANPA_ISI = ['profile', 'lifecycleState', 'direction', 'occurredAt'];
 const RECORD_TANPA_ISI = ['id', 'unitKerjaId'];
+const MAX_STORED_RESPONSE_BYTES = 32 * 1024;
+
+function boundStoredResponsePayload(
+    payload: Record<string, unknown> | null | undefined,
+): Record<string, unknown> | null {
+    if (!payload) return null;
+    const serialized = JSON.stringify(payload);
+    if (Buffer.byteLength(serialized, 'utf8') <= MAX_STORED_RESPONSE_BYTES) {
+        return payload;
+    }
+    return {
+        truncated: true,
+        byteLength: Buffer.byteLength(serialized, 'utf8'),
+        preview: serialized.slice(0, 4_096),
+    };
+}
+
+function sanitizeFailureResponsePayload(error: SrikandiDeliveryError): Record<string, unknown> | null {
+    if (!error.responsePayload && error.httpStatus == null) return null;
+    return {
+        httpStatus: error.httpStatus ?? null,
+        retryable: error.retryable,
+        sanitized: true,
+    };
+}
 
 function pilihKunci(source: unknown, keys: string[]): Record<string, unknown> | null {
     if (!source || typeof source !== 'object' || Array.isArray(source)) return null;
@@ -441,7 +467,7 @@ export class SrikandiService {
                     status: 'succeeded',
                     remoteId: acknowledgment.remoteId,
                     lastHttpStatus: acknowledgment.httpStatus,
-                    responsePayload: acknowledgment.responsePayload,
+                    responsePayload: boundStoredResponsePayload(acknowledgment.responsePayload),
                     officialResponseAt: acknowledgment.receivedAt,
                     succeededAt: now,
                     nextAttemptAt: null,
@@ -500,7 +526,7 @@ export class SrikandiService {
                     deadLetteredAt: retry ? null : now,
                     lastError: error.message.slice(0, 4_000),
                     lastHttpStatus: error.httpStatus || null,
-                    responsePayload: error.responsePayload || null,
+                    responsePayload: sanitizeFailureResponsePayload(error),
                     lockToken: null,
                     leaseExpiresAt: null,
                     updatedAt: now,
@@ -633,10 +659,12 @@ export class SrikandiService {
         unitScope: RecordUnitScope,
         limit: number,
         actorUserId?: string,
+        signal?: AbortSignal,
     ): Promise<SrikandiDispatchResult[]> {
         if (!this.config.enabled || !this.config.ready) {
             throw new SrikandiIntegrationUnavailableError();
         }
+        if (signal?.aborted) return [];
 
         const now = new Date();
         const boundedLimit = Math.min(50, Math.max(1, limit));
@@ -650,15 +678,20 @@ export class SrikandiService {
                 or(isNull(srikandiOutbox.leaseExpiresAt), lte(srikandiOutbox.leaseExpiresAt, now)),
             ),
         )!;
+        const scanLimit = Math.min(200, boundedLimit * 4);
         const rows = await this.database
             .select({ id: srikandiOutbox.id })
             .from(srikandiOutbox)
             .where(and(...scopedConditions(unitScope), due))
-            .orderBy(srikandiOutbox.nextAttemptAt)
-            .limit(boundedLimit);
+            .orderBy(
+                asc(sql`coalesce(${srikandiOutbox.nextAttemptAt}, ${srikandiOutbox.leaseExpiresAt}, ${srikandiOutbox.createdAt})`),
+                asc(srikandiOutbox.createdAt),
+            )
+            .limit(scanLimit);
 
         const results: SrikandiDispatchResult[] = [];
         for (const row of rows) {
+            if (signal?.aborted || results.length >= boundedLimit) break;
             try {
                 const result = await this.dispatchOne(row.id, unitScope, actorUserId);
                 if (result) results.push(result);

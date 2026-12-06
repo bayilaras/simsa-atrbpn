@@ -1,11 +1,12 @@
 import { AppError, ValidationError, ConflictError } from '../utils/errors';
 import { db } from '../config/database';
-import { archiveLending, arsip, storageLocations, users } from '../db/schema';
-import { eq, and, desc, sql, lt, inArray, or, ilike, gte, type SQL } from 'drizzle-orm';
+import { archiveLending, arsip, recordAccessGrants, storageLocations, users } from '../db/schema';
+import { eq, and, desc, sql, lt, inArray, or, ilike, gte, gt, type SQL } from 'drizzle-orm';
 import type { RecordUnitScope } from '../utils/record-unit-scope.js';
 import auditLogService, { type CriticalAuditContext } from './audit-log.service.js';
 import { jakartaDate, selisihHariKalender } from '../utils/jakarta-date.js';
 import { klasifikasiInSql, normalizeSecurityClassification } from './access/visibility-spec.js';
+import { requiresExplicitAccessGrant } from './record-access.service.js';
 import {
     BATAS_RIWAYAT_PINJAM_ARSIP,
     PESAN_JATUH_TEMPO_LAMPAU,
@@ -138,7 +139,6 @@ export class ArchiveLendingService {
                 borrower: {
                     id: users.id,
                     name: users.name,
-                    email: users.email,
                 },
                 arsip: { id: arsip.id, noArsip: arsip.nomorBerkas, nomorBerkas: arsip.nomorBerkas, uraianBerkas: arsip.uraianBerkas },
                 storageLocation: { id: storageLocations.id, code: storageLocations.code, name: storageLocations.name },
@@ -308,6 +308,7 @@ export class ArchiveLendingService {
         }
 
         return await db.transaction(async (tx: any) => {
+            const actorUserId = auditContext?.userId || data.createdBy || data.borrowerId;
             // Check if already borrowed
             if (data.lendingType === 'arsip' && data.arsipId) {
                 const [existingArsip] = await tx
@@ -315,6 +316,9 @@ export class ArchiveLendingService {
                         id: arsip.id,
                         lendingStatus: arsip.lendingStatus,
                         klasifikasiKeamanan: arsip.klasifikasiKeamanan,
+                        disposalStatus: arsip.disposalStatus,
+                        legalHold: arsip.legalHold,
+                        storageLocationId: arsip.storageLocationId,
                     })
                     .from(arsip)
                     .where(and(
@@ -324,14 +328,52 @@ export class ArchiveLendingService {
                     .limit(1)
                     .for('update');
 
-                // Arsip di atas kelas pemanggil dijawab sama dengan arsip yang
-                // tidak ada, seperti daftar arsip dan daftar Peminjaman.
-                const classification = normalizeSecurityClassification(existingArsip?.klasifikasiKeamanan);
-                if (!existingArsip || !securityClassifications.includes(classification)) {
+                // Arsip di atas plafon peran pemanggil dijawab sama dengan arsip yang
+                // tidak ada, kecuali pemanggil memegang grant aktif atas arsip tersebut.
+                if (!existingArsip) {
                     throw new AppError('Arsip tidak ditemukan.', 404);
+                }
+                const classification = normalizeSecurityClassification(existingArsip.klasifikasiKeamanan);
+                if (!securityClassifications.includes(classification)) {
+                    if (!actorUserId || !requiresExplicitAccessGrant(classification)) {
+                        throw new AppError('Arsip tidak ditemukan.', 404);
+                    }
+                    const [grant] = await tx
+                        .select({ id: recordAccessGrants.id })
+                        .from(recordAccessGrants)
+                        .where(and(
+                            eq(recordAccessGrants.entityType, 'arsip'),
+                            eq(recordAccessGrants.entityId, existingArsip.id),
+                            eq(recordAccessGrants.unitKerjaId, unitKerjaId),
+                            eq(recordAccessGrants.targetUserId, actorUserId),
+                            eq(recordAccessGrants.requiredClassification, classification),
+                            eq(recordAccessGrants.accessMode, 'manage'),
+                            eq(recordAccessGrants.status, 'approved'),
+                            gt(recordAccessGrants.expiresAt, new Date()),
+                        ))
+                        .limit(1);
+                    if (!grant) {
+                        throw new AppError('Arsip tidak ditemukan.', 404);
+                    }
+                }
+                if (existingArsip.disposalStatus === 'executed' || existingArsip.legalHold === true) {
+                    throw new ConflictError('Arsip telah disusutkan atau sedang dalam penahanan hukum sehingga tidak dapat dipinjam.');
                 }
                 if (existingArsip.lendingStatus === 'borrowed') {
                     throw new ConflictError('Arsip ini sedang dipinjam.');
+                }
+                if (existingArsip.storageLocationId) {
+                    const [openParentBox] = await tx
+                        .select({ id: archiveLending.id })
+                        .from(archiveLending)
+                        .where(and(
+                            eq(archiveLending.storageLocationId, existingArsip.storageLocationId),
+                            inArray(archiveLending.status, ['borrowed', 'overdue']),
+                        ))
+                        .limit(1);
+                    if (openParentBox) {
+                        throw new ConflictError('Box penyimpanan arsip ini sedang dipinjam.');
+                    }
                 }
             }
 
@@ -364,6 +406,30 @@ export class ArchiveLendingService {
 
                 if (openBoxLending) {
                     throw new ConflictError('Box ini sedang dipinjam.');
+                }
+
+                const boxArchives = await tx
+                    .select({
+                        id: arsip.id,
+                        lendingStatus: arsip.lendingStatus,
+                        klasifikasiKeamanan: arsip.klasifikasiKeamanan,
+                        disposalStatus: arsip.disposalStatus,
+                        legalHold: arsip.legalHold,
+                    })
+                    .from(arsip)
+                    .where(and(
+                        eq(arsip.storageLocationId, data.storageLocationId),
+                        eq(arsip.unitKerjaId, unitKerjaId),
+                    ))
+                    .for('update');
+
+                for (const item of boxArchives) {
+                    if (item.disposalStatus === 'executed' || item.legalHold === true) {
+                        throw new ConflictError('Sebagian arsip di dalam box telah disusutkan atau sedang ditahan sehingga box tidak dapat dipinjam.');
+                    }
+                    if (item.lendingStatus === 'borrowed') {
+                        throw new ConflictError('Sebagian arsip di dalam box sedang dipinjam secara terpisah.');
+                    }
                 }
             }
 
@@ -595,7 +661,6 @@ export class ArchiveLendingService {
                 borrower: {
                     id: users.id,
                     name: users.name,
-                    email: users.email,
                 },
                 arsip: { id: arsip.id, noArsip: arsip.nomorBerkas, nomorBerkas: arsip.nomorBerkas, uraianBerkas: arsip.uraianBerkas },
                 storageLocation: { id: storageLocations.id, code: storageLocations.code, name: storageLocations.name },
@@ -610,7 +675,8 @@ export class ArchiveLendingService {
                 inArray(archiveLending.status, ['borrowed', 'overdue']),
                 lt(archiveLending.dueDate, todayStr),
             ))
-            .orderBy(archiveLending.dueDate);
+            .orderBy(archiveLending.dueDate)
+            .limit(500);
 
         // Keep GET side-effect free. The response derives overdue state from
         // dueDate, while an explicit job may persist status separately.

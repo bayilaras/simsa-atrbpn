@@ -246,7 +246,7 @@ export const berkasService = {
             if (!(await this.unitDalamJangkauanBerkas(tx, rangkaianId)).includes(input.unitPengolahId)) {
                 throw new AppError('Disposisikan dulu ke unit ini', 422);
             }
-            const [klasifikasi] = rowsOf(await tx.execute(sql`SELECT id FROM klasifikasi_arsip WHERE id = ${input.klasifikasiItemId}`));
+            const [klasifikasi] = rowsOf(await tx.execute(sql`SELECT id FROM klasifikasi_arsip WHERE id = ${input.klasifikasiItemId} AND is_active IS TRUE AND is_selectable IS TRUE`));
             if (!klasifikasi) throw new AppError('Klasifikasi berkas tidak ditemukan', 422);
             const aksesBaru = await this.aksesBaru(tx, rangkaianId, [input.unitPengolahId]);
             const [updated] = rowsOf<Record<string, unknown>>(await tx.execute(sql`UPDATE rangkaian_surat

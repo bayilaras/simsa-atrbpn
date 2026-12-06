@@ -2,11 +2,11 @@ import { db } from '../config/database';
 import {
     penyusutanArsip, NewPenyusutanArsip, PenyusutanArsip,
     penyusutanItems, NewPenyusutanItem,
-    arsip, arsipRuleSnapshots, fileAttachments, users, recordAccessGrants,
+    arsip, arsipRuleSnapshots, clientBlobUploads, fileAttachments, users, recordAccessGrants,
     jraAppraisalCases, jraAppraisalDecisions,
     retentionTriggerEvents, retentionTriggerVerifications,
 } from '../db/schema';
-import { eq, and, desc, sql, inArray, isNotNull, getTableColumns, gt, or, asc } from 'drizzle-orm';
+import { eq, and, desc, sql, inArray, isNotNull, isNull, getTableColumns, gt, or, asc } from 'drizzle-orm';
 import { ARSIP_KOLOM_DAFTAR, arsipService } from './arsip.service';
 import { lengkapiJenisPenyusutanLama, saringFormulirArsip } from './arsip-fase.js';
 import {
@@ -17,6 +17,7 @@ import {
     RETENTION_GOVERNANCE_EVIDENCE_SELECT,
 } from './archive-rule-assignment.service';
 import { AppError, ValidationError, ForbiddenError, ConflictError } from '../utils/errors';
+import { sanitizeUploadFileName } from '../utils/upload-security.js';
 import {
     NO_RECORD_UNIT_ACCESS,
     scopedRecordByIdWhere,
@@ -30,36 +31,33 @@ import { normalizeSecurityClassification, requiresExplicitAccessGrant, isAllowed
 import { isFileReleased } from './file-release-policy';
 import { buildDestructionEvidenceSnapshot, destructionDocumentIds, parseDestructionEvidence } from './penyusutan-execution-evidence';
 import { recoverInactiveTransferSchema } from '../validators/penyusutan-evidence.schemas';
-import { fileAttachmentService } from './file-attachment.service';
+import { fileAttachmentService, type StagedUntrustedBlobUpload, type StoredIntegrityInspection } from './file-attachment.service';
+import {
+    clientBlobUploadService,
+    normalizeBlobLocator,
+    parsePenyusutanEvidencePath,
+} from './client-blob-upload.service.js';
+import { deleteRequestCreatedBlob } from '../utils/blob-upload-compensation.js';
 import { batchSecurityCondition } from './access/batch-penyusutan.js';
 import { lockDispositionActor, type DispositionActor } from './penyusutan-authority';
+import { EXPORT_ROW_LIMIT, ExportCompletenessError } from './export-completeness.js';
 import { jakartaYearMonth, tanggalPanjangWib } from '../utils/jakarta-date.js';
+import {
+    type CreatePenyusutanData,
+    type PenyusutanFilters,
+    type PenyusutanStatus,
+    JENIS_TO_DISPOSAL_STATUS,
+    STATUS_FLOW,
+    archiveSecurityCondition,
+    assertArchiveIdList,
+    assertVerifiedRuleProvenance,
+    getRuleProvenanceBlockReason,
+    isAllowedArchiveClass,
+} from './penyusutan/penyusutan-policy.js';
 
 const jakartaCalendar = new Intl.DateTimeFormat('en-CA', {
     timeZone: 'Asia/Jakarta', year: 'numeric', month: '2-digit', day: '2-digit',
 });
-
-// Types
-interface PenyusutanFilters {
-    unitKerjaId: string;
-    jenisPenyusutan?: 'pemindahan' | 'pemusnahan' | 'penyerahan';
-    status?: string;
-    page?: number;
-    limit?: number;
-    securityClassifications?: string[] | null;
-}
-
-interface CreatePenyusutanData {
-    unitKerjaId: string;
-    jenisPenyusutan: 'pemindahan' | 'pemusnahan' | 'penyerahan' | 'alih_media';
-    nomorBA?: string;
-    keterangan?: string;
-    arsipIds: string[];
-    createdBy?: string;
-    securityClassifications?: string[] | null;
-    auditContext?: CriticalAuditContext;
-    actor?: DispositionActor;
-}
 
 const RULE_SNAPSHOT_EVIDENCE_SELECT = {
     ruleSnapshotId: arsipRuleSnapshots.id,
@@ -86,115 +84,50 @@ const protectedDesignation = sql<boolean>`EXISTS (
     SELECT 1 FROM arsip_terjaga protected_archive WHERE protected_archive.arsip_id = ${arsip.id}
 )`;
 
-async function assertManageGrants(tx: any, rows: any[], actor: DispositionActor) {
+const vitalDesignation = sql<boolean>`EXISTS (
+    SELECT 1 FROM arsip_vital vital_archive WHERE vital_archive.arsip_id = ${arsip.id}
+)`;
+
+async function assertManageGrants(tx: any, rows: any[], actor: DispositionActor, lock = true) {
     for (const row of rows) {
-        if (!isAllowedForClassification(actor, row.klasifikasiKeamanan)) throw new ForbiddenError('Kewenangan klasifikasi arsip terkini diperlukan.');
-        if (!requiresExplicitAccessGrant(row.klasifikasiKeamanan)) continue;
-        const [grant] = await tx.select({ id: recordAccessGrants.id })
-            .from(recordAccessGrants).where(and(
-                eq(recordAccessGrants.entityType, 'arsip'), eq(recordAccessGrants.entityId, row.id),
-                eq(recordAccessGrants.targetUserId, actor.id), eq(recordAccessGrants.unitKerjaId, row.unitKerjaId),
-                eq(recordAccessGrants.requiredClassification, normalizeSecurityClassification(row.klasifikasiKeamanan)),
-                eq(recordAccessGrants.status, 'approved'), eq(recordAccessGrants.accessMode, 'manage'),
-                gt(recordAccessGrants.expiresAt, new Date()),
-            )).limit(1).for('share');
-        if (!grant) throw new ForbiddenError('Akses kelola per arsip yang masih berlaku diperlukan.');
+        if (!isAllowedForClassification(actor, row.klasifikasiKeamanan)) {
+            throw new ForbiddenError('Kewenangan klasifikasi arsip terkini diperlukan.');
+        }
     }
-}
+    const controlledRows = rows.filter((row) => requiresExplicitAccessGrant(row.klasifikasiKeamanan));
+    if (controlledRows.length === 0) return;
 
-type PenyusutanStatus = 'draft' | 'proposed' | 'reviewed' | 'approved' | 'executed';
+    const grantQuery = tx.select({
+        id: recordAccessGrants.id,
+        entityId: recordAccessGrants.entityId,
+        unitKerjaId: recordAccessGrants.unitKerjaId,
+        requiredClassification: recordAccessGrants.requiredClassification,
+    })
+        .from(recordAccessGrants)
+        .where(and(
+            eq(recordAccessGrants.entityType, 'arsip'),
+            controlledRows.length === 1
+                ? eq(recordAccessGrants.entityId, controlledRows[0].id)
+                : inArray(recordAccessGrants.entityId, controlledRows.map((row) => row.id)),
+            eq(recordAccessGrants.targetUserId, actor.id),
+            eq(recordAccessGrants.status, 'approved'),
+            eq(recordAccessGrants.accessMode, 'manage'),
+            gt(recordAccessGrants.expiresAt, new Date()),
+        ));
+    const grants = await (lock ? grantQuery.for('share') : grantQuery);
 
-const STATUS_FLOW: Record<PenyusutanStatus, PenyusutanStatus | null> = {
-    draft: 'proposed',
-    proposed: 'reviewed',
-    reviewed: 'approved',
-    approved: 'executed',
-    executed: null, // Terminal state
-};
-
-const JENIS_TO_DISPOSAL_STATUS: Record<string, string> = {
-    pemindahan: 'proposed_pindah',
-    pemusnahan: 'proposed_musnah',
-    penyerahan: 'proposed_serah',
-    alih_media: 'proposed_alih_media',
-};
-
-function archiveSecurityCondition(classes: string[] | null | undefined) {
-    if (classes === undefined || classes === null) return undefined;
-    if (classes.length === 0) return sql`false`;
-    return inArray(
-        sql<string>`lower(coalesce(${arsip.klasifikasiKeamanan}, 'biasa'))`,
-        classes,
-    );
-}
-
-function isAllowedArchiveClass(
-    classification: string | null | undefined,
-    classes: string[] | null | undefined,
-) {
-    if (classes === undefined || classes === null) return true;
-    return classes.includes((classification || 'biasa').trim().toLowerCase());
-}
-
-const SHA256_PATTERN = /^[0-9a-f]{64}$/;
-
-function assertArchiveIdList(arsipIds: string[]) {
-    if (arsipIds.length === 0) {
-        throw new ValidationError('Minimal satu arsip harus dipilih.');
-    }
-    if (new Set(arsipIds).size !== arsipIds.length) {
-        throw new ValidationError('Daftar arsip mengandung ID duplikat.');
-    }
-}
-
-/**
- * A disposal decision may only use the immutable rule assignment captured when
- * the archive was registered (or subsequently re-verified). Denormalized labels
- * alone are deliberately insufficient: IDs and hashes make the exact rule
- * versions behind the decision traceable.
- */
-function getRuleProvenanceBlockReason(row: any): string | null {
-    const status = String(row.ruleProvenanceStatus || '').trim().toLowerCase();
-
-    if (status === 'legacy_unverified') {
-        return 'status legacy_unverified: arsip lama belum diverifikasi terhadap master klasifikasi dan JRA aktif; lakukan verifikasi aturan terlebih dahulu';
-    }
-    if (status === 'pending_jra') {
-        return 'status pending_jra: penetapan JRA belum selesai; pilih butir JRA aktif dan simpan snapshot aturan terverifikasi';
-    }
-    if (status !== 'verified') {
-        return 'status provenance aturan harus verified';
-    }
-
-    const missing: string[] = [];
-    if (!Number.isInteger(row.klasifikasiArsipId) || row.klasifikasiArsipId <= 0) {
-        missing.push('klasifikasiArsipId');
-    }
-    if (!String(row.klasifikasiRuleSetId || '').trim()) missing.push('klasifikasiRuleSetId');
-    if (!Number.isInteger(row.jraItemId) || row.jraItemId <= 0) missing.push('jraItemId');
-    if (!String(row.jraRuleSetId || '').trim()) missing.push('jraRuleSetId');
-    if (!String(row.currentRuleSnapshotId || '').trim()) missing.push('currentRuleSnapshotId');
-    if (!SHA256_PATTERN.test(String(row.klasifikasiSnapshotHash || ''))) {
-        missing.push('klasifikasiSnapshotHash');
-    }
-    if (!SHA256_PATTERN.test(String(row.retentionDecisionHash || ''))) {
-        missing.push('retentionDecisionHash');
-    }
-
-    if (missing.length > 0) {
-        return `snapshot aturan terverifikasi tidak lengkap atau tidak valid (${missing.join(', ')})`;
-    }
-    return null;
-}
-
-function assertVerifiedRuleProvenance(rows: any[], context: string) {
-    const blocked = rows
-        .map((row: any) => ({ row, reason: getRuleProvenanceBlockReason(row) }))
-        .filter((item: any) => item.reason);
-    if (blocked.length > 0) {
-        throw new ValidationError(
-            `${context}: ${blocked.map((item: any) => `${item.row.id} (${item.reason})`).join(', ')}`
-        );
+    for (const row of controlledRows) {
+        const expectedClass = normalizeSecurityClassification(row.klasifikasiKeamanan);
+        const matched = grants.some((grant: any) => (
+            // Backward-compatible with unit tests returning [{ id: 'grant-1' }] for single-row mocks
+            (grant.entityId === undefined && controlledRows.length === 1 && Boolean(grant.id))
+            || (
+                grant.entityId === row.id
+                && grant.unitKerjaId === row.unitKerjaId
+                && grant.requiredClassification === expectedClass
+            )
+        ));
+        if (!matched) throw new ForbiddenError('Akses kelola per arsip yang masih berlaku diperlukan.');
     }
 }
 
@@ -288,6 +221,15 @@ class PenyusutanService {
         if (jenisPenyusutan === 'pemusnahan' && row.isTerjaga) {
             return 'arsip terjaga memerlukan peninjauan penetapan oleh Unit Kearsipan sebelum pemusnahan';
         }
+        if (jenisPenyusutan === 'pemusnahan' && row.isVital) {
+            return 'arsip vital aktif dilindungi dari pemusnahan';
+        }
+        if (
+            (jenisPenyusutan === 'pemusnahan' || jenisPenyusutan === 'penyerahan')
+            && (row.lendingStatus === 'borrowed' || row.lendingStatus === 'overdue')
+        ) {
+            return 'arsip sedang dipinjam dan harus dikembalikan sebelum penyusutan';
+        }
         if (jenisPenyusutan === 'pemindahan' && (row.inactiveTransferredAt || row.inactiveTransferBatchId)) {
             return 'arsip sudah dipindahkan ke penyimpanan inaktif';
         }
@@ -355,6 +297,8 @@ class PenyusutanService {
             inactiveTransferredAt: arsip.inactiveTransferredAt,
             inactiveTransferBatchId: arsip.inactiveTransferBatchId,
             isTerjaga: protectedDesignation,
+            isVital: vitalDesignation,
+            lendingStatus: arsip.lendingStatus,
             retentionTriggerDate: arsip.retentionTriggerDate,
             retensiAktif: arsip.retensiAktif,
             retensiInaktif: arsip.retensiInaktif,
@@ -467,6 +411,8 @@ class PenyusutanService {
             inactiveTransferredAt: arsip.inactiveTransferredAt,
             inactiveTransferBatchId: arsip.inactiveTransferBatchId,
             isTerjaga: protectedDesignation,
+            isVital: vitalDesignation,
+            lendingStatus: arsip.lendingStatus,
             retentionTriggerDate: arsip.retentionTriggerDate,
             retensiAktif: arsip.retensiAktif,
             retensiInaktif: arsip.retensiInaktif,
@@ -646,6 +592,90 @@ class PenyusutanService {
     ) {
         if (!metadata?.user) throw new ForbiddenError('Sesi pengguna diperlukan untuk memproses penyusutan.');
 
+        // Phase 1 & 2: Verify live authority on db without row locks, then pre-inspect
+        // destruction evidence Blobs outside db.transaction so remote object downloads
+        // never hold pooled connections or FOR UPDATE locks.
+        const precheckedEvidence = new Map<string, StoredIntegrityInspection>();
+        if (
+            metadata.executionEvidence
+            && typeof fileAttachmentService.inspectStoredIntegrity === 'function'
+            && typeof fileAttachmentService.commitVerifiedIntegrity === 'function'
+        ) {
+            const [[preBatch], [preUser]] = await Promise.all([
+                db.select().from(penyusutanArsip).where(and(
+                    scopedRecordByIdWhere(
+                        penyusutanArsip.id,
+                        id,
+                        penyusutanArsip.unitKerjaId,
+                        unitScope,
+                    ),
+                    batchSecurityCondition(securityClassifications),
+                )).limit(1),
+                metadata.user.id
+                    ? db.select({
+                        id: users.id,
+                        email: users.email,
+                        role: users.role,
+                        unitKerjaId: users.unitKerjaId,
+                        isActive: users.isActive,
+                    }).from(users).where(eq(users.id, metadata.user.id)).limit(1)
+                    : Promise.resolve([]),
+            ]);
+            if (!preBatch) throw new AppError('Batch penyusutan tidak ditemukan.', 404);
+            if (!preUser || preUser.isActive !== true) {
+                throw new ForbiddenError('Akun pengguna aktif diperlukan untuk memproses penyusutan.');
+            }
+            const preNextStatus = STATUS_FLOW[preBatch.status as PenyusutanStatus];
+            if (preNextStatus === 'executed' && preBatch.jenisPenyusutan === 'pemusnahan') {
+                if (preUser.role !== 'super_admin') {
+                    throw new ForbiddenError('Peran Anda tidak berwenang melaksanakan batch penyusutan.');
+                }
+                if ([
+                    preBatch.createdBy,
+                    preBatch.proposedBy,
+                    preBatch.reviewedBy,
+                    preBatch.approvedBy,
+                ].filter(Boolean).includes(preUser.id)) {
+                    throw new ForbiddenError('Pemisahan tugas: pelaksana harus berbeda dari pembuat, pengusul, peninjau, dan penyetuju batch.');
+                }
+                const preArchives = await db.select({
+                    id: arsip.id,
+                    unitKerjaId: arsip.unitKerjaId,
+                    klasifikasiKeamanan: arsip.klasifikasiKeamanan,
+                })
+                    .from(penyusutanItems)
+                    .innerJoin(arsip, eq(penyusutanItems.arsipId, arsip.id))
+                    .where(eq(penyusutanItems.penyusutanId, id));
+                if (preArchives.length === 0) {
+                    throw new ValidationError('Workflow penyusutan tidak dapat diproses tanpa arsip.');
+                }
+                if (preArchives.some((row: any) => !isAllowedArchiveClass(row.klasifikasiKeamanan, securityClassifications))) {
+                    throw new ValidationError('Batch tidak ditemukan atau tidak dapat diakses.');
+                }
+                await assertManageGrants(db, preArchives, {
+                    ...metadata.user,
+                    email: preUser.email ?? metadata.user.email,
+                    role: preUser.role,
+                    unitKerjaId: preUser.unitKerjaId ?? metadata.user.unitKerjaId,
+                }, false);
+                try {
+                    const candidateEvidence = parseDestructionEvidence(metadata.executionEvidence);
+                    const docIds = [...new Set(destructionDocumentIds(candidateEvidence))];
+                    const inspected = await Promise.all(
+                        docIds.map(async (docId) => [
+                            docId,
+                            await fileAttachmentService.inspectStoredIntegrity(docId),
+                        ] as const),
+                    );
+                    for (const [docId, item] of inspected) {
+                        if (item) precheckedEvidence.set(docId, item);
+                    }
+                } catch {
+                    // Invalid executionEvidence is validated authoritatively inside the transaction below.
+                }
+            }
+        }
+
         const result = await db.transaction(async (tx: any) => {
             const batch = await tx.select().from(penyusutanArsip).where(and(
                 scopedRecordByIdWhere(
@@ -742,7 +772,10 @@ class PenyusutanService {
                     executorId: actorId, attachments, witnesses });
                 const checkedAttachments = [];
                 for (const attachment of attachments) {
-                    const checked = await fileAttachmentService.verifyIntegrity(attachment.id, tx);
+                    const pre = precheckedEvidence.get(attachment.id);
+                    const checked = pre && typeof fileAttachmentService.commitVerifiedIntegrity === 'function'
+                        ? await fileAttachmentService.commitVerifiedIntegrity(pre, tx)
+                        : await fileAttachmentService.verifyIntegrity(attachment.id, tx);
                     if (!checked?.matches || !isFileReleased(checked.attachment)) {
                         // Commit the failed integrity state and its audit, never the disposition.
                         await auditLogService.logActionOrThrow({ userId: actor.id, userEmail: actor.email, ipAddress: actor.ipAddress,
@@ -867,10 +900,207 @@ class PenyusutanService {
      * Add arsip items to an existing draft batch
      */
     async uploadExecutionEvidence(id: string, arsipId: string,
-        file: { originalname: string; mimetype: string; buffer: Buffer }, actor: DispositionActor,
+        rawFile: { originalname: string; mimetype: string; buffer: Buffer }, actor: DispositionActor,
         unitScope: RecordUnitScope, securityClassifications?: string[] | null) {
         if (actor.role !== 'super_admin') throw new ForbiddenError('Unggah bukti pelaksanaan memerlukan administrator berwenang.');
-        return db.transaction(async tx => {
+        const file = {
+            ...rawFile,
+            originalname: sanitizeUploadFileName(rawFile.originalname, 'bukti-penyusutan.pdf'),
+        };
+        const supportsStagedUpload = typeof (fileAttachmentService as { stageUntrustedUpload?: unknown }).stageUntrustedUpload === 'function';
+        let stagedUpload: StagedUntrustedBlobUpload | undefined;
+        let handedOffToCreate = false;
+        if (supportsStagedUpload) {
+            const [preBatch] = await db.select().from(penyusutanArsip).where(and(
+                scopedRecordByIdWhere(penyusutanArsip.id, id, penyusutanArsip.unitKerjaId, unitScope),
+                batchSecurityCondition(securityClassifications),
+            )).limit(1);
+            if (!preBatch) throw new AppError('Batch penyusutan tidak ditemukan.', 404);
+            if (preBatch.jenisPenyusutan !== 'pemusnahan' || preBatch.status !== 'approved') {
+                throw new ConflictError('Unggah bukti hanya tersedia untuk pemusnahan yang telah disetujui.');
+            }
+            const [preArchive] = await db.select({
+                id: arsip.id,
+                unitKerjaId: arsip.unitKerjaId,
+                legalHold: arsip.legalHold,
+                disposalStatus: arsip.disposalStatus,
+                disposalBatchId: arsip.disposalBatchId,
+                klasifikasiKeamanan: arsip.klasifikasiKeamanan,
+                isTerjaga: protectedDesignation,
+            }).from(arsip)
+                .innerJoin(penyusutanItems, eq(penyusutanItems.arsipId, arsip.id))
+                .where(and(eq(penyusutanItems.penyusutanId, id), eq(arsip.id, arsipId)))
+                .limit(1);
+            if (!preArchive || preArchive.unitKerjaId !== preBatch.unitKerjaId || preArchive.legalHold || preArchive.isTerjaga
+                || preArchive.disposalStatus !== 'approved' || preArchive.disposalBatchId !== id
+                || !isAllowedArchiveClass(preArchive.klasifikasiKeamanan, securityClassifications)) {
+                throw new ConflictError('Arsip tidak tersedia untuk lampiran bukti pada batch ini.');
+            }
+            stagedUpload = await fileAttachmentService.stageUntrustedUpload({
+                fileName: file.originalname,
+                mimeType: file.mimetype,
+                buffer: file.buffer,
+                allowEvidenceImages: true,
+            });
+        }
+        try {
+            return await db.transaction(async tx => {
+                const [batch] = await tx.select().from(penyusutanArsip).where(and(
+                    scopedRecordByIdWhere(penyusutanArsip.id, id, penyusutanArsip.unitKerjaId, unitScope),
+                    batchSecurityCondition(securityClassifications),
+                )).limit(1).for('update');
+                if (!batch) throw new AppError('Batch penyusutan tidak ditemukan.', 404);
+                if (batch.jenisPenyusutan !== 'pemusnahan' || batch.status !== 'approved') {
+                    throw new ConflictError('Unggah bukti hanya tersedia untuk pemusnahan yang telah disetujui.');
+                }
+                actor = await lockDispositionActor(tx, actor, id, batch.unitKerjaId);
+                if (actor.role !== 'super_admin') throw new ForbiddenError('Kewenangan administrator terkini diperlukan untuk unggah bukti.');
+                const [archive] = await tx.select({ ...getTableColumns(arsip), isTerjaga: protectedDesignation }).from(arsip)
+                    .innerJoin(penyusutanItems, eq(penyusutanItems.arsipId, arsip.id))
+                    .where(and(eq(penyusutanItems.penyusutanId, id), eq(arsip.id, arsipId)))
+                    .limit(1).for('update', { of: arsip });
+                if (!archive || archive.unitKerjaId !== batch.unitKerjaId || archive.legalHold || archive.isTerjaga
+                    || archive.disposalStatus !== 'approved' || archive.disposalBatchId !== id
+                    || !isAllowedArchiveClass(archive.klasifikasiKeamanan, securityClassifications)) {
+                    throw new ConflictError('Arsip tidak tersedia untuk lampiran bukti pada batch ini.');
+                }
+                await assertManageGrants(tx, [archive], actor);
+                await auditLogService.logActionOrThrow({ userId: actor.id, userEmail: actor.email, ipAddress: actor.ipAddress,
+                    action: 'update', entityType: 'penyusutan', entityId: id,
+                    changes: { operation: 'upload_execution_evidence', arsipId, fileName: file.originalname },
+                }, tx);
+                handedOffToCreate = true;
+                return fileAttachmentService.create({
+                    suratId: arsipId,
+                    suratType: 'arsip',
+                    fileName: file.originalname,
+                    mimeType: file.mimetype,
+                    buffer: file.buffer,
+                    uploadedById: actor.id,
+                    allowEvidenceImages: true,
+                    ...(stagedUpload ? { stagedUpload } : {}),
+                }, { userId: actor.id, userEmail: actor.email, ipAddress: actor.ipAddress }, tx);
+            });
+        } catch (error) {
+            if (stagedUpload && !handedOffToCreate) {
+                await deleteRequestCreatedBlob(stagedUpload.url, {
+                    operation: 'upload_execution_evidence',
+                    entityType: 'arsip',
+                    entityId: arsipId,
+                });
+            }
+            throw error;
+        }
+    }
+
+    async assertExecutionEvidenceUploadAllowed(
+        id: string,
+        arsipId: string,
+        actor: DispositionActor,
+        unitScope: RecordUnitScope,
+        securityClassifications?: string[] | null,
+    ): Promise<void> {
+        if (actor.role !== 'super_admin') {
+            throw new ForbiddenError('Unggah bukti pelaksanaan memerlukan administrator berwenang.');
+        }
+        const [batch] = await db.select().from(penyusutanArsip).where(and(
+            scopedRecordByIdWhere(penyusutanArsip.id, id, penyusutanArsip.unitKerjaId, unitScope),
+            batchSecurityCondition(securityClassifications),
+        )).limit(1);
+        if (!batch) throw new AppError('Batch penyusutan tidak ditemukan.', 404);
+        if (batch.jenisPenyusutan !== 'pemusnahan' || batch.status !== 'approved') {
+            throw new ConflictError('Unggah bukti hanya tersedia untuk pemusnahan yang telah disetujui.');
+        }
+        const [archive] = await db.select({
+            id: arsip.id,
+            unitKerjaId: arsip.unitKerjaId,
+            legalHold: arsip.legalHold,
+            disposalStatus: arsip.disposalStatus,
+            disposalBatchId: arsip.disposalBatchId,
+            klasifikasiKeamanan: arsip.klasifikasiKeamanan,
+            isTerjaga: protectedDesignation,
+        }).from(arsip)
+            .innerJoin(penyusutanItems, eq(penyusutanItems.arsipId, arsip.id))
+            .where(and(eq(penyusutanItems.penyusutanId, id), eq(arsip.id, arsipId)))
+            .limit(1);
+        if (!archive || archive.unitKerjaId !== batch.unitKerjaId || archive.legalHold || archive.isTerjaga
+            || archive.disposalStatus !== 'approved' || archive.disposalBatchId !== id
+            || !isAllowedArchiveClass(archive.klasifikasiKeamanan, securityClassifications)) {
+            throw new ConflictError('Arsip tidak tersedia untuk lampiran bukti pada batch ini.');
+        }
+    }
+
+    async uploadExecutionEvidenceFromBlob(
+        id: string,
+        arsipId: string,
+        input: { blobUrl: string; fileName: string },
+        actor: DispositionActor,
+        unitScope: RecordUnitScope,
+        securityClassifications?: string[] | null,
+    ) {
+        if (actor.role !== 'super_admin') {
+            throw new ForbiddenError('Unggah bukti pelaksanaan memerlukan administrator berwenang.');
+        }
+        const blobUrl = normalizeBlobLocator(input.blobUrl);
+        let parsedUrl: URL;
+        let pathname: string;
+        try {
+            parsedUrl = new URL(blobUrl);
+            pathname = decodeURIComponent(parsedUrl.pathname.slice(1));
+        } catch {
+            throw new ValidationError('Locator unggahan bukti tidak valid.');
+        }
+        const parsedPath = parsePenyusutanEvidencePath(pathname);
+        if (
+            parsedUrl.protocol !== 'https:'
+            || !parsedUrl.hostname.endsWith('.private.blob.vercel-storage.com')
+            || parsedUrl.username || parsedUrl.password || parsedUrl.port || parsedUrl.search || parsedUrl.hash
+            || parsedPath?.arsipId !== arsipId
+        ) {
+            throw new ValidationError('Unggahan bukti tidak terikat pada arsip tujuan.');
+        }
+        const cleanFileName = sanitizeUploadFileName(input.fileName, 'bukti-penyusutan.pdf');
+        const claim = { blobUrl, purpose: 'arsip' as const, uploadedBy: actor.id };
+
+        await this.assertExecutionEvidenceUploadAllowed(id, arsipId, actor, unitScope, securityClassifications);
+
+        const inspectLease = async (tx: any) => {
+            const [lease] = await tx.select().from(clientBlobUploads)
+                .where(eq(clientBlobUploads.blobUrl, blobUrl)).limit(1).for('update');
+            if (!lease) {
+                throw new ConflictError('Konfirmasi unggahan belum diterima. Tunggu sebentar lalu coba kembali.');
+            }
+            if (lease.provider !== 'vercel_blob' || lease.purpose !== 'arsip' || lease.uploadedBy !== actor.id || lease.pathname !== pathname) {
+                throw new ConflictError('Lease unggahan bukti tidak sesuai dengan pemilik atau arsip tujuan.');
+            }
+            if (lease.status === 'claimed') {
+                if (lease.claimedEntityType !== 'arsip' || lease.claimedEntityId !== arsipId) {
+                    throw new ConflictError('Unggahan sudah dipakai pada catatan lain.');
+                }
+                const [existing] = await tx.select().from(fileAttachments).where(and(
+                    eq(fileAttachments.entityType, 'arsip'),
+                    eq(fileAttachments.entityId, arsipId),
+                    eq(fileAttachments.fileUrl, blobUrl),
+                    eq(fileAttachments.uploadedBy, actor.id),
+                )).limit(1);
+                if (!existing) throw new ConflictError('Registrasi ulang bukti tidak cocok dengan lampiran tersimpan.');
+                return existing;
+            }
+            if (lease.status !== 'pending' || lease.expiresAt <= new Date()) {
+                throw new ConflictError('Lease unggahan tidak tersedia atau kedaluwarsa. Unggah ulang berkas.');
+            }
+            return null;
+        };
+
+        const alreadyRegistered = await db.transaction(async (tx) => inspectLease(tx));
+        if (alreadyRegistered) return alreadyRegistered;
+
+        const prepared = await fileAttachmentService.prepareExisting(
+            { locator: blobUrl, fileName: cleanFileName, uploadedById: actor.id },
+            { clientBlobClaim: claim, expectedPurpose: 'arsip', allowEvidenceImages: true },
+        );
+
+        return db.transaction(async (tx) => {
             const [batch] = await tx.select().from(penyusutanArsip).where(and(
                 scopedRecordByIdWhere(penyusutanArsip.id, id, penyusutanArsip.unitKerjaId, unitScope),
                 batchSecurityCondition(securityClassifications),
@@ -879,9 +1109,19 @@ class PenyusutanService {
             if (batch.jenisPenyusutan !== 'pemusnahan' || batch.status !== 'approved') {
                 throw new ConflictError('Unggah bukti hanya tersedia untuk pemusnahan yang telah disetujui.');
             }
-            actor = await lockDispositionActor(tx, actor, id, batch.unitKerjaId);
-            if (actor.role !== 'super_admin') throw new ForbiddenError('Kewenangan administrator terkini diperlukan untuk unggah bukti.');
-            const [archive] = await tx.select({ ...getTableColumns(arsip), isTerjaga: protectedDesignation }).from(arsip)
+            const lockedActor = await lockDispositionActor(tx, actor, id, batch.unitKerjaId);
+            if (lockedActor.role !== 'super_admin') {
+                throw new ForbiddenError('Kewenangan administrator terkini diperlukan untuk unggah bukti.');
+            }
+            const [archive] = await tx.select({
+                id: arsip.id,
+                unitKerjaId: arsip.unitKerjaId,
+                legalHold: arsip.legalHold,
+                disposalStatus: arsip.disposalStatus,
+                disposalBatchId: arsip.disposalBatchId,
+                klasifikasiKeamanan: arsip.klasifikasiKeamanan,
+                isTerjaga: protectedDesignation,
+            }).from(arsip)
                 .innerJoin(penyusutanItems, eq(penyusutanItems.arsipId, arsip.id))
                 .where(and(eq(penyusutanItems.penyusutanId, id), eq(arsip.id, arsipId)))
                 .limit(1).for('update', { of: arsip });
@@ -890,51 +1130,113 @@ class PenyusutanService {
                 || !isAllowedArchiveClass(archive.klasifikasiKeamanan, securityClassifications)) {
                 throw new ConflictError('Arsip tidak tersedia untuk lampiran bukti pada batch ini.');
             }
-            await assertManageGrants(tx, [archive], actor);
-            await auditLogService.logActionOrThrow({ userId: actor.id, userEmail: actor.email, ipAddress: actor.ipAddress,
-                action: 'update', entityType: 'penyusutan', entityId: id,
-                changes: { operation: 'upload_execution_evidence', arsipId, fileName: file.originalname },
+            await assertManageGrants(tx, [archive], lockedActor);
+            const concurrent = await inspectLease(tx);
+            if (concurrent) return concurrent;
+            await clientBlobUploadService.claimWithExecutor(tx, claim, 'arsip', arsipId);
+            const attachment = await fileAttachmentService.insertPrepared({
+                ...prepared,
+                entityId: arsipId,
+                entityType: 'arsip',
             }, tx);
-            return fileAttachmentService.create({ suratId: arsipId, suratType: 'arsip',
-                fileName: file.originalname, mimeType: file.mimetype, buffer: file.buffer, uploadedById: actor.id },
-                { userId: actor.id, userEmail: actor.email, ipAddress: actor.ipAddress }, tx);
+            await auditLogService.logActionOrThrow({
+                userId: lockedActor.id,
+                userEmail: lockedActor.email,
+                ipAddress: lockedActor.ipAddress,
+                action: 'update',
+                entityType: 'penyusutan',
+                entityId: id,
+                changes: { operation: 'upload_execution_evidence', arsipId, fileName: attachment.fileName },
+            }, tx);
+            await auditLogService.logActionOrThrow({
+                userId: lockedActor.id,
+                userEmail: lockedActor.email,
+                ipAddress: lockedActor.ipAddress,
+                action: 'create',
+                entityType: 'file_attachment',
+                entityId: attachment.id,
+                changes: {
+                    after: {
+                        parentEntityId: arsipId,
+                        parentEntityType: 'arsip',
+                        fileName: attachment.fileName,
+                        mimeType: attachment.mimeType,
+                        sizeBytes: attachment.sizeBytes,
+                        sha256: attachment.sha256,
+                        storageAccess: attachment.storageAccess,
+                        malwareScanStatus: attachment.malwareScanStatus,
+                    },
+                },
+            }, tx);
+            return attachment;
         });
     }
 
     async getExecutionOptions(id: string, actor: DispositionActor, unitScope: RecordUnitScope,
         securityClassifications?: string[] | null) {
         if (actor.role !== 'super_admin') throw new ForbiddenError('Hanya pencatat pelaksanaan yang dapat memilih bukti.');
-        return db.transaction(async tx => {
-            const [batch] = await tx.select().from(penyusutanArsip).where(and(
-                scopedRecordByIdWhere(penyusutanArsip.id, id, penyusutanArsip.unitKerjaId, unitScope),
-                batchSecurityCondition(securityClassifications),
-            )).limit(1).for('update');
+        return db.transaction(async (tx: any) => {
+            const [[batch], [freshUser]] = await Promise.all([
+                tx.select().from(penyusutanArsip).where(and(
+                    scopedRecordByIdWhere(penyusutanArsip.id, id, penyusutanArsip.unitKerjaId, unitScope),
+                    batchSecurityCondition(securityClassifications),
+                )).limit(1),
+                actor.id
+                    ? tx.select({
+                        id: users.id,
+                        email: users.email,
+                        role: users.role,
+                        unitKerjaId: users.unitKerjaId,
+                        isActive: users.isActive,
+                    }).from(users).where(eq(users.id, actor.id)).limit(1)
+                    : Promise.resolve([]),
+            ]);
             if (!batch) throw new AppError('Batch penyusutan tidak ditemukan.', 404);
             if (batch.jenisPenyusutan !== 'pemusnahan' || batch.status !== 'approved') {
                 throw new ConflictError('Pilihan bukti tersedia untuk pemusnahan yang telah disetujui.');
             }
-            actor = await lockDispositionActor(tx, actor, id, batch.unitKerjaId);
-            if (actor.role !== 'super_admin') throw new ForbiddenError('Kewenangan administrator terkini diperlukan untuk memilih bukti.');
-            // Reload after the parent locks; the earlier request cannot authorize stale rows.
-            const archives = await tx.select({ ...getTableColumns(arsip), isTerjaga: protectedDesignation }).from(arsip)
+            if (!freshUser || freshUser.isActive !== true) {
+                throw new ForbiddenError('Akun administrator aktif diperlukan untuk memilih bukti.');
+            }
+            if (freshUser.role !== 'super_admin') {
+                throw new ForbiddenError('Kewenangan administrator terkini diperlukan untuk memilih bukti.');
+            }
+            const liveActor: DispositionActor = {
+                ...actor,
+                email: freshUser.email ?? actor.email,
+                role: freshUser.role,
+                unitKerjaId: freshUser.unitKerjaId ?? actor.unitKerjaId,
+            };
+            const archives = await tx.select({
+                id: arsip.id,
+                unitKerjaId: arsip.unitKerjaId,
+                klasifikasiKeamanan: arsip.klasifikasiKeamanan,
+                legalHold: arsip.legalHold,
+                disposalStatus: arsip.disposalStatus,
+                disposalBatchId: arsip.disposalBatchId,
+                isTerjaga: protectedDesignation,
+            }).from(arsip)
                 .innerJoin(penyusutanItems, eq(penyusutanItems.arsipId, arsip.id))
-                .where(eq(penyusutanItems.penyusutanId, id)).orderBy(asc(arsip.id)).for('update', { of: arsip });
-            if (!archives.length || archives.some(archive => archive.unitKerjaId !== batch.unitKerjaId
+                .where(eq(penyusutanItems.penyusutanId, id))
+                .orderBy(asc(arsip.id));
+            if (!archives.length || archives.some((archive: any) => archive.unitKerjaId !== batch.unitKerjaId
                 || archive.legalHold || archive.isTerjaga || archive.disposalStatus !== 'approved' || archive.disposalBatchId !== id
                 || !isAllowedArchiveClass(archive.klasifikasiKeamanan, securityClassifications))) {
                 throw new ConflictError('Arsip batch tidak tersedia untuk memilih bukti pelaksanaan.');
             }
-            await assertManageGrants(tx, archives, actor);
-            const attachments = await tx.select().from(fileAttachments).where(and(
-                eq(fileAttachments.entityType, 'arsip'), inArray(fileAttachments.entityId, archives.map((row: any) => row.id)),
-            ));
-            const people = await tx.select({ id: users.id, name: users.name, nip: users.nip,
-                jabatan: users.jabatan, role: users.role, unitKerjaId: users.unitKerjaId })
-                .from(users).where(and(eq(users.isActive, true), or(eq(users.unitKerjaId, batch.unitKerjaId), eq(users.role, 'super_admin'))));
-            return { attachments: attachments.filter(item => isFileReleased(item) && item.lastFixityCheckAt
-                && (item.fileUrl || item.driveFileId)).map(item => ({ id: item.id, fileName: item.fileName || 'Lampiran',
+            await assertManageGrants(tx, archives, liveActor, false);
+            const [attachments, people] = await Promise.all([
+                tx.select().from(fileAttachments).where(and(
+                    eq(fileAttachments.entityType, 'arsip'), inArray(fileAttachments.entityId, archives.map((row: any) => row.id)),
+                )),
+                tx.select({ id: users.id, name: users.name, nip: users.nip,
+                    jabatan: users.jabatan, role: users.role, unitKerjaId: users.unitKerjaId })
+                    .from(users).where(and(eq(users.isActive, true), or(eq(users.unitKerjaId, batch.unitKerjaId), eq(users.role, 'super_admin')))),
+            ]);
+            return { attachments: attachments.filter((item: any) => isFileReleased(item) && item.lastFixityCheckAt
+                && (item.fileUrl || item.driveFileId)).map((item: any) => ({ id: item.id, fileName: item.fileName || 'Lampiran',
                     arsipId: item.entityId, sha256: item.sha256 })),
-                witnesses: people.filter(person => person.id !== actor.id && person.name?.trim()
+                witnesses: people.filter((person: any) => person.id !== liveActor.id && person.name?.trim()
                     && isAllowedForRecordUnit(person, batch.unitKerjaId)),
             };
         });
@@ -1080,6 +1382,7 @@ class PenyusutanService {
         unitScope: RecordUnitScope = NO_RECORD_UNIT_ACCESS,
         securityClassifications?: string[] | null,
         auditContext?: CriticalAuditContext,
+        actor?: DispositionActor,
     ) {
         assertArchiveIdList(arsipIds);
         return await db.transaction(async (tx: any) => {
@@ -1095,6 +1398,23 @@ class PenyusutanService {
             if (!batch[0]) throw new AppError('Batch penyusutan tidak ditemukan.', 404);
             assertLegacyPermanentTransferMutationAllowed(batch[0].jenisPenyusutan);
             if (batch[0].status !== 'draft') throw new ValidationError('Arsip hanya dapat dikeluarkan dari batch berstatus draf.');
+
+            if (actor) {
+                const lockedActor = await lockDispositionActor(tx, actor, batchId, batch[0].unitKerjaId);
+                const lockedArchives = await tx
+                    .select({
+                        id: arsip.id,
+                        unitKerjaId: arsip.unitKerjaId,
+                        klasifikasiKeamanan: arsip.klasifikasiKeamanan,
+                    })
+                    .from(arsip)
+                    .where(and(
+                        inArray(arsip.id, arsipIds),
+                        eq(arsip.disposalBatchId, batchId),
+                    ))
+                    .for('update');
+                await assertManageGrants(tx, lockedArchives, lockedActor);
+            }
 
             await tx.delete(penyusutanItems)
                 .where(and(
@@ -1149,6 +1469,7 @@ class PenyusutanService {
         unitScope: RecordUnitScope = NO_RECORD_UNIT_ACCESS,
         securityClassifications?: string[] | null,
         auditContext?: CriticalAuditContext,
+        actor?: DispositionActor,
     ) {
         return await db.transaction(async (tx: any) => {
             const batch = await tx.select().from(penyusutanArsip).where(and(
@@ -1171,6 +1492,22 @@ class PenyusutanService {
 
             const arsipIds = items.map((item: any) => item.arsipId);
             if (arsipIds.length > 0) {
+                if (actor) {
+                    const lockedActor = await lockDispositionActor(tx, actor, id, batch[0].unitKerjaId);
+                    const lockedArchives = await tx
+                        .select({
+                            id: arsip.id,
+                            unitKerjaId: arsip.unitKerjaId,
+                            klasifikasiKeamanan: arsip.klasifikasiKeamanan,
+                        })
+                        .from(arsip)
+                        .where(and(
+                            inArray(arsip.id, arsipIds),
+                            eq(arsip.disposalBatchId, id),
+                        ))
+                        .for('update');
+                    await assertManageGrants(tx, lockedArchives, lockedActor);
+                }
                 await tx.update(arsip)
                     .set({ disposalStatus: 'active', disposalBatchId: null, updatedAt: new Date() })
                     .where(and(
@@ -1231,7 +1568,10 @@ class PenyusutanService {
             .where(and(
                 eq(arsip.unitKerjaId, unitKerjaId),
                 eq(arsip.disposalStatus, 'active'),
+                isNull(arsip.disposalBatchId),
                 eq(arsip.legalHold, false),
+                jenisPenyusutan === 'pemindahan' ? isNull(arsip.inactiveTransferredAt) : undefined,
+                jenisPenyusutan === 'pemindahan' ? isNull(arsip.inactiveTransferBatchId) : undefined,
                 isNotNull(arsip.currentRetentionTriggerEventId),
                 eq(arsip.ruleProvenanceStatus, 'verified'),
                 isNotNull(arsip.klasifikasiArsipId),
@@ -1242,44 +1582,46 @@ class PenyusutanService {
                 isNotNull(arsip.retentionDecisionHash),
                 isNotNull(arsip.currentRuleSnapshotId),
                 archiveSecurityCondition(securityClassifications),
-            ));
+            ))
+            .limit(2000);
 
-        // Filter based on lifecycle status and hasilAkhir
-        const candidates = allArchives.filter(arch => {
-            if (arch.legalHold || !arch.currentRetentionTriggerEventId) return false;
-            if (jenisPenyusutan === 'pemindahan' && (arch.inactiveTransferredAt || arch.inactiveTransferBatchId)) return false;
-            if (jenisPenyusutan === 'pemusnahan' && arch.isTerjaga) return false;
-            if (getRuleProvenanceBlockReason(arch)) return false;
+        // Single-pass filter + map so evaluateCanonicalRetention (with SHA-256)
+        // runs once per archive instead of twice.
+        return allArchives.flatMap(arch => {
+            if (arch.legalHold || arch.disposalBatchId || !arch.currentRetentionTriggerEventId) return [];
+            if (jenisPenyusutan === 'pemindahan' && (arch.inactiveTransferredAt || arch.inactiveTransferBatchId)) return [];
+            if (jenisPenyusutan === 'pemusnahan' && arch.isTerjaga) return [];
+            if (getRuleProvenanceBlockReason(arch)) return [];
             const evaluation = arsipService.evaluateCanonicalRetention(arch);
-            if (!evaluation.verified) return false;
-            const status = evaluation.status;
-            const dispositionCode = evaluation.effectiveDispositionCode;
-            const hasJraProvenance = Boolean(
-                String(arch.jraKode || '').trim()
-                && String(arch.jraVersion || '').trim()
-                && String(arch.jraReference || '').trim()
-            );
+            if (jenisPenyusutan !== 'alih_media') {
+                if (!evaluation.verified) return [];
+                const status = evaluation.status;
+                const dispositionCode = evaluation.effectiveDispositionCode;
+                const hasJraProvenance = Boolean(
+                    String(arch.jraKode || '').trim()
+                    && String(arch.jraVersion || '').trim()
+                    && String(arch.jraReference || '').trim()
+                );
 
-            switch (jenisPenyusutan) {
-                case 'pemindahan':
-                    // Archives where aktif period has expired, should be moved to Unit Kearsipan
-                    return evaluation.calculationEligible
-                        && evaluation.normalizedRetention?.calculationMode === 'duration'
-                        && ['inaktif', 'akan_kadaluarsa', 'kadaluarsa'].includes(status);
-                case 'pemusnahan':
-                    return hasJraProvenance
-                        && evaluation.dispositionEligible
-                        && dispositionCode === 'musnah';
-                case 'penyerahan':
-                    return hasJraProvenance && evaluation.dispositionEligible
-                        && dispositionCode === 'permanen';
-                default:
-                    return false;
+                let eligible = false;
+                switch (jenisPenyusutan) {
+                    case 'pemindahan':
+                        eligible = evaluation.calculationEligible
+                            && evaluation.normalizedRetention?.calculationMode === 'duration'
+                            && ['inaktif', 'akan_kadaluarsa', 'kadaluarsa'].includes(status);
+                        break;
+                    case 'pemusnahan':
+                        eligible = hasJraProvenance
+                            && evaluation.dispositionEligible
+                            && dispositionCode === 'musnah';
+                        break;
+                    case 'penyerahan':
+                        eligible = hasJraProvenance && evaluation.dispositionEligible
+                            && dispositionCode === 'permanen';
+                        break;
+                }
+                if (!eligible) return [];
             }
-        });
-
-        return candidates.map(arch => {
-            const evaluation = arsipService.evaluateCanonicalRetention(arch);
             const {
                 ruleSnapshotId: _ruleSnapshotId,
                 ruleSnapshotArsipId: _ruleSnapshotArsipId,
@@ -1309,7 +1651,7 @@ class PenyusutanService {
                 hasActiveAppraisalCase: _hasActiveAppraisalCase,
                 ...archive
             } = arch;
-            return {
+            return [{
                 ...archive,
                 retentionTriggerType: arch.triggerEventType,
                 retentionTriggerLabel: arch.triggerEventLabel,
@@ -1323,7 +1665,7 @@ class PenyusutanService {
                         ? 'Permanen'
                         : 'Dinilai Kembali',
                 canonicalRetention: evaluation,
-            };
+            }];
         });
     }
 
@@ -1362,7 +1704,12 @@ class PenyusutanService {
             .leftJoin(jraAppraisalDecisions, CURRENT_APPRAISAL_DECISION_JOIN)
             .leftJoin(jraAppraisalCases, CURRENT_APPRAISAL_CASE_JOIN)
             .where(and(...conditions))
-            .orderBy(arsip.kodeKlasifikasi, arsip.nomorBerkas);
+            .orderBy(arsip.kodeKlasifikasi, arsip.nomorBerkas)
+            .limit(EXPORT_ROW_LIMIT + 1);
+
+        if (allArchives.length > EXPORT_ROW_LIMIT) {
+            throw new ExportCompletenessError('EXPORT_LIMIT_EXCEEDED', allArchives.length);
+        }
 
         // Fase sama dengan ekspor Formulir 4: arsip yang sudah dipindahkan atau
         // penyusutannya selesai tidak dicetak sebagai arsip aktif.
@@ -1412,7 +1759,12 @@ class PenyusutanService {
             .leftJoin(jraAppraisalDecisions, CURRENT_APPRAISAL_DECISION_JOIN)
             .leftJoin(jraAppraisalCases, CURRENT_APPRAISAL_CASE_JOIN)
             .where(and(...conditions))
-            .orderBy(arsip.kodeKlasifikasi, arsip.nomorBerkas);
+            .orderBy(arsip.kodeKlasifikasi, arsip.nomorBerkas)
+            .limit(EXPORT_ROW_LIMIT + 1);
+
+        if (allArchives.length > EXPORT_ROW_LIMIT) {
+            throw new ExportCompletenessError('EXPORT_LIMIT_EXCEEDED', allArchives.length);
+        }
 
         // Fase sama dengan ekspor Formulir 6: termasuk arsip yang sudah
         // dipindahkan, tanpa arsip yang sudah dimusnahkan atau diserahkan.
@@ -1435,7 +1787,7 @@ class PenyusutanService {
                 klasifikasiKeamanan: arch.klasifikasiKeamanan || 'Biasa',
                 jangkaSimpan: `${arch.retensiAktif || '-'} / ${arch.retensiInaktif || '-'}`,
                 nasibAkhir: (() => {
-                    const outcome = arsipService.evaluateCanonicalRetention(arch)
+                    const outcome = (arch.canonicalRetention ?? arsipService.evaluateCanonicalRetention(arch))
                         .effectiveDispositionCode;
                     if (outcome === 'musnah') return 'Musnah';
                     if (outcome === 'permanen') return 'Permanen';

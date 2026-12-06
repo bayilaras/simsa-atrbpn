@@ -59,6 +59,22 @@ export function assertValidBlobCallbackOrigin(value: string): void {
     }
 }
 
+const DISALLOWED_BLOB_TOKEN_PLACEHOLDERS = new Set([
+    'your-private-vercel-blob-read-write-token',
+    'your-vercel-blob-read-write-token',
+    'replace-with-vercel-blob-token',
+]);
+
+export function parseReconcileBatchSize(source: NodeJS.ProcessEnv = process.env): number {
+    const raw = source.CLIENT_BLOB_RECONCILE_BATCH_SIZE?.trim();
+    if (!raw) return 100;
+    const parsed = Number(raw);
+    if (!Number.isInteger(parsed) || parsed < 1 || parsed > 200) {
+        throw new Error('CLIENT_BLOB_RECONCILE_BATCH_SIZE must be an integer between 1 and 200');
+    }
+    return parsed;
+}
+
 export function buildBlobStorageConfig(
     source: NodeJS.ProcessEnv = process.env,
     options: BlobStorageConfigOptions = {},
@@ -78,7 +94,16 @@ export function buildBlobStorageConfig(
     if (required && !token) {
         errors.push('BLOB_READ_WRITE_TOKEN is required for production record storage');
     }
-    if (token && (/\r|\n/.test(token) || token.length < 16)) {
+    if (
+        token
+        && (
+            /\s/.test(token)
+            || token.length < 16
+            || DISALLOWED_BLOB_TOKEN_PLACEHOLDERS.has(token.toLowerCase())
+            || /^your-/i.test(token)
+            || (token.startsWith('vercel_blob_rw_') && (token.split('_').length < 4 || !token.split('_')[3]))
+        )
+    ) {
         errors.push('BLOB_READ_WRITE_TOKEN has an invalid format');
     }
     if (callbackRequired && !callbackConfigured) {

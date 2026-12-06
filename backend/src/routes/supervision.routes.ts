@@ -5,6 +5,7 @@ import { roleMiddleware } from '../middlewares/role.middleware';
 import { createLogger } from '../utils/logger';
 import { boundedPositiveInteger } from '../utils/bounded-positive-integer';
 import { allowedSecurityClassifications } from '../services/record-access.service';
+import { publicErrorResponse, publicErrorStatus } from '../utils/public-error.js';
 
 const log = createLogger('SupervisionRoutes');
 
@@ -26,7 +27,7 @@ router.get('/stats/activity', async (req, res) => {
         res.json(stats);
     } catch (error) {
         log.error({ err: error }, 'Error fetching activity stats:');
-        res.status(500).json({ error: 'Failed to fetch activity stats', message: 'Statistik aktivitas gagal dimuat. Silakan coba lagi.' });
+        res.status(publicErrorStatus(error)).json(publicErrorResponse(error, res.locals?.requestId));
     }
 });
 
@@ -37,7 +38,7 @@ router.get('/stats/users', async (req, res) => {
         res.json(stats);
     } catch (error) {
         log.error({ err: error }, 'Error fetching user stats:');
-        res.status(500).json({ error: 'Failed to fetch user stats', message: 'Statistik pengguna gagal dimuat. Silakan coba lagi.' });
+        res.status(publicErrorStatus(error)).json(publicErrorResponse(error, res.locals?.requestId));
     }
 });
 
@@ -47,7 +48,7 @@ router.get('/stats/compliance', async (req, res) => {
         res.json(stats);
     } catch (error) {
         log.error({ err: error }, 'Error fetching compliance stats:');
-        res.status(500).json({ error: 'Failed to fetch compliance stats', message: 'Statistik kepatuhan gagal dimuat. Silakan coba lagi.' });
+        res.status(publicErrorStatus(error)).json(publicErrorResponse(error, res.locals?.requestId));
     }
 });
 
@@ -65,7 +66,7 @@ router.get('/stats/compliance/issues', async (req: AuthRequest, res) => {
         res.json({ data, total: data.length });
     } catch (error) {
         log.error({ err: error }, 'Error fetching compliance issue queue:');
-        res.status(500).json({ error: 'Failed to fetch compliance issue queue', message: 'Daftar temuan kepatuhan gagal dimuat. Silakan coba lagi.' });
+        res.status(publicErrorStatus(error)).json(publicErrorResponse(error, res.locals?.requestId));
     }
 });
 

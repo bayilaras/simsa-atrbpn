@@ -119,12 +119,12 @@ export function SearchableSelect({
                     aria-expanded={open}
                     aria-haspopup="listbox"
                     aria-controls={open ? idDaftar : undefined}
-                    aria-label={ariaLabel || placeholder}
+                    aria-label={ariaLabel || (!id ? placeholder : undefined)}
                     aria-invalid={ariaInvalid}
                     aria-describedby={ariaDescribedBy}
                     disabled={disabled}
                     className={cn(
-                        "w-full justify-between h-11 font-normal",
+                        "w-full justify-between h-10 font-normal",
                         !value && "text-muted-foreground",
                         className
                     )}

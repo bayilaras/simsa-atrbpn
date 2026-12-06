@@ -90,20 +90,30 @@ export async function hydrateSuratRuleSelections<T extends { klasifikasiItemId?:
             .map(code => code.trim()))];
     }
     const codes = [...new Set(rows.flatMap(legacyCodes))];
-    const classifications = classificationIds.length || codes.length
-        ? await executor.select({ item: klasifikasiArsip, ruleSetStatus: regulatoryRuleSets.status,
-            instrumentType: regulatoryRuleSets.instrumentType }).from(klasifikasiArsip)
-            .leftJoin(regulatoryRuleSets, eq(klasifikasiArsip.ruleSetId, regulatoryRuleSets.id))
-            .where(or(
-                classificationIds.length ? inArray(klasifikasiArsip.id, classificationIds) : undefined,
-                codes.length ? and(
-                    inArray(klasifikasiArsip.kode, codes),
-                    eq(klasifikasiArsip.isActive, true),
-                    eq(klasifikasiArsip.isSelectable, true),
-                    eq(regulatoryRuleSets.status, 'active'),
-                    eq(regulatoryRuleSets.instrumentType, 'klasifikasi'),
-                ) : undefined,
-            )) : [];
+    const ids = [...new Set(rows.flatMap(row => row.jraItemId ? [row.jraItemId] : []))];
+    const [classifications, items] = await Promise.all([
+        classificationIds.length || codes.length
+            ? executor.select({
+                item: klasifikasiArsip,
+                ruleSetStatus: regulatoryRuleSets.status,
+                instrumentType: regulatoryRuleSets.instrumentType,
+            }).from(klasifikasiArsip)
+                .leftJoin(regulatoryRuleSets, eq(klasifikasiArsip.ruleSetId, regulatoryRuleSets.id))
+                .where(or(
+                    classificationIds.length ? inArray(klasifikasiArsip.id, classificationIds) : undefined,
+                    codes.length ? and(
+                        inArray(klasifikasiArsip.kode, codes),
+                        eq(klasifikasiArsip.isActive, true),
+                        eq(klasifikasiArsip.isSelectable, true),
+                        eq(regulatoryRuleSets.status, 'active'),
+                        eq(regulatoryRuleSets.instrumentType, 'klasifikasi'),
+                    ) : undefined,
+                ))
+            : Promise.resolve([]),
+        ids.length
+            ? executor.select().from(jadwalRetensiArsip).where(inArray(jadwalRetensiArsip.id, ids))
+            : Promise.resolve([]),
+    ]);
     const classificationById = new Map<number, any>();
     const classificationByCode = new Map<string, any[]>();
     for (const { item, ruleSetStatus, instrumentType } of classifications) {
@@ -113,9 +123,6 @@ export async function hydrateSuratRuleSelections<T extends { klasifikasiItemId?:
         matches.push(item);
         classificationByCode.set(item.kode, matches);
     }
-    const ids = [...new Set(rows.flatMap(row => row.jraItemId ? [row.jraItemId] : []))];
-    const items = ids.length
-        ? await executor.select().from(jadwalRetensiArsip).where(inArray(jadwalRetensiArsip.id, ids)) : [];
     const byId = new Map<number, any>(items.map((item: any) => [item.id, item]));
     return rows.map(row => {
         const knownCodes = legacyCodes(row);

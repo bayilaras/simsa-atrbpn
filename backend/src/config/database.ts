@@ -77,6 +77,12 @@ export function buildDatabasePoolConfig(
             60_000,
             'DB_CONNECT_TIMEOUT_MS',
         ),
+        ...(source.DB_POOL_MAX_USES?.trim()
+            ? { maxUses: boundedInteger(source.DB_POOL_MAX_USES, 7_500, 100, 1_000_000, 'DB_POOL_MAX_USES') }
+            : {}),
+        ...(source.DB_POOL_MAX_LIFETIME_SECONDS?.trim()
+            ? { maxLifetimeSeconds: boundedInteger(source.DB_POOL_MAX_LIFETIME_SECONDS, 1_800, 60, 86_400, 'DB_POOL_MAX_LIFETIME_SECONDS') }
+            : {}),
         application_name: applicationName,
         // Drizzle maps timestamp-without-time-zone columns as UTC and writes
         // JavaScript Dates as UTC. Set the session before its first query so
@@ -87,12 +93,16 @@ export function buildDatabasePoolConfig(
 
     const connectionString = source.DATABASE_URL?.trim();
     const tcpHost = source.DB_HOST?.trim();
+    const deployedRuntime = source.NODE_ENV === 'production' || Boolean(source.VERCEL);
     const sslEnabled = strictBoolean(source.DB_SSL, false, 'DB_SSL');
     const rejectUnauthorized = strictBoolean(
         source.DB_SSL_REJECT_UNAUTHORIZED,
         true,
         'DB_SSL_REJECT_UNAUTHORIZED',
     );
+    if (deployedRuntime && !rejectUnauthorized) {
+        throw new Error('DB_SSL_REJECT_UNAUTHORIZED=false is forbidden in a deployed runtime');
+    }
 
     if (connectionString && tcpHost) {
         throw new Error('DATABASE_URL cannot be combined with DB_HOST');
@@ -126,6 +136,10 @@ export function buildDatabasePoolConfig(
             'Configure DATABASE_URL or DB_HOST with DB_USER, DB_PASSWORD, and DB_NAME',
         );
     }
+    const isLoopbackHost = ['localhost', '127.0.0.1', '::1'].includes(tcpHost.toLowerCase());
+    if (deployedRuntime && !isLoopbackHost && !sslEnabled) {
+        throw new Error('DB_SSL=true is required for non-loopback DB_HOST in a deployed runtime');
+    }
     return {
         ...shared,
         host: tcpHost,
@@ -151,7 +165,7 @@ const pool = new Pool(buildDatabasePoolConfig());
 // Register this module's one shared pool so idle connections close first.
 // Checked-out clients keep their existing transaction/session-lock lifetime;
 // callers must still release them in finally. Persistent runtimes need no hook.
-if (process.env.VERCEL === '1') attachDatabasePool(pool);
+if (Boolean(process.env.VERCEL)) attachDatabasePool(pool);
 
 // node-postgres emits errors from idle clients on the Pool itself. Keeping an
 // error listener prevents a transient database/network interruption from

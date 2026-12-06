@@ -18,6 +18,7 @@ const PESAN_KODE = {
 }
 
 function pesanGagal(error) {
+    if (error?.status === 401) return 'Sesi Anda telah berakhir. Muat ulang halaman dan masuk kembali.'
     if (error?.status === 429) return 'Terlalu banyak percobaan. Coba lagi setelah beberapa menit.'
     return PESAN_KODE[error?.code] || error?.message || 'Kata sandi gagal diubah. Coba lagi.'
 }

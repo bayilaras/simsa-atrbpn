@@ -1,6 +1,7 @@
 import type { Request, RequestHandler } from 'express';
 import { rateLimit, type RateLimitInfo } from 'express-rate-limit';
 import { waitUntil } from '@vercel/functions';
+import { trackBackgroundTask } from '../utils/shutdown-hooks.js';
 import type { PostgresRateLimitStore } from '../services/postgres-rate-limit.store.js';
 import { logger } from '../utils/logger.js';
 import { ServiceUnavailableError } from '../utils/errors.js';
@@ -101,6 +102,8 @@ export function createAuthAttemptLimiter({
             // Vercel must keep the refund alive after the response is committed.
             if (process.env.VERCEL === '1') {
                 try { waitUntil(work); } catch { reportRefundFailure(); }
+            } else {
+                trackBackgroundTask(work);
             }
         } else if (!shared && resetOnSuccess && info) {
             // Local counters: express-rate-limit's own success refund runs

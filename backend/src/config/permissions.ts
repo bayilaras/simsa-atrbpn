@@ -86,6 +86,7 @@ export const PERMISSIONS: Record<Module, Partial<Record<Action, Role[]>>> = {
         update: FULL_ADMIN,
         delete: FULL_ADMIN,
     },
+    // Note: audit-log.routes.ts intentionally restricts HTTP audit-log endpoints to super_admin.
     audit_log: {
         read: [...FULL_ADMIN, 'auditor'],
         export: ['super_admin', 'auditor'],
@@ -115,7 +116,7 @@ export const PERMISSIONS: Record<Module, Partial<Record<Action, Role[]>>> = {
         read: [...FULL_ADMIN, 'staff', 'auditor'],
         create: FULL_ADMIN,
         update: FULL_ADMIN,
-        delete: ['super_admin'],
+        delete: FULL_ADMIN,
     },
 };
 

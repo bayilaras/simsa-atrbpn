@@ -411,7 +411,7 @@ test('end to end on PostgreSQL: dry run changes nothing, apply re-uploads and re
       const guards = async () => (await query(`SELECT c.relname || '.' || t.tgname AS name, t.tgenabled AS state FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid
         WHERE t.tgname = ANY($1::text[]) ORDER BY 1`, [Object.values(GUARD_TRIGGERS).flat()]));
       const before = await locators(), guardsBefore = await guards();
-      assert.equal(guardsBefore.length, 5);
+      assert.equal(guardsBefore.length, 6);
       assert.ok(guardsBefore.every(guard => guard.state === 'O'));
 
       // 1. Dry run: plan only, nothing written, no storage call.

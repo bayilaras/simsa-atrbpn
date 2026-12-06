@@ -9,12 +9,21 @@ const log = createLogger('ClientBlobUploadService');
 
 export type ClientBlobPurpose = 'surat_masuk' | 'surat_keluar' | 'regulatory_source' | 'arsip';
 
+const UNSAFE_UPLOAD_PATH_CHARS = /[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/;
+
 /** The signed token and finalizer both bind an archive upload to this namespace. */
 export function parseArsipUploadPath(pathname: string): { arsipId: string; fileName: string } | null {
     const match = /^arsip-attachments\/([0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})\/([^/\\]+\.[pP][dD][fF])$/.exec(pathname);
     // Callback names include the storage provider's random suffix. Token input
-    // is capped separately at 240 so the completed immutable name still fits.
-    if (!match || pathname.includes('..') || match[2].length > 512 || /[\u0000-\u001f\u007f]/.test(pathname)) return null;
+    // is capped separately at 200 so the completed immutable name still fits.
+    if (!match || pathname.includes('..') || match[2].length > 512 || UNSAFE_UPLOAD_PATH_CHARS.test(pathname)) return null;
+    return { arsipId: match[1], fileName: match[2] };
+}
+
+/** Destruction execution evidence supports PDF, JPEG, and PNG under the archive namespace. */
+export function parsePenyusutanEvidencePath(pathname: string): { arsipId: string; fileName: string } | null {
+    const match = /^arsip-attachments\/([0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})\/([^/\\]+\.(?:pdf|jpe?g|png))$/i.exec(pathname);
+    if (!match || pathname.includes('..') || match[2].length > 512 || UNSAFE_UPLOAD_PATH_CHARS.test(pathname)) return null;
     return { arsipId: match[1], fileName: match[2] };
 }
 
@@ -262,7 +271,8 @@ export class ClientBlobUploadService {
         deleted: number;
         failed: number;
     }> {
-        const safeLimit = Math.max(1, Math.min(Math.floor(limit), 200));
+        const numericLimit = Number.isFinite(limit) ? Math.floor(limit) : 50;
+        const safeLimit = Math.max(1, Math.min(numericLimit, 200));
         const staleBefore = new Date(now.getTime() - STALE_CLEANUP_CLAIM_MS);
         // Explicit cast: an untyped parameter next to an interval is inferred as
         // interval by Postgres, which rejected the whole query.

@@ -126,11 +126,13 @@ describe('GET /api/archive-lending/arsip/:arsipId', () => {
     });
 
     it('pinjaman yang lewat jatuh tempo tampil terlambat dengan jumlah harinya (WIB)', async () => {
+        // Bekukan jam di tengah hari WIB agar tidak pernah flakey saat melewati tengah malam WIB.
+        vi.useFakeTimers({ toFake: ['Date'] });
+        vi.setSystemTime(new Date(`${hariIni}T05:00:00.000Z`));
         const data = await kartu(ARSIP.terlambat, PENGGUNA.tu);
         expect(data.active).toEqual([expect.objectContaining({ borrowerName: 'Peminjam Telat', status: 'overdue', daysOverdue: 3 })]);
         // Jatuh tempo hari ini belum terlambat; tepat lewat tengah malam WIB menjadi 1 hari.
         expect((await kartu(ARSIP.dipinjam, PENGGUNA.tu)).active[0]).toMatchObject({ status: 'borrowed', daysOverdue: 0 });
-        vi.useFakeTimers({ toFake: ['Date'] });
         vi.setSystemTime(new Date(`${hariIni}T17:30:00.000Z`));
         expect((await kartu(ARSIP.dipinjam, PENGGUNA.tu)).active[0]).toMatchObject({ status: 'overdue', daysOverdue: 1 });
     });

@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
 import { useAuth } from '@/context/AuthContext'
 import { penyusutanService } from '@/services/penyusutan.service'
 import { Button } from '@/components/ui/button'
@@ -7,9 +7,9 @@ import { Badge } from '@/components/ui/badge'
 import { useToast } from '@/hooks/use-toast'
 import { useKonfirmasi } from '@/hooks/use-konfirmasi'
 import {
-    FileText, Download, Plus, Trash2, CheckCircle, ChevronRight,
-    ArrowRightLeft, Flame, Send, RefreshCw, Printer, Eye, X, Repeat,
-    Archive, History, FileCheck, AlertCircle, ChevronDown, Loader2
+    FileText, Download, Plus, Trash2, CheckCircle,
+    RefreshCw, Printer, Eye, X,
+    Archive, History, AlertCircle
 } from 'lucide-react'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { ScrollArea } from '@/components/ui/scroll-area'
@@ -21,31 +21,15 @@ import { useRequiredUnitKerjaScope } from '@/hooks/use-required-unit-kerja-scope
 import { RequiredUnitKerjaScope } from '@/components/RequiredUnitKerjaScope'
 import { ResourcePagination } from '@/components/ResourcePagination'
 import { usePaginatedResource } from '@/hooks/use-paginated-resource'
-import { GagalMuatDaftar } from '@/components/GagalMuatDaftar'
 import PenyusutanExecutionForm from './PenyusutanExecutionForm'
 import { lepasUrlObjekNanti } from '@/lib/unduh-blob'
-
-const STATUS_CONFIG = {
-    draft: { label: 'Draft', color: 'bg-muted text-foreground border-border', icon: FileText },
-    proposed: { label: 'Diusulkan', color: 'bg-blue-100 dark:bg-blue-500/15 text-blue-700 dark:text-blue-300 border-blue-200', icon: Send },
-    reviewed: { label: 'Ditinjau', color: 'bg-amber-100 dark:bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-200', icon: Eye },
-    approved: { label: 'Disetujui', color: 'bg-emerald-100 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-200', icon: CheckCircle },
-    executed: { label: 'Dilaksanakan', color: 'bg-purple-100 dark:bg-purple-500/15 text-purple-700 dark:text-purple-300 border-purple-200', icon: FileCheck },
-}
-
-const JENIS_CONFIG = {
-    pemindahan: { label: 'Pemindahan', icon: ArrowRightLeft, desc: 'Transfer arsip dari Unit Pengolah ke Unit Kearsipan', color: 'text-blue-600', bg: 'bg-blue-100 dark:bg-blue-500/15', border: 'border-blue-200' },
-    pemusnahan: { label: 'Pemusnahan', icon: Flame, desc: 'Pemusnahan arsip yang telah melewati masa retensi (JRA: Musnah)', color: 'text-red-600 dark:text-red-400', bg: 'bg-red-100 dark:bg-red-500/15', border: 'border-red-200' },
-    alih_media: { label: 'Alih Media', icon: Repeat, desc: 'Alih media arsip dari bentuk fisik ke digital atau sebaliknya', color: 'text-indigo-600 dark:text-indigo-400', bg: 'bg-indigo-100 dark:bg-indigo-500/15', border: 'border-indigo-200' },
-    penyerahan: { label: 'Penyerahan (Riwayat)', icon: Archive, desc: 'Riwayat batch penyerahan lama tersedia dalam mode baca dan cetak', color: 'text-amber-600', bg: 'bg-amber-100 dark:bg-amber-500/15', border: 'border-amber-200' },
-}
-
-const NEXT_ACTION_LABEL = {
-    draft: 'Usulkan',
-    proposed: 'Tinjau',
-    reviewed: 'Setujui',
-    approved: 'Laksanakan',
-}
+import {
+    JENIS_CONFIG,
+    NEXT_ACTION_LABEL,
+    STATUS_CONFIG,
+    getPenyusutanAdvanceGuard,
+} from '@/components/penyusutan/penyusutan-config'
+import { PenyusutanCreateCard } from '@/components/penyusutan/PenyusutanCreateCard'
 
 export default function PenyusutanArsip() {
     const { user } = useAuth()
@@ -65,6 +49,8 @@ export default function PenyusutanArsip() {
     const [creating, setCreating] = useState(false)
     const [advancing, setAdvancing] = useState(false)
     const [recoveryReason, setRecoveryReason] = useState('')
+    const candidatesSeqRef = useRef(0)
+    const detailSeqRef = useRef(0)
 
     // Batches of the active tab, one server page at a time
     const fetchBatchPage = useCallback(({ page, limit }) => penyusutanService.findAll({
@@ -82,6 +68,7 @@ export default function PenyusutanArsip() {
 
     // Load candidates
     const loadCandidates = useCallback(async () => {
+        const seq = ++candidatesSeqRef.current
         if (!unitKerjaId) return
         if (activeTab === 'penyerahan') {
             setCandidates([])
@@ -90,37 +77,51 @@ export default function PenyusutanArsip() {
         }
         try {
             const result = await penyusutanService.getCandidates(unitKerjaId, activeTab)
+            if (seq !== candidatesSeqRef.current) return
             setCandidates(result || [])
             setCandidatesGagal(false)
         } catch (err) {
+            if (seq !== candidatesSeqRef.current) return
             console.error('Error loading candidates:', err)
             setCandidates([])
             setCandidatesGagal(true)
         }
     }, [unitKerjaId, activeTab])
 
-    useEffect(() => {
-        if (!unitKerjaId) {
-            setCandidates([])
-            setSelectedBatch(null)
-            setShowCreate(false)
-            setSelectedCandidates([])
-            return
-        }
-        loadCandidates()
+    const tabScopeKey = `${unitKerjaId || ''}:${activeTab}`
+    const [prevTabScopeKey, setPrevTabScopeKey] = useState(tabScopeKey)
+    if (prevTabScopeKey !== tabScopeKey) {
+        setPrevTabScopeKey(tabScopeKey)
         setSelectedBatch(null)
         setShowCreate(false)
         setSelectedCandidates([])
+        if (!unitKerjaId || activeTab === 'penyerahan') {
+            setCandidates([])
+            setCandidatesGagal(false)
+        }
+    }
+
+    useEffect(() => {
+        detailSeqRef.current += 1
+        if (!unitKerjaId || activeTab === 'penyerahan') return undefined
+        async function runCandidates() {
+            await loadCandidates()
+        }
+        void runCandidates()
+        return undefined
     }, [activeTab, loadCandidates, unitKerjaId])
 
     // Load batch detail
     const loadBatchDetail = async (id) => {
         if (!unitKerjaId) return
+        const seq = ++detailSeqRef.current
         try {
             const result = await penyusutanService.findById(id, unitKerjaId)
+            if (seq !== detailSeqRef.current) return
             setSelectedBatch(result)
             setRecoveryReason('')
         } catch (err) {
+            if (seq !== detailSeqRef.current) return
             toast({ title: 'Gagal', description: err.message || 'Gagal memuat detail batch', variant: 'destructive' })
         }
     }
@@ -247,6 +248,9 @@ export default function PenyusutanArsip() {
 
     const JenisConf = JENIS_CONFIG[activeTab]
     const legacyTransferReadOnly = activeTab === 'penyerahan'
+    const selectedBatchAdvanceGuard = selectedBatch
+        ? getPenyusutanAdvanceGuard(selectedBatch, user)
+        : { allowed: false, reason: '' }
 
     if (!unitKerjaId) {
         return (
@@ -310,8 +314,8 @@ export default function PenyusutanArsip() {
                         </TabsList>
                     </Tabs>
                 </div>
-                <div className={`px-6 py-3 border-t text-sm flex items-center gap-2 ${JenisConf.bg} ${JenisConf.color} bg-opacity-30`}>
-                    <AlertCircle className="h-4 w-4" />
+                <div className={`px-6 py-3 border-t text-sm flex items-center gap-2 ${JenisConf.bg} ${JenisConf.color}`}>
+                    <AlertCircle className="h-4 w-4 shrink-0" />
                     {JenisConf.desc}
                 </div>
             </Card>
@@ -367,7 +371,10 @@ export default function PenyusutanArsip() {
                                 ))}
                             </div>
                         ) : batchList.error ? (
-                            <p className="p-4 text-sm text-muted-foreground">Riwayat usulan belum dapat dimuat.</p>
+                            <div role="alert" className="flex flex-col items-start gap-2 p-4">
+                                <p className="text-sm text-muted-foreground">Riwayat usulan belum dapat dimuat.</p>
+                                <Button type="button" variant="outline" size="sm" onClick={loadBatches}>Coba lagi</Button>
+                            </div>
                         ) : batches.length === 0 ? (
                             <div className="absolute inset-0 flex flex-col items-center justify-center p-6 text-center">
                                 <div className="p-4 bg-muted/50 rounded-full mb-4">
@@ -398,7 +405,7 @@ export default function PenyusutanArsip() {
                                                     <span className="font-medium text-sm truncate pr-2">
                                                         {batch.nomorBA || `Batch #${batch.id.substring(0, 8)}`}
                                                     </span>
-                                                    <Badge variant="outline" className={`${st.color} text-[10px] h-5 px-1.5`}>
+                                                    <Badge variant="outline" className={`${st.color} text-xs h-5 px-1.5`}>
                                                         {st.label}
                                                     </Badge>
                                                 </div>
@@ -426,89 +433,21 @@ export default function PenyusutanArsip() {
                 {/* Right column: Main Content Area */}
                 <div className="flex flex-col gap-6 lg:col-span-8 lg:h-full lg:overflow-hidden">
                     {showCreate && !legacyTransferReadOnly ? (
-                        <Card className="flex flex-col overflow-hidden border-emerald-200 bg-emerald-50/10 shadow-sm animate-in fade-in slide-in-from-right-4 duration-300 lg:h-full">
-                            <CardHeader className="pb-3 border-b bg-emerald-50/50">
-                                <div className="flex flex-wrap items-center justify-between gap-3">
-                                    <div className="flex items-center gap-2">
-                                        <div className="p-1.5 bg-emerald-100 dark:bg-emerald-500/15 rounded-md text-emerald-700 dark:text-emerald-300">
-                                            <Plus className="h-4 w-4" />
-                                        </div>
-                                        <CardTitle className="text-base text-emerald-950">Buat Usulan {JenisConf.label} Baru</CardTitle>
-                                    </div>
-                                    <Button type="button" variant="ghost" size="sm" aria-label="Tutup formulir usulan" disabled={creating} onClick={() => setShowCreate(false)}>
-                                        <X className="h-4 w-4" />
-                                    </Button>
-                                </div>
-                                <CardDescription>Pilih arsip yang memenuhi syarat untuk di-{activeTab}kan</CardDescription>
-                            </CardHeader>
-                            <CardContent className="flex flex-1 flex-col p-0 lg:overflow-hidden">
-                                {candidatesGagal ? (
-                                    <GagalMuatDaftar judul="Arsip yang memenuhi syarat gagal dimuat" onCobaLagi={loadCandidates} />
-                                ) : candidates.length === 0 ? (
-                                    <div className="flex-1 flex flex-col items-center justify-center p-6 text-center">
-                                        <AlertCircle className="h-10 w-10 text-muted-foreground/40 mb-3" />
-                                        <p className="font-medium text-muted-foreground">Tidak ada arsip yang memenuhi syarat</p>
-                                        <p className="text-sm text-muted-foreground/70 mt-1 max-w-sm">
-                                            Pastikan retensi arsip sudah habis dan sesuai dengan kriteria {activeTab}.
-                                        </p>
-                                    </div>
-                                ) : (
-                                    <>
-                                        <div className="p-4 border-b bg-background/50 flex items-center justify-between sticky top-0 z-10">
-                                            <span className="text-sm font-medium">{selectedCandidates.length} arsip dipilih</span>
-                                            <Button type="button" variant="outline" size="sm" disabled={creating} onClick={selectAllCandidates} className="h-8 text-xs">
-                                                {selectedCandidates.length === candidates.length ? 'Hapus Semua' : 'Pilih Semua'}
-                                            </Button>
-                                        </div>
-                                        <ScrollArea className="flex-1 p-4">
-                                            <div className="space-y-2">
-                                                {candidates.map(c => (
-                                                    <label
-                                                        key={c.id}
-                                                        className={`flex items-start gap-3 p-3 rounded-md border transition-all cursor-pointer ${selectedCandidates.includes(c.id) ? 'bg-emerald-50 dark:bg-emerald-500/15 border-emerald-200 shadow-sm' : 'hover:bg-muted/50 border-border'}`}
-                                                    >
-                                                        <input
-                                                            type="checkbox"
-                                                            disabled={creating}
-                                                            checked={selectedCandidates.includes(c.id)}
-                                                            onChange={() => toggleCandidate(c.id)}
-                                                            className="mt-1 rounded border-border text-emerald-600 focus:ring-emerald-500"
-                                                        />
-                                                        <div className="flex-1 min-w-0">
-                                                            <div className="flex justify-between gap-2">
-                                                                <p className="text-sm font-medium text-foreground truncate">{c.uraianBerkas || c.uraianItem || 'Tanpa uraian'}</p>
-                                                                <Badge variant="secondary" className="text-[10px] h-5">{c.hasilAkhir || '-'}</Badge>
-                                                            </div>
-                                                            <p className="text-xs text-muted-foreground mt-1 font-mono">
-                                                                {c.kodeKlasifikasi || '-'} • {c.nomorBerkas || '-'}
-                                                            </p>
-                                                        </div>
-                                                    </label>
-                                                ))}
-                                            </div>
-                                        </ScrollArea>
-                                        <div className="p-4 border-t bg-background">
-                                            <label className="text-sm font-medium mb-1.5 block">Keterangan (opsional)</label>
-                                            <Textarea
-                                                className="resize-none text-sm mb-4"
-                                                disabled={creating}
-                                                rows={2}
-                                                value={createKeterangan}
-                                                onChange={e => setCreateKeterangan(e.target.value)}
-                                                placeholder="Tambahkan catatan untuk usulan ini..."
-                                            />
-                                            <div className="flex gap-2 justify-end">
-                                                <Button type="button" variant="outline" disabled={creating} onClick={() => setShowCreate(false)}>Batal</Button>
-                                                <Button type="button" onClick={handleCreate} disabled={creating || selectedCandidates.length === 0} className="bg-emerald-600 hover:bg-emerald-700">
-                                                    {creating ? <Loader2 aria-hidden="true" className="mr-1.5 h-4 w-4 animate-spin" /> : <Plus aria-hidden="true" className="mr-1.5 h-4 w-4" />}
-                                                    {creating ? 'Menyimpan…' : `Buat Usulan (${selectedCandidates.length})`}
-                                                </Button>
-                                            </div>
-                                        </div>
-                                    </>
-                                )}
-                            </CardContent>
-                        </Card>
+                        <PenyusutanCreateCard
+                            activeTab={activeTab}
+                            jenisConf={JenisConf}
+                            candidates={candidates}
+                            candidatesGagal={candidatesGagal}
+                            selectedCandidates={selectedCandidates}
+                            createKeterangan={createKeterangan}
+                            creating={creating}
+                            onRetryCandidates={loadCandidates}
+                            onToggleCandidate={toggleCandidate}
+                            onSelectAll={selectAllCandidates}
+                            onKeteranganChange={setCreateKeterangan}
+                            onClose={() => setShowCreate(false)}
+                            onSubmit={handleCreate}
+                        />
                     ) : selectedBatch ? (
                         <Card className="flex flex-col overflow-hidden border-border/60 shadow-sm animate-in fade-in slide-in-from-bottom-2 duration-300 lg:h-full">
                             <CardHeader className="pb-4 border-b bg-muted/20">
@@ -524,7 +463,7 @@ export default function PenyusutanArsip() {
                                         </CardDescription>
                                     </div>
                                     <Button variant="outline" size="sm" onClick={() => setSelectedBatch(null)}>
-                                        <X className="h-4 w-4 mr-1" /> Tutup
+                                        <X aria-hidden="true" className="h-4 w-4 mr-1" /> Tutup
                                     </Button>
                                 </div>
                             </CardHeader>
@@ -532,7 +471,7 @@ export default function PenyusutanArsip() {
                             <CardContent className="flex-1 overflow-y-auto p-6">
                                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
                                     <div className="space-y-4">
-                                        <h4 className="text-sm font-medium text-muted-foreground uppercase tracking-wider">Informasi Batch</h4>
+                                        <h3 className="text-sm font-medium text-muted-foreground uppercase tracking-wider">Informasi Batch</h3>
                                         <div className="grid grid-cols-[120px_1fr] gap-2 text-sm">
                                             <span className="text-muted-foreground">Total Berkas:</span>
                                             <span className="font-medium">{selectedBatch.totalBerkas} item</span>
@@ -546,7 +485,7 @@ export default function PenyusutanArsip() {
                                     </div>
 
                                     <div className="space-y-4">
-                                        <h4 className="text-sm font-medium text-muted-foreground uppercase tracking-wider">Tindakan Cepat</h4>
+                                        <h3 className="text-sm font-medium text-muted-foreground uppercase tracking-wider">Tindakan Cepat</h3>
                                         <div className="flex flex-wrap gap-2">
                                             {activeTab === 'pemindahan' && selectedBatch.status !== 'draft' && (
                                                 <Button variant="outline" size="sm" onClick={() => handlePrint('usul-pindah', selectedBatch.id)} className="h-8 text-xs">
@@ -581,11 +520,11 @@ export default function PenyusutanArsip() {
 
                                 <div className="space-y-4">
                                     <div className="flex flex-wrap items-center justify-between gap-3">
-                                        <h4 className="font-semibold flex items-center gap-2">
+                                        <h3 className="font-semibold flex items-center gap-2">
                                             <FileText className="h-4 w-4 text-primary" />
                                             Daftar Arsip
                                             <Badge variant="secondary" className="ml-2">{selectedBatch.items?.length || 0}</Badge>
-                                        </h4>
+                                        </h3>
                                     </div>
 
                                     <div className="border rounded-md divide-y bg-background">
@@ -610,8 +549,16 @@ export default function PenyusutanArsip() {
                             </CardContent>
 
                             {selectedBatch.jenisPenyusutan === 'pemusnahan' && selectedBatch.status === 'approved' && user?.role === 'super_admin' && (
-                                <div className="px-6 pb-6"><PenyusutanExecutionForm key={`${unitKerjaId}:${selectedBatch.id}`} batch={selectedBatch} unitKerjaId={unitKerjaId}
-                                    onComplete={() => { loadBatchDetail(selectedBatch.id); loadBatches(); loadCandidates() }} /></div>
+                                selectedBatchAdvanceGuard.allowed ? (
+                                    <div className="px-6 pb-6"><PenyusutanExecutionForm key={`${unitKerjaId}:${selectedBatch.id}`} batch={selectedBatch} unitKerjaId={unitKerjaId}
+                                        onComplete={() => { loadBatchDetail(selectedBatch.id); loadBatches(); loadCandidates() }} /></div>
+                                ) : (
+                                    <div className="px-6 pb-6">
+                                        <p role="status" className="rounded-md border border-amber-200 bg-amber-50/70 px-3 py-2 text-xs text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300">
+                                            {selectedBatchAdvanceGuard.reason}
+                                        </p>
+                                    </div>
+                                )
                             )}
                             {selectedBatch.executionEvidence && <div className="border-t px-6 py-4 text-sm">
                                 <p className="font-medium">Bukti pelaksanaan tersimpan</p>
@@ -623,9 +570,17 @@ export default function PenyusutanArsip() {
                                 && selectedBatch.items?.some(item => item.arsip?.disposalBatchId === selectedBatch.id && !item.arsip?.inactiveTransferBatchId) && (
                                 <div className="space-y-3 border-t px-6 py-4">
                                     <p className="text-sm">Pemindahan lama masih mengunci arsip. Setelah meninjau rekam pelaksanaan, pulihkan ketersediaannya untuk tahap retensi berikutnya. Peninjau harus berbeda dari pelaksana lama.</p>
-                                    <label htmlFor="transfer-recovery-reason" className="text-sm font-medium">Alasan dan dasar peninjauan</label>
-                                    <Textarea id="transfer-recovery-reason" value={recoveryReason} maxLength={4000} onChange={event => setRecoveryReason(event.target.value)} />
-                                    <Button variant="outline" disabled={advancing || recoveryReason.trim().length < 20} onClick={handleRecoverTransfer}>Pulihkan kelanjutan retensi</Button>
+                                    {selectedBatch.executedBy && selectedBatch.executedBy === user?.id ? (
+                                        <p className="rounded-md border border-amber-200 bg-amber-50/70 px-3 py-2 text-xs text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300">
+                                            Pemisahan tugas: peninjau pemulihan harus berbeda dari pelaksana pemindahan sebelumnya.
+                                        </p>
+                                    ) : (
+                                        <>
+                                            <label htmlFor="transfer-recovery-reason" className="text-sm font-medium">Alasan dan dasar peninjauan</label>
+                                            <Textarea id="transfer-recovery-reason" value={recoveryReason} maxLength={4000} onChange={event => setRecoveryReason(event.target.value)} />
+                                            <Button variant="outline" disabled={advancing || recoveryReason.trim().length < 20} onClick={handleRecoverTransfer}>Pulihkan kelanjutan retensi</Button>
+                                        </>
+                                    )}
                                 </div>
                             )}
 
@@ -636,13 +591,19 @@ export default function PenyusutanArsip() {
                                     </Button>
                                 )}
 
-                                <div className="flex gap-2 ml-auto">
+                                <div className="flex items-center gap-2 ml-auto">
                                     {!legacyTransferReadOnly && NEXT_ACTION_LABEL[selectedBatch.status]
                                         && !(selectedBatch.jenisPenyusutan === 'pemusnahan' && selectedBatch.status === 'approved') && (
-                                        <Button disabled={advancing} onClick={() => handleAdvanceStatus(selectedBatch.id)} className="bg-primary hover:bg-primary/90">
-                                            <CheckCircle className="mr-1.5 h-4 w-4" />
-                                            {NEXT_ACTION_LABEL[selectedBatch.status]}
-                                        </Button>
+                                        selectedBatchAdvanceGuard.allowed ? (
+                                            <Button disabled={advancing} onClick={() => handleAdvanceStatus(selectedBatch.id)} className="bg-primary hover:bg-primary/90">
+                                                <CheckCircle className="mr-1.5 h-4 w-4" />
+                                                {NEXT_ACTION_LABEL[selectedBatch.status]}
+                                            </Button>
+                                        ) : (
+                                            <p role="status" className="text-xs text-muted-foreground text-right max-w-sm">
+                                                {selectedBatchAdvanceGuard.reason}
+                                            </p>
+                                        )
                                     )}
                                 </div>
                             </CardFooter>

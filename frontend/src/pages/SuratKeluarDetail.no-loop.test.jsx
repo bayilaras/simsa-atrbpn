@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from '@testing-library/react'
+import { act, cleanup, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 
@@ -29,14 +29,19 @@ beforeEach(() => {
     mocks.getHistory.mockResolvedValue([])
     mocks.getEligibleApprovers.mockResolvedValue([])
 })
-afterEach(cleanup)
+afterEach(() => {
+    vi.useRealTimers()
+    cleanup()
+})
 
 it('tidak membentuk loop fetch tanpa akhir saat AlurSuratPanel memuat rangkaian (F1)', async () => {
+    vi.useFakeTimers()
     mocks.getById.mockImplementation(() => new Promise((resolve) => setTimeout(() => resolve({ ...surat }), 20)))
     mocks.getBySurat.mockResolvedValue(null)
     render(<MemoryRouter initialEntries={['/surat/keluar/surat-id']}><Routes><Route path="/surat/keluar/:id" element={<SuratKeluarDetail />} /></Routes></MemoryRouter>)
-    await screen.findByRole('heading', { name: 'Detail Surat Keluar' })
-    await new Promise((resolve) => setTimeout(resolve, 500))
+    await act(async () => { await vi.advanceTimersByTimeAsync(25) })
+    expect(screen.getByRole('heading', { name: 'Detail Surat Keluar' })).toBeInTheDocument()
+    await act(async () => { await vi.advanceTimersByTimeAsync(500) })
     expect(mocks.getById).toHaveBeenCalledTimes(1)
     expect(mocks.getBySurat).toHaveBeenCalledTimes(1)
 }, 10_000)

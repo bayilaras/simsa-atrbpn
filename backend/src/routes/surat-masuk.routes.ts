@@ -2,6 +2,7 @@ import { scheduleMalwareScanWake } from '../services/malware-scan-dispatch.servi
 import { Router, Request, Response, NextFunction } from 'express';
 import multer from 'multer';
 import { ARCHIVE_UPLOAD_MAX_BYTES, isPdfUploadMetadata } from '../config/archive-upload.js';
+import { boundedMulterLimits, sanitizeUploadFileName } from '../utils/upload-security.js';
 import { ValidationError } from '../utils/errors.js';
 import { suratMasukService } from '../services/surat-masuk.service';
 import { authMiddleware, AuthRequest } from '../middlewares/auth.middleware';
@@ -39,13 +40,17 @@ import auditLogService from '../services/audit-log.service.js';
 import { suratAksiPayload } from '../services/rangkaian/aksi.js';
 import { fileValidationMiddleware } from '../middlewares/file-validation.middleware.js';
 import { sanitizeMultipartInput } from '../middlewares/sanitize.middleware.js';
+import { uploadLimiter } from '../middlewares/rate-limiter.middleware.js';
+
+const multipartUploadLimiter = (req: Request, res: Response, next: NextFunction) =>
+    req.is('multipart/form-data') ? uploadLimiter(req, res, next) : next();
 
 const log = createLogger('SuratMasukRoutes');
 
 // Configure multer memory storage for the bounded server-upload fallback.
 const upload = multer({
     storage: multer.memoryStorage(),
-    limits: { fileSize: ARCHIVE_UPLOAD_MAX_BYTES },
+    limits: boundedMulterLimits({ fileSize: ARCHIVE_UPLOAD_MAX_BYTES, files: 1, fields: 40 }),
     fileFilter: (req, file, cb) => {
         if (isPdfUploadMetadata(file.originalname, file.mimetype)) {
             cb(null, true);
@@ -213,8 +218,10 @@ router.get('/:id', validateIdParam(), async (req: AuthRequest, res, next) => {
         }
 
         // P3 (§7): aksiDiizinkan/statusAlur dari server; hanya membaca.
-        const aksi = await suratAksiPayload(req.user!, 'surat_masuk', id, access);
-        const arsipId = await arsipIdTerbaca(req, id);
+        const [aksi, arsipId] = await Promise.all([
+            suratAksiPayload(req.user!, 'surat_masuk', id, access),
+            arsipIdTerbaca(req, id),
+        ]);
         res.json({
             success: true,
             data: {
@@ -236,6 +243,7 @@ router.get('/:id', validateIdParam(), async (req: AuthRequest, res, next) => {
 //   2. Multipart FormData with file attachment — legacy approach (limited to 4.5MB on Vercel)
 router.post('/',
     canWriteMiddleware(),
+    multipartUploadLimiter,
     upload.single('file'),
     // sanitizeInput global berjalan sebelum multer; isi multipart disaring di sini.
     sanitizeMultipartInput,
@@ -281,8 +289,9 @@ router.post('/',
             // Multipart is a bounded server-side compatibility path.
             if (file && file.buffer && !filePath) {
                 try {
+                    const safeFileName = sanitizeUploadFileName(file.originalname, 'surat-masuk.pdf');
                     const blobFile = await blobStorageService.uploadUntrustedFile({
-                        fileName: file.originalname,
+                        fileName: safeFileName,
                         mimeType: file.mimetype,
                         buffer: file.buffer,
                         folder: 'surat-masuk',
@@ -290,7 +299,7 @@ router.post('/',
                     requestCreatedBlobUrl = blobFile.url;
                     requestCreatedObjectGeneration = blobFile.generation || null;
                     filePath = `blob:${blobFile.url}`;
-                    fileOriginalName = file.originalname;
+                    fileOriginalName = safeFileName;
                     log.info({ mimeType: file.mimetype, sizeBytes: file.size }, 'File uploaded to private object storage');
                 } catch (uploadError: any) {
                     log.error({ err: uploadError }, 'Failed to upload file to private object storage');
@@ -352,6 +361,7 @@ router.post('/',
 // PUT /api/surat-masuk/:id - Update (supports both JSON body and multipart file upload)
 router.put('/:id', validateIdParam(),
     canWriteMiddleware(),
+    multipartUploadLimiter,
     upload.single('file'),
     // N-2: sanitizeInput global (app.ts) berjalan sebelum multer, jadi isi
     // multipart belum tersanitasi. Sanitasi di sini (idempoten untuk JSON)
@@ -417,8 +427,9 @@ router.put('/:id', validateIdParam(),
             // Otherwise, if a file was uploaded via multipart (legacy), upload to Blob server-side
             if (file && file.buffer && !updateData.filePath) {
                 try {
+                    const safeFileName = sanitizeUploadFileName(file.originalname, 'surat-masuk.pdf');
                     const blobFile = await blobStorageService.uploadUntrustedFile({
-                        fileName: file.originalname,
+                        fileName: safeFileName,
                         mimeType: file.mimetype,
                         buffer: file.buffer,
                         folder: 'surat-masuk',
@@ -426,7 +437,7 @@ router.put('/:id', validateIdParam(),
                     requestCreatedBlobUrl = blobFile.url;
                     requestCreatedObjectGeneration = blobFile.generation || null;
                     updateData.filePath = `blob:${blobFile.url}`;
-                    updateData.fileOriginalName = file.originalname;
+                    updateData.fileOriginalName = safeFileName;
                     log.info({ mimeType: file.mimetype, sizeBytes: file.size }, 'File uploaded to private object storage (update)');
                 } catch (uploadError: any) {
                     log.error({ err: uploadError }, 'Failed to upload file to private object storage');
@@ -589,8 +600,8 @@ router.post('/:id/archive-full', validateIdParam(), canWriteMiddleware(), async 
         });
 
         res.json({ success: true, data: result, message: 'Surat masuk diarsipkan ke modul Arsip' });
-    } catch (error: any) {
-        if (error.message === 'Surat masuk sudah diarsipkan') {
+    } catch (error: unknown) {
+        if (error instanceof Error && error.message === 'Surat masuk sudah diarsipkan') {
             return res.status(400).json({ error: error.message });
         }
         next(error);
@@ -623,13 +634,24 @@ router.get('/:id/balasan', validateIdParam(), async (req: AuthRequest, res, next
         }
 
         const balasan = await suratMasukService.getBalasan(id, parent.unitKerjaId);
-        const visibleBalasan = (await Promise.all(balasan.map(async (item) => ({
-            item,
-            access: await recordAccessService.check(req.user, 'surat_keluar', item.id),
-        })))).filter(({ access }) => access.exists && access.allowed);
+        const accessMap = balasan.length > 0 && typeof recordAccessService.checkOwnerBatch === 'function'
+            ? await recordAccessService.checkOwnerBatch(
+                req.user,
+                balasan.map((item) => ({ entityType: 'surat_keluar' as const, entityId: item.id })),
+            )
+            : null;
+        const visibleBalasan = accessMap
+            ? balasan.filter((item) => {
+                const access = accessMap.get(`surat_keluar:${item.id}`);
+                return Boolean(access?.exists && access.allowed);
+            })
+            : (await Promise.all(balasan.map(async (item) => ({
+                item,
+                access: await recordAccessService.check(req.user, 'surat_keluar', item.id),
+            })))).filter(({ access }) => access.exists && access.allowed).map(({ item }) => item);
         res.json({
             success: true,
-            data: visibleBalasan.map(({ item }) => sanitizeSuratRecord(item, 'surat_keluar')),
+            data: visibleBalasan.map((item) => sanitizeSuratRecord(item, 'surat_keluar')),
         });
     } catch (error) {
         next(error);
@@ -650,21 +672,41 @@ router.get('/:id/with-links', validateIdParam(), async (req: AuthRequest, res, n
             return res.status(404).json({ error: 'Surat masuk not found', message: 'Surat masuk tidak ditemukan.' });
         }
 
-        const [visibleBalasan, archiveAccess] = await Promise.all([
-            Promise.all(result.balasan.map(async (item) => ({
-                item,
-                access: await recordAccessService.check(req.user, 'surat_keluar', item.id),
-            }))),
-            result.arsipEntry
-                ? recordAccessService.check(req.user, 'arsip', result.arsipEntry.id)
-                : Promise.resolve(null),
-        ]);
+        const subjects = [
+            ...result.balasan.map((item) => ({ entityType: 'surat_keluar' as const, entityId: item.id })),
+            ...(result.arsipEntry ? [{ entityType: 'arsip' as const, entityId: result.arsipEntry.id }] : []),
+        ];
+        let filteredBalasan = result.balasan;
+        let visibleArsipEntry: typeof result.arsipEntry | null = result.arsipEntry;
+        if (subjects.length > 0) {
+            if (typeof recordAccessService.checkOwnerBatch === 'function') {
+                const accessMap = await recordAccessService.checkOwnerBatch(req.user, subjects);
+                filteredBalasan = result.balasan.filter((item) => {
+                    const access = accessMap.get(`surat_keluar:${item.id}`);
+                    return Boolean(access?.exists && access.allowed);
+                });
+                const archiveAccess = result.arsipEntry ? accessMap.get(`arsip:${result.arsipEntry.id}`) : null;
+                visibleArsipEntry = archiveAccess?.exists && archiveAccess.allowed ? result.arsipEntry : null;
+            } else {
+                const [visibleBalasan, archiveAccess] = await Promise.all([
+                    Promise.all(result.balasan.map(async (item) => ({
+                        item,
+                        access: await recordAccessService.check(req.user, 'surat_keluar', item.id),
+                    }))),
+                    result.arsipEntry
+                        ? recordAccessService.check(req.user, 'arsip', result.arsipEntry.id)
+                        : Promise.resolve(null),
+                ]);
+                filteredBalasan = visibleBalasan
+                    .filter(({ access }) => access.exists && access.allowed)
+                    .map(({ item }) => item);
+                visibleArsipEntry = archiveAccess?.exists && archiveAccess.allowed ? result.arsipEntry : null;
+            }
+        }
         const scopedResult = {
             ...result,
-            balasan: visibleBalasan
-                .filter(({ access }) => access.exists && access.allowed)
-                .map(({ item }) => item),
-            arsipEntry: archiveAccess?.exists && archiveAccess.allowed ? result.arsipEntry : null,
+            balasan: filteredBalasan,
+            arsipEntry: visibleArsipEntry,
         };
         res.json({ success: true, data: sanitizeSuratMasukWithLinks(scopedResult) });
     } catch (error) {

@@ -14,8 +14,16 @@ try {
     const startupLogger = pino({
         level: 'fatal',
         formatters: { level: label => ({ level: label }) },
+        serializers: {
+            err: (value: unknown) => ({
+                type: value instanceof Error ? value.name : 'Error',
+                message: value instanceof Error
+                    ? value.message.replace(/([a-z][a-z0-9+.-]*:\/\/)[^\s@]+@/gi, '$1[REDACTED]@')
+                    : 'Startup configuration error',
+            }),
+        },
         redact: {
-            paths: ['req.headers.authorization', 'req.headers.cookie', 'password', 'token'],
+            paths: ['req.headers.authorization', 'req.headers.cookie', 'password', 'token', 'connectionString'],
             censor: '[REDACTED]',
         },
     }, pino.destination({ dest: 2, sync: true }));

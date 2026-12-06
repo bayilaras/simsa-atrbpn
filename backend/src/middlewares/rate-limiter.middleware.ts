@@ -5,7 +5,11 @@ import type { AuthRequest } from './auth.middleware';
 import { createRateLimiterStore, usesSharedRateLimits } from '../config/rate-limits.js';
 import { createAuthAttemptLimiter } from './auth-attempt-limiter.middleware.js';
 import {
-    networkRateLimitKey, passwordCheckRateLimitKey, principalRateLimitKey, signInIdentifierKey,
+    networkRateLimitKey,
+    passwordCheckRateLimitKey,
+    principalRateLimitKey,
+    signInGlobalAccountKey,
+    signInIdentifierKey,
 } from './rate-limit-key.js';
 
 const shared = usesSharedRateLimits();
@@ -43,6 +47,7 @@ export const generalLimiter = rateLimit({
 // ceiling leaves room for a whole office behind one public address signing in
 // for the first time on the same morning (20 people using up their own five).
 export const AUTH_FAILED_ATTEMPTS_PER_ACCOUNT = 5;
+export const AUTH_FAILED_ATTEMPTS_GLOBAL_PER_ACCOUNT = 25;
 export const AUTH_FAILED_ATTEMPTS_PER_NETWORK = 100;
 
 // Better Auth routes on the normalized URL (dot segments and backslashes
@@ -78,6 +83,16 @@ export const authAccountLimiter = createAuthAttemptLimiter({
     resetOnSuccess: true,
 });
 
+export const authGlobalAccountLimiter = createAuthAttemptLimiter({
+    store: createRateLimiterStore('auth-account-global'),
+    shared,
+    maximum: AUTH_FAILED_ATTEMPTS_GLOBAL_PER_ACCOUNT,
+    keyGenerator: (req) => signInGlobalAccountKey(req) || signInIdentifierKey(req),
+    requestPropertyName: 'authGlobalAccountRateLimit',
+    message: 'Terlalu banyak percobaan masuk yang gagal untuk akun ini. Coba lagi setelah 15 menit.',
+    resetOnSuccess: false,
+});
+
 // Failed current-password checks per network and signed-in user (per network
 // without a provisioned session). A successful change proves the current
 // password and clears that key's earlier failures.
@@ -103,15 +118,30 @@ const readSignInBody = express.text({ type: () => true, limit: '16kb' });
 // layer has already parsed the JSON, the limiter and Better Auth both read
 // that parsed object. Only JSON is accepted, so either way they read the same
 // account; a request without a body goes through unchanged.
+const authBodySizeGate: RequestHandler = (req, res, next) => {
+    if (!['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) return next();
+    if (isPostTo(req, '/sign-in/email')) return next();
+    const declaresBody = req.headers['transfer-encoding'] !== undefined || Number(req.headers['content-length']) > 0;
+    if (!declaresBody || req.body !== undefined) return next();
+    return readSignInBody(req, res, next);
+};
+
+const runSignInAccountLimiters: RequestHandler = (req, res, next) =>
+    authAccountLimiter(req, res, (err) => {
+        if (err) return next(err);
+        if (!signInGlobalAccountKey(req)) return next();
+        return authGlobalAccountLimiter(req, res, next);
+    });
+
 const signInAccountGate: RequestHandler = (req, res, next) => {
     if (!isPostTo(req, '/sign-in/email')) return next();
     const declaresBody = req.headers['transfer-encoding'] !== undefined || Number(req.headers['content-length']) > 0;
-    if (!declaresBody) return authAccountLimiter(req, res, next);
+    if (!declaresBody) return runSignInAccountLimiters(req, res, next);
     if (!req.is('application/json')) {
         res.status(415).json({ error: 'Unsupported Media Type', message: 'Gunakan application/json.' });
         return;
     }
-    readSignInBody(req, res, error => (error ? next(error) : authAccountLimiter(req, res, next)));
+    readSignInBody(req, res, error => (error ? next(error) : runSignInAccountLimiters(req, res, next)));
 };
 
 const changePasswordGate: RequestHandler = (req, res, next) =>
@@ -119,7 +149,13 @@ const changePasswordGate: RequestHandler = (req, res, next) =>
 
 // The network limiter wraps the account and password gates, so it also sees
 // (and refunds) their 429 responses, with shared and local counters alike.
-export const authLimiter: RequestHandler[] = [canonicalAuthPath, authNetworkLimiter, signInAccountGate, changePasswordGate];
+export const authLimiter: RequestHandler[] = [
+    canonicalAuthPath,
+    authBodySizeGate,
+    authNetworkLimiter,
+    signInAccountGate,
+    changePasswordGate,
+];
 
 // Quotas for sensitive operations per 15 minutes per user (network quota
 // without a provisioned session). Each bucket has its own counter, so using

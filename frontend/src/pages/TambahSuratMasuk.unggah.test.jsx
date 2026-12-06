@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 import TambahSuratMasuk from './TambahSuratMasuk'
@@ -130,7 +130,7 @@ describe('unggahan berkas dapat dibatalkan', () => {
         const opsi = await mulaiUnggah(view)
         expect(screen.getByRole('button', { name: 'Batalkan unggah' })).toBeEnabled()
 
-        opsi.onUnggahSelesai()
+        act(() => { opsi.onUnggahSelesai() })
 
         await waitFor(() => expect(screen.queryByRole('button', { name: 'Batalkan unggah' })).toBeNull())
         expect(screen.getByRole('button', { name: 'Batal' })).toBeDisabled()

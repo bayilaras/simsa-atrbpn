@@ -2,6 +2,9 @@ import React, { useState, useCallback, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/context/AuthContext';
 import { useOCRUpload } from '@/hooks/useOCRUpload';
+import { useKunciSimpan } from '@/hooks/use-kunci-simpan';
+import { useToast } from '@/hooks/use-toast';
+import { ALAMAT_DAFTAR_ARSIP } from '@/lib/archive-list-query';
 import { useRequiredUnitKerjaScope } from '@/hooks/use-required-unit-kerja-scope';
 import { RequiredUnitKerjaScope } from '@/components/RequiredUnitKerjaScope';
 import { PageHeader } from '@/components/PageHeader';
@@ -49,6 +52,8 @@ export default function BulkUpload() {
     const [dragActive, setDragActive] = useState(false);
     const [editingItem, setEditingItem] = useState(null);
     const [editedData, setEditedData] = useState({});
+    const [isConfirming, jalankanKonfirmasi] = useKunciSimpan();
+    const { toast } = useToast();
     const unitScope = useRequiredUnitKerjaScope(user);
 
     const {
@@ -100,31 +105,37 @@ export default function BulkUpload() {
     };
 
     const handleConfirm = async () => {
-        if (!batch) return;
+        if (!batch || isConfirming) return;
 
-        const items = batch.items
-            .filter((item) => item.status === 'completed')
-            .map((item) => {
-                const edited = editedData[item.id] || {};
-                const nomorBerkas = (edited.nomorBerkas || item.metadata?.nomorSurat || '').trim();
-                const uraianBerkas = (edited.uraianBerkas || item.metadata?.perihal || '').trim();
-                const kodeKlasifikasi = (edited.kodeKlasifikasi || '').trim();
-                return {
-                    itemId: item.id,
-                    tahun: edited.tahun || new Date().getFullYear(),
-                    jenisArsip: edited.jenisArsip || 'masuk',
-                    ...(nomorBerkas && { nomorBerkas }),
-                    ...(uraianBerkas && { uraianBerkas }),
-                    ...(kodeKlasifikasi && { kodeKlasifikasi }),
-                };
-            });
+        await jalankanKonfirmasi(async () => {
+            const currentYear = new Date().getFullYear();
+            const items = batch.items
+                .filter((item) => item.status === 'completed')
+                .map((item) => {
+                    const edited = editedData[item.id] || {};
+                    const nomorBerkas = (edited.nomorBerkas || item.metadata?.nomorSurat || '').trim();
+                    const uraianBerkas = (edited.uraianBerkas || item.metadata?.perihal || '').trim();
+                    const kodeKlasifikasi = (edited.kodeKlasifikasi || '').trim();
+                    const parsedYear = Number.parseInt(String(edited.tahun ?? ''), 10);
+                    return {
+                        itemId: item.id,
+                        tahun: Number.isInteger(parsedYear) && parsedYear >= 1900 && parsedYear <= 2200 ? parsedYear : currentYear,
+                        jenisArsip: edited.jenisArsip || 'masuk',
+                        ...(nomorBerkas && { nomorBerkas }),
+                        ...(uraianBerkas && { uraianBerkas }),
+                        ...(kodeKlasifikasi && { kodeKlasifikasi }),
+                    };
+                });
 
-        const result = await confirmBatch(items);
-        if (result) {
-            navigate('/arsip', {
-                state: { message: `${result.created} arsip berhasil disimpan` }
-            });
-        }
+            const result = await confirmBatch(items);
+            if (result) {
+                toast({
+                    title: 'Berhasil',
+                    description: `${result.created} arsip berhasil disimpan.`,
+                });
+                navigate(ALAMAT_DAFTAR_ARSIP);
+            }
+        });
     };
 
     const startEditing = (item) => {
@@ -187,12 +198,12 @@ export default function BulkUpload() {
                         key="upload"
                         className="motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-5 motion-safe:duration-300"
                     >
-                        <Card className="border-2 border-dashed border-border dark:border-gray-800 shadow-sm hover:border-blue-400 dark:hover:border-blue-500 transition-colors bg-card/50 dark:bg-foreground/50 backdrop-blur-sm">
+                        <Card className="border-2 border-dashed border-border shadow-sm hover:border-primary/50 transition-colors bg-card/80 backdrop-blur-sm">
                             <CardContent className="p-4 sm:p-10">
                                 <div
                                     className={`
                                         flex flex-col items-center justify-center p-6 sm:p-12 text-center cursor-pointer rounded-2xl transition-all duration-300
-                                        ${dragActive ? 'bg-blue-50/80 border-blue-500 dark:bg-blue-900/20' : 'bg-muted/50 dark:bg-foreground/50 hover:bg-muted/50 dark:hover:bg-foreground'}
+                                        ${dragActive ? 'bg-primary/10 border-primary' : 'bg-muted/50 hover:bg-muted/80'}
                                     `}
                                     onDragEnter={handleDrag}
                                     onDragLeave={handleDrag}
@@ -220,13 +231,13 @@ export default function BulkUpload() {
                                     <div className={`p-4 rounded-full mb-4 ${dragActive ? 'bg-blue-100 text-blue-600 dark:text-blue-400' : 'bg-blue-50 text-blue-500 dark:bg-blue-900/30'}`}>
                                         <CloudUpload className="h-10 w-10" />
                                     </div>
-                                    <h3 className="text-xl font-semibold mb-2 text-foreground dark:text-gray-100">
+                                    <h2 className="text-xl font-semibold mb-2 text-foreground">
                                         Seret dan lepas berkas PDF di sini
-                                    </h3>
-                                    <p className="text-muted-foreground dark:text-muted-foreground mb-6 max-w-sm">
+                                    </h2>
+                                    <p className="text-muted-foreground mb-6 max-w-sm">
                                         atau klik untuk memilih berkas (maks. 50 berkas, 10 MiB/berkas, 100 MiB total)
                                     </p>
-                                    <span aria-hidden="true" className="inline-flex min-h-11 items-center rounded-md border border-blue-200 bg-background px-4 text-sm font-medium text-foreground">
+                                    <span aria-hidden="true" className="inline-flex min-h-11 items-center rounded-md border border-border bg-background px-4 text-sm font-medium text-foreground">
                                         Pilih berkas
                                     </span>
                                 </div>
@@ -234,7 +245,7 @@ export default function BulkUpload() {
                                 {files.length > 0 && (
                                     <div className="mt-8 space-y-4">
                                         <div className="flex flex-wrap items-center justify-between gap-3">
-                                            <h4 className="font-medium text-foreground dark:text-gray-300">File Terpilih ({files.length})</h4>
+                                            <h3 className="font-medium text-foreground">File Terpilih ({files.length})</h3>
                                             <Button
                                                 type="button"
                                                 variant="ghost"
@@ -248,12 +259,12 @@ export default function BulkUpload() {
                                         </div>
                                         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
                                             {files.map((file, index) => (
-                                                <div key={index} className="flex items-center p-3 bg-card dark:bg-foreground rounded-lg border border-border dark:border-gray-800 shadow-sm group hover:shadow-md transition-shadow">
-                                                    <div className="p-2 bg-red-50 dark:bg-red-900/20 text-red-500 rounded mr-3">
+                                                <div key={index} className="flex items-center p-3 bg-card rounded-lg border border-border shadow-sm group hover:shadow-md transition-shadow">
+                                                    <div className="p-2 bg-destructive/10 text-destructive rounded mr-3">
                                                         <FileText className="h-4 w-4" />
                                                     </div>
                                                     <div className="flex-1 min-w-0 mr-2">
-                                                        <p className="text-sm font-medium truncate text-foreground dark:text-gray-100">{file.name}</p>
+                                                        <p className="text-sm font-medium truncate text-foreground">{file.name}</p>
                                                         <p className="text-xs text-muted-foreground">{formatFileSize(file.size)}</p>
                                                     </div>
                                                     <Button
@@ -276,7 +287,7 @@ export default function BulkUpload() {
                                             <Button
                                                 onClick={handleUpload}
                                                 disabled={isUploading || !unitScope.unitKerjaId}
-                                                className="bg-primary hover:bg-primary text-white min-w-[150px]"
+                                                className="min-w-[150px]"
                                                 size="lg"
                                             >
                                                 {isUploading ? (
@@ -332,6 +343,14 @@ export default function BulkUpload() {
                                         {progress.processed} dari {progress.total} berkas diproses
                                     </p>
                                 </div>}
+                                {!isResuming && (
+                                    <div className="pt-2">
+                                        <Button type="button" variant="outline" size="sm" onClick={clearFiles}>
+                                            <X className="h-4 w-4 mr-1.5" />
+                                            Batalkan Proses
+                                        </Button>
+                                    </div>
+                                )}
                             </CardContent>
                         </Card>
                     </div>
@@ -343,24 +362,24 @@ export default function BulkUpload() {
                         key="results"
                         className="space-y-6 motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-5 motion-safe:duration-300"
                     >
-                        <Card className="border-none shadow-md bg-card/50 dark:bg-foreground/50 backdrop-blur-sm">
-                            <CardHeader className="flex flex-row items-center justify-between">
+                        <Card className="border shadow-sm bg-card">
+                            <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                                 <div>
                                     <CardTitle className="flex items-center gap-2">
-                                        <FileText className="h-5 w-5 text-blue-600 dark:text-blue-400" />
+                                        <FileText className="h-5 w-5 text-primary" />
                                         Hasil Ekstraksi Data
                                     </CardTitle>
                                     <CardDescription>
                                         Review metadata yang berhasil diekstrak sebelum disimpan ke arsip.
                                     </CardDescription>
                                 </div>
-                                <div className="flex items-center gap-3">
-                                    <Badge variant="outline" className="bg-green-50 dark:bg-green-500/15 text-green-700 dark:text-green-300 border-green-200 px-3 py-1">
+                                <div className="flex flex-wrap items-center gap-2">
+                                    <Badge variant="success" className="px-3 py-1">
                                         <Check className="h-3 w-3 mr-1" />
                                         {progress?.completed || 0} Berhasil
                                     </Badge>
                                     {(progress?.failed || 0) > 0 && (
-                                        <Badge variant="outline" className="bg-red-50 text-red-700 dark:text-red-300 border-red-200 px-3 py-1">
+                                        <Badge variant="danger" className="px-3 py-1">
                                             <AlertCircle className="h-3 w-3 mr-1" />
                                             {progress.failed} Gagal
                                         </Badge>
@@ -375,24 +394,24 @@ export default function BulkUpload() {
                                             className={`
                                                 relative border rounded-lg overflow-hidden transition-all
                                                 ${editingItem === item.id
-                                                    ? 'border-blue-400 ring-2 ring-blue-100 bg-card dark:bg-foreground shadow-md transform scale-[1.01]'
-                                                    : 'border-border hover:border-blue-300 bg-card/60 dark:bg-foreground/60 dark:border-gray-800'
+                                                    ? 'border-primary ring-2 ring-primary/20 bg-card shadow-md'
+                                                    : 'border-border hover:border-primary/40 bg-card'
                                                 }
                                             `}
                                         >
                                             {/* Item Header / Preview */}
                                             <div className="flex flex-col md:flex-row md:items-center p-4 gap-4">
                                                 <div className="flex items-center gap-3 flex-1 min-w-0">
-                                                    <div className={`p-2 rounded-lg ${item.status === 'completed' ? 'bg-blue-50 text-blue-600 dark:text-blue-400' : 'bg-red-50 text-red-500'}`}>
+                                                    <div className={`p-2 rounded-lg ${item.status === 'completed' ? 'bg-info/10 text-info' : 'bg-destructive/10 text-destructive'}`}>
                                                         <FileType className="h-5 w-5" />
                                                     </div>
                                                     <div className="min-w-0">
-                                                        <p className="text-sm font-medium text-foreground dark:text-gray-100 truncate w-full" title={item.fileName}>
+                                                        <p className="text-sm font-medium text-foreground truncate w-full" title={item.fileName}>
                                                             {item.fileName}
                                                         </p>
                                                         {item.status === 'completed' && editingItem !== item.id && (
                                                             <div className="flex flex-wrap gap-2 mt-1 text-xs text-muted-foreground">
-                                                                <Badge variant="secondary" className="text-[10px] h-5 font-normal">
+                                                                <Badge variant="secondary" className="text-xs h-5 font-normal">
                                                                     {editedData[item.id]?.nomorBerkas || item.metadata?.nomorSurat || 'No Surat'}
                                                                 </Badge>
                                                                 <span className="truncate max-w-[200px] opacity-75">
@@ -423,7 +442,7 @@ export default function BulkUpload() {
 
                                             {/* Edit Form */}
                                             {editingItem === item.id && (
-                                                <div className="p-4 bg-muted/50 dark:bg-foreground/20 border-t space-y-4 animate-in slide-in-from-top-2 duration-200">
+                                                <div className="p-4 bg-muted/50 border-t space-y-4 animate-in slide-in-from-top-2 duration-200">
                                                     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
                                                         <div className="space-y-2">
                                                             <Label htmlFor={`unggah-massal-${item.id}-nomor`} className="text-xs font-semibold text-muted-foreground">Nomor Surat</Label>
@@ -450,8 +469,16 @@ export default function BulkUpload() {
                                                             <Input
                                                                 id={`unggah-massal-${item.id}-tahun`}
                                                                 type="number"
-                                                                value={editedData[item.id]?.tahun || new Date().getFullYear()}
-                                                                onChange={(e) => updateEditedData(item.id, 'tahun', parseInt(e.target.value))}
+                                                                min="1900"
+                                                                max="2200"
+                                                                value={editedData[item.id]?.tahun ?? ''}
+                                                                onChange={(e) => updateEditedData(item.id, 'tahun', e.target.value)}
+                                                                onBlur={(e) => {
+                                                                    const parsed = Number.parseInt(e.target.value, 10);
+                                                                    if (!Number.isInteger(parsed)) {
+                                                                        updateEditedData(item.id, 'tahun', new Date().getFullYear());
+                                                                    }
+                                                                }}
                                                                 className="h-9"
                                                             />
                                                         </div>
@@ -475,7 +502,6 @@ export default function BulkUpload() {
                                                         <Button
                                                             size="sm"
                                                             onClick={() => setEditingItem(null)}
-                                                            className="bg-primary hover:bg-primary text-white"
                                                         >
                                                             <Check className="h-3 w-3 mr-1.5" />
                                                             Selesai Edit
@@ -487,19 +513,23 @@ export default function BulkUpload() {
                                     ))}
                                 </div>
                             </CardContent>
-                            <CardFooter className="flex flex-col-reverse gap-3 rounded-b-lg border-t bg-muted/50 p-4 dark:bg-foreground/50 sm:flex-row sm:justify-between sm:p-6">
-                                <Button variant="ghost" onClick={clearFiles} className="w-full text-muted-foreground hover:text-red-500 sm:w-auto">
+                            <CardFooter className="flex flex-col-reverse gap-3 rounded-b-lg border-t bg-muted/50 p-4 sm:flex-row sm:justify-between sm:p-6">
+                                <Button variant="ghost" disabled={isConfirming} onClick={clearFiles} className="w-full text-muted-foreground hover:text-destructive sm:w-auto">
                                     <Trash2 className="h-4 w-4 mr-2" />
                                     Batalkan & Bersihkan Batch
                                 </Button>
                                 <Button
                                     onClick={handleConfirm}
-                                    disabled={progress?.completed === 0}
-                                    className="w-full bg-green-600 text-white hover:bg-green-700 sm:w-auto sm:min-w-[200px]"
+                                    disabled={isConfirming || progress?.completed === 0}
+                                    className="w-full sm:w-auto sm:min-w-[200px]"
                                     size="lg"
                                 >
-                                    <Save className="h-4 w-4 mr-2" />
-                                    Simpan {progress?.completed || 0} Arsip
+                                    {isConfirming ? (
+                                        <Loader2 className="h-4 w-4 mr-2 animate-spin" aria-hidden="true" />
+                                    ) : (
+                                        <Save className="h-4 w-4 mr-2" aria-hidden="true" />
+                                    )}
+                                    {isConfirming ? 'Menyimpan…' : `Simpan ${progress?.completed || 0} Arsip`}
                                 </Button>
                             </CardFooter>
                         </Card>

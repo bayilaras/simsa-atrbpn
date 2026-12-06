@@ -11,6 +11,7 @@ import { createLogger } from '../utils/logger.js';
 import { resolveUnitKerjaId } from '../utils/resolve-unit-kerja.js';
 import { allowedSecurityClassifications } from '../services/record-access.service.js';
 import { daftarQuerySchema } from '../validators/daftar-query.schemas.js';
+import { publicErrorResponse, publicErrorStatus } from '../utils/public-error.js';
 
 const log = createLogger('NotificationRoutes');
 
@@ -44,10 +45,13 @@ router.get('/', async (req: AuthRequest, res: Response) => {
             return;
         }
 
+        const rawLimit = typeof limit === 'string' && /^\d+$/.test(limit) ? Number(limit) : 10;
+        const boundedLimit = Math.min(100, Math.max(1, rawLimit));
+
         const result = await notificationService.getAllNotifications(
             unitKerjaId,
             userId,
-            limit ? parseInt(limit as string) : 10,
+            boundedLimit,
             allowedSecurityClassifications(req.user),
             req.user?.role || 'user',
             req.user,
@@ -56,7 +60,7 @@ router.get('/', async (req: AuthRequest, res: Response) => {
         res.json(result);
     } catch (error) {
         log.error({ err: error }, 'Error fetching notifications:');
-        res.status(500).json({ error: 'Failed to fetch notifications', message: 'Notifikasi gagal dimuat. Silakan coba lagi.' });
+        res.status(publicErrorStatus(error)).json(publicErrorResponse(error, res.locals?.requestId));
     }
 });
 
@@ -85,7 +89,7 @@ router.get('/count', async (req: AuthRequest, res: Response) => {
         res.json(counts);
     } catch (error) {
         log.error({ err: error }, 'Error fetching notification count:');
-        res.status(500).json({ error: 'Failed to fetch notification count', message: 'Jumlah notifikasi gagal dimuat. Silakan coba lagi.' });
+        res.status(publicErrorStatus(error)).json(publicErrorResponse(error, res.locals?.requestId));
     }
 });
 
@@ -112,7 +116,7 @@ router.get('/surat-masuk', async (req: AuthRequest, res: Response) => {
         res.json({ notifications });
     } catch (error) {
         log.error({ err: error }, 'Error fetching surat masuk notifications:');
-        res.status(500).json({ error: 'Failed to fetch notifications', message: 'Notifikasi gagal dimuat. Silakan coba lagi.' });
+        res.status(publicErrorStatus(error)).json(publicErrorResponse(error, res.locals?.requestId));
     }
 });
 
@@ -141,7 +145,7 @@ router.get('/arsip', validateQuery(daftarQuerySchema), async (req: AuthRequest, 
         res.json({ notifications });
     } catch (error) {
         log.error({ err: error }, 'Error fetching arsip notifications:');
-        res.status(500).json({ error: 'Failed to fetch notifications', message: 'Notifikasi gagal dimuat. Silakan coba lagi.' });
+        res.status(publicErrorStatus(error)).json(publicErrorResponse(error, res.locals?.requestId));
     }
 });
 

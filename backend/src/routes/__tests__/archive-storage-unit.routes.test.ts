@@ -43,6 +43,7 @@ vi.mock('../../middlewares/auth.middleware', () => ({
 
 vi.mock('../../middlewares/role.middleware', () => ({
     canWriteMiddleware: () => (_req: any, _res: any, next: any) => next(),
+    permissionMiddleware: () => (_req: any, _res: any, next: any) => next(),
 }));
 
 vi.mock('../../middlewares/rate-limiter.middleware', () => ({

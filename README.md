@@ -50,7 +50,8 @@ serta cadangan dan uji pemulihan harian terhadap produksi.
 | `backend/` | API Express dan PostgreSQL (Drizzle); proyek Vercel `simsa-backend`. |
 | `docs-site/` | Situs panduan Docusaurus; `vercel.json` di akar membangunnya. |
 | `scripts/` | Skrip operasional Neon, cadangan dan pemulihan, rilis (`scripts/ops/`), serta pemeriksaan deployment. |
-| `docs/` | Runbook operasional dan panduan pengguna versi Markdown; laporan rilis di `docs/rilis/`, snapshot lama di `docs/riwayat/`. |
+| `e2e/` | Skenario uji browser Playwright Golden Path (dijalankan manual/staging lewat `.github/workflows/e2e-staging.yml`). |
+| `docs/` | Runbook operasional, kontrak OpenAPI 3.1 (`docs/openapi.yaml`), dan panduan pengguna versi Markdown; laporan rilis di `docs/rilis/`, snapshot lama di `docs/riwayat/`. |
 | `deploy/neon/` | Template environment untuk menyiapkan database Neon baru. |
 
 ## Pengembangan
@@ -63,8 +64,11 @@ Petunjuk konfigurasi, bootstrap role, migrasi, seed, dan akun sintetis ada di
 Dari direktori repositori:
 
 ```sh
+npm ci
 npm --prefix backend ci
 npm --prefix frontend ci
+node .github/scripts/secret-scan.mjs
+npm test
 npm --prefix backend test
 npm --prefix backend exec -- tsc --noEmit
 npm --prefix frontend run lint
@@ -106,6 +110,7 @@ Seed tester hanya untuk database uji.
 | Monitoring operasional | [OPERASI_MONITORING.md](docs/OPERASI_MONITORING.md) |
 | Antivirus dan integritas berkas | [OPERASI_ANTIVIRUS_BITSTREAM.md](docs/OPERASI_ANTIVIRUS_BITSTREAM.md), [OPERASI_PEMERIKSAAN_INTEGRITAS.md](docs/OPERASI_PEMERIKSAAN_INTEGRITAS.md), [OPERATIONS_FIXITY.md](docs/OPERATIONS_FIXITY.md) |
 | Operasional backend dan rekonsiliasi unggahan | [OPERASIONAL_BACKEND.md](docs/OPERASIONAL_BACKEND.md), [BLOB_UPLOAD_RECONCILIATION.md](docs/BLOB_UPLOAD_RECONCILIATION.md) |
+| Spesifikasi kontrak API (OpenAPI 3.1) | [openapi.yaml](docs/openapi.yaml) |
 | Verifikasi akses setelah deploy | [VERIFIKASI_AKSES_CLOUD.md](docs/VERIFIKASI_AKSES_CLOUD.md) |
 | Impor dan ekspor data | [IMPOR_CSV_DAN_EKSPOR.md](docs/IMPOR_CSV_DAN_EKSPOR.md) |
 | Integrasi surat masuk dan keluar | [RILIS_INTEGRASI_SURAT_P0_P5.md](docs/RILIS_INTEGRASI_SURAT_P0_P5.md), [RUNBOOK_INTEGRASI_SURAT_P5.md](docs/RUNBOOK_INTEGRASI_SURAT_P5.md) |

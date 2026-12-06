@@ -23,13 +23,13 @@ jobs:
     # Sized for the default 4 GiB document budget; review it before raising a limit.
     timeout-minutes: 150
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           fetch-depth: 1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 24
+          node-version-file: .nvmrc
       - name: Install backend dependencies before loading production secrets
         run: npm ci --prefix backend --ignore-scripts
       - name: Install compatible PostgreSQL 18 client and isolated restore runtime
@@ -81,12 +81,17 @@ jobs:
           set -euo pipefail
           tar -C "$RUNNER_TEMP" -cf "$OPERATIONS_OFFSITE_ARCHIVE" simsa-recovery-delivery
           node scripts/operations-offsite-drive.mjs upload
-      - name: Preserve encrypted archives and sanitized attempt evidence
+      # Public repository: upload ONLY sanitized recovery proof/status JSON to
+      # GitHub Actions artifacts (never database/document ciphertext or key
+      # envelopes, which go exclusively to private offsite Google Drive above).
+      - name: Preserve sanitized recovery proof and status evidence
         if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: simsa-recovery-${{ github.run_id }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/simsa-recovery-delivery
+          path: |
+            ${{ runner.temp }}/simsa-recovery-delivery/recovery-proof.json
+            ${{ runner.temp }}/simsa-recovery-delivery/recovery-status-v1.json
           if-no-files-found: warn
           retention-days: 14
           include-hidden-files: false
@@ -104,13 +109,13 @@ jobs:
       contents: read
       issues: write
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           fetch-depth: 1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 24
+          node-version-file: .nvmrc
       - name: Open or update the failure issue
         env:
           GH_TOKEN: ${{ github.token }}

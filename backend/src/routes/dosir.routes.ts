@@ -15,7 +15,8 @@ import { resolveUnitKerjaId } from '../utils/resolve-unit-kerja.js';
 import { allowedSecurityClassifications } from '../services/record-access.service.js';
 import { sanitizeSuratRecord } from '../utils/sanitize-surat-response.js';
 import { hasPostgresErrorCode } from '../utils/postgres-errors.js';
-import { ConflictError } from '../utils/errors.js';
+import { AppError } from '../utils/errors.js';
+import { publicErrorResponse, publicErrorStatus } from '../utils/public-error.js';
 import { daftarQuerySchema } from '../validators/daftar-query.schemas.js';
 
 const log = createLogger('DosirRoutes');
@@ -55,8 +56,9 @@ function resolveDosirCollectionUnitScope(
     return unitKerjaId;
 }
 
-// Validate all :id params as UUID
+// Validate all :id and :suratId params as UUID
 router.param('id', uuidParamValidator);
+router.param('suratId', uuidParamValidator);
 
 router.get('/', validateQuery(daftarQuerySchema), async (req: AuthRequest, res: Response) => {
     try {
@@ -77,7 +79,7 @@ router.get('/', validateQuery(daftarQuerySchema), async (req: AuthRequest, res: 
         res.json({ success: true, data });
     } catch (error) {
         log.error({ err: error }, 'Error fetching dosir:');
-        res.status(500).json({ success: false, error: 'Failed to fetch dosir', message: 'Dosir gagal dimuat. Silakan coba lagi.' });
+        res.status(publicErrorStatus(error)).json(publicErrorResponse(error, res.locals?.requestId));
     }
 });
 
@@ -89,7 +91,7 @@ router.get('/stats', async (req: AuthRequest, res: Response) => {
         res.json({ success: true, data: stats });
     } catch (error) {
         log.error({ err: error }, 'Error fetching stats:');
-        res.status(500).json({ success: false, error: 'Failed to fetch stats', message: 'Ringkasan dosir gagal dimuat. Silakan coba lagi.' });
+        res.status(publicErrorStatus(error)).json(publicErrorResponse(error, res.locals?.requestId));
     }
 });
 
@@ -108,7 +110,7 @@ router.get('/generate-kode', async (req: AuthRequest, res: Response) => {
         res.json({ success: true, data: { kode } });
     } catch (error) {
         log.error({ err: error }, 'Error generating kode:');
-        res.status(500).json({ success: false, error: 'Failed to generate kode', message: 'Kode dosir gagal dibuat. Silakan coba lagi.' });
+        res.status(publicErrorStatus(error)).json(publicErrorResponse(error, res.locals?.requestId));
     }
 });
 
@@ -136,7 +138,7 @@ router.get('/:id', async (req: AuthRequest, res: Response) => {
         });
     } catch (error) {
         log.error({ err: error }, 'Error fetching dosir:');
-        res.status(500).json({ success: false, error: 'Failed to fetch dosir', message: 'Dosir gagal dimuat. Silakan coba lagi.' });
+        res.status(publicErrorStatus(error)).json(publicErrorResponse(error, res.locals?.requestId));
     }
 });
 
@@ -157,7 +159,7 @@ router.get('/:id/timeline', async (req: AuthRequest, res: Response) => {
         res.json({ success: true, data: timeline });
     } catch (error) {
         log.error({ err: error }, 'Error fetching timeline:');
-        res.status(500).json({ success: false, error: 'Failed to fetch timeline', message: 'Linimasa dosir gagal dimuat. Silakan coba lagi.' });
+        res.status(publicErrorStatus(error)).json(publicErrorResponse(error, res.locals?.requestId));
     }
 });
 
@@ -192,14 +194,20 @@ router.post('/', canWriteMiddleware(), validateBody(createDosirSchema), async (r
         }, {
             userId: user?.id,
             userEmail: user?.email,
-            ipAddress: (req.ip || req.get('x-forwarded-for') || '') as string,
+            ipAddress: (req.ip || '') as string,
         });
 
         res.status(201).json({ success: true, data });
     } catch (error) {
-        // Kode yang sudah pernah dipakai di unit dijawab 409 lewat penangan galat.
-        if (error instanceof ConflictError) return next(error);
+        if (error instanceof AppError) {
+            next(error);
+            return;
+        }
         log.error({ err: error }, 'Error creating dosir:');
+        if (publicErrorStatus(error) === 503) {
+            res.status(503).json(publicErrorResponse(error, res.locals?.requestId));
+            return;
+        }
         res.status(500).json({ success: false, error: 'Dosir belum tersimpan. Silakan coba lagi.' });
     }
 });
@@ -214,7 +222,7 @@ router.put('/:id', canWriteMiddleware(), validateBody(updateDosirSchema), async 
         const data = await dosirService.update(id as string, updateData, unitScope, {
             userId: user?.id,
             userEmail: user?.email,
-            ipAddress: (req.ip || req.get('x-forwarded-for') || '') as string,
+            ipAddress: (req.ip || '') as string,
         });
 
         if (!data) {
@@ -228,7 +236,7 @@ router.put('/:id', canWriteMiddleware(), validateBody(updateDosirSchema), async 
     }
 });
 
-router.delete('/:id', sensitiveLimiter, canWriteMiddleware(), async (req: AuthRequest, res: Response) => {
+router.delete('/:id', sensitiveLimiter, canWriteMiddleware(), async (req: AuthRequest, res: Response, next: NextFunction) => {
     try {
         const user = req.user;
         const { id } = req.params;
@@ -237,7 +245,7 @@ router.delete('/:id', sensitiveLimiter, canWriteMiddleware(), async (req: AuthRe
         const deleted = await dosirService.delete(id as string, unitScope, {
             userId: user?.id,
             userEmail: user?.email,
-            ipAddress: (req.ip || req.get('x-forwarded-for') || '') as string,
+            ipAddress: (req.ip || '') as string,
         });
         if (!deleted) {
             res.status(404).json({ success: false, error: 'Dosir tidak ditemukan atau sudah dihapus.' });
@@ -246,12 +254,20 @@ router.delete('/:id', sensitiveLimiter, canWriteMiddleware(), async (req: AuthRe
 
         res.json({ success: true, message: 'Dosir dihapus.' });
     } catch (error) {
+        if (error instanceof AppError) {
+            next(error);
+            return;
+        }
         log.error({ err: error }, 'Error deleting dosir:');
+        if (publicErrorStatus(error) === 503) {
+            res.status(503).json(publicErrorResponse(error, res.locals?.requestId));
+            return;
+        }
         res.status(500).json({ success: false, error: 'Dosir belum dapat dihapus. Silakan coba lagi.' });
     }
 });
 
-router.post('/:id/surat', canWriteMiddleware(), validateBody(linkSuratToDosirSchema), async (req: AuthRequest, res: Response) => {
+router.post('/:id/surat', canWriteMiddleware(), validateBody(linkSuratToDosirSchema), async (req: AuthRequest, res: Response, next: NextFunction) => {
     try {
         const { id } = req.params;
         const { type, suratId, notes } = req.body;
@@ -292,16 +308,24 @@ router.post('/:id/surat', canWriteMiddleware(), validateBody(linkSuratToDosirSch
 
         res.status(201).json({ success: true, data: link });
     } catch (error: any) {
+        if (error instanceof AppError) {
+            next(error);
+            return;
+        }
         if (hasPostgresErrorCode(error, '23505')) { // Duplicate key
             res.status(409).json({ success: false, error: 'Surat ini sudah ada di dosir.' });
             return;
         }
         log.error({ err: error }, 'Error linking surat:');
+        if (publicErrorStatus(error) === 503) {
+            res.status(503).json(publicErrorResponse(error, res.locals?.requestId));
+            return;
+        }
         res.status(500).json({ success: false, error: 'Surat belum dapat ditambahkan ke dosir. Silakan coba lagi.' });
     }
 });
 
-router.delete('/:id/surat/:type/:suratId', canWriteMiddleware(), async (req: AuthRequest, res: Response) => {
+router.delete('/:id/surat/:type/:suratId', canWriteMiddleware(), async (req: AuthRequest, res: Response, next: NextFunction) => {
     try {
         const { id, type, suratId } = req.params;
         let result;
@@ -335,7 +359,15 @@ router.delete('/:id/surat/:type/:suratId', canWriteMiddleware(), async (req: Aut
 
         res.json({ success: true, message: 'Surat dilepas dari dosir.' });
     } catch (error) {
+        if (error instanceof AppError) {
+            next(error);
+            return;
+        }
         log.error({ err: error }, 'Error unlinking surat:');
+        if (publicErrorStatus(error) === 503) {
+            res.status(503).json(publicErrorResponse(error, res.locals?.requestId));
+            return;
+        }
         res.status(500).json({ success: false, error: 'Surat belum dapat dilepas dari dosir. Silakan coba lagi.' });
     }
 });

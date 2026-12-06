@@ -24,7 +24,10 @@ export function isVercelBlobLocator(locator: string): boolean {
         return parsed.protocol === 'https:'
             && parsed.hostname.endsWith('.blob.vercel-storage.com')
             && !parsed.username
-            && !parsed.password;
+            && !parsed.password
+            && !parsed.port
+            && !parsed.search
+            && !parsed.hash;
     } catch {
         return false;
     }

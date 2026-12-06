@@ -66,9 +66,14 @@ async function streamAuthorizedFile(
     }
 
     const controller = new AbortController();
+    const downloadTimer = setTimeout(() => {
+        controller.abort(new Error('File download stream timed out'));
+    }, 60_000);
+    downloadTimer.unref?.();
     let stream: Readable | undefined;
     let streaming = false;
     const cleanup = () => {
+        clearTimeout(downloadTimer);
         res.off('close', disconnected);
         res.off('finish', cleanup);
     };
@@ -100,7 +105,7 @@ async function streamAuthorizedFile(
             log.error({ err: error, entityId: details.auditEntityId }, 'Blob stream failed');
             stream?.destroy();
             if (!res.headersSent) res.status(502).end();
-            else res.destroy(error);
+            else res.destroy();
         });
         if (responseClosed()) {
             // A provider may resolve after cancellation instead of rejecting.
@@ -109,8 +114,15 @@ async function streamAuthorizedFile(
         }
         if (!stored) return res.status(404).json({ error: 'File not found', message: 'Berkas tidak ditemukan.' });
 
-        res.setHeader('Content-Type', stored.mimeType);
-        res.setHeader('Content-Disposition', contentDisposition(download ? 'attachment' : 'inline', details.fileName, stored.fileName));
+        const INLINE_SAFE_MIMES = new Set(['application/pdf', 'image/jpeg', 'image/png']);
+        const normalizedMime = (stored.mimeType || '').split(';')[0].trim().toLowerCase();
+        const isSafeInlineMime = INLINE_SAFE_MIMES.has(normalizedMime);
+        const responseMime = isSafeInlineMime ? normalizedMime : 'application/octet-stream';
+        const dispositionMode = download || !isSafeInlineMime ? 'attachment' : 'inline';
+
+        res.setHeader('Content-Type', responseMime);
+        res.setHeader('Content-Disposition', contentDisposition(dispositionMode, details.fileName, stored.fileName));
+        res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
         res.setHeader('Cache-Control', 'private, no-store, max-age=0');
         res.setHeader('Pragma', 'no-cache');
         res.setHeader('X-Content-Type-Options', 'nosniff');

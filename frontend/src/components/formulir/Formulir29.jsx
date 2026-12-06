@@ -8,25 +8,25 @@ const Formulir29 = () => {
             </div>
 
             <div className="space-y-4">
-                <div className="flex items-center">
-                    <label className="w-64 font-bold">1. Instansi/Unit Kerja</label>
-                    <span className="mr-2">:</span>
-                    <div className="flex-1 border-b border-black border-dotted">......................................................</div>
+                <div className="flex flex-col gap-1 sm:flex-row sm:items-center">
+                    <span className="font-bold sm:w-64 shrink-0">1. Instansi/Unit Kerja</span>
+                    <span className="hidden sm:inline mr-2">:</span>
+                    <div className="flex-1 min-h-[1.5rem] border-b border-black border-dotted" />
                 </div>
-                <div className="flex items-center">
-                    <label className="w-64 font-bold">2. Alamat</label>
-                    <span className="mr-2">:</span>
-                    <div className="flex-1 border-b border-black border-dotted">......................................................</div>
+                <div className="flex flex-col gap-1 sm:flex-row sm:items-center">
+                    <span className="font-bold sm:w-64 shrink-0">2. Alamat</span>
+                    <span className="hidden sm:inline mr-2">:</span>
+                    <div className="flex-1 min-h-[1.5rem] border-b border-black border-dotted" />
                 </div>
-                <div className="flex items-center">
-                    <label className="w-64 font-bold">3. No. Telepon/Fax</label>
-                    <span className="mr-2">:</span>
-                    <div className="flex-1 border-b border-black border-dotted">......................................................</div>
+                <div className="flex flex-col gap-1 sm:flex-row sm:items-center">
+                    <span className="font-bold sm:w-64 shrink-0">3. No. Telepon/Fax</span>
+                    <span className="hidden sm:inline mr-2">:</span>
+                    <div className="flex-1 min-h-[1.5rem] border-b border-black border-dotted" />
                 </div>
-                <div className="flex items-center">
-                    <label className="w-64 font-bold">4. Unit Pengolah/Pencipta Arsip</label>
-                    <span className="mr-2">:</span>
-                    <div className="flex-1 border-b border-black border-dotted">......................................................</div>
+                <div className="flex flex-col gap-1 sm:flex-row sm:items-center">
+                    <span className="font-bold sm:w-64 shrink-0">4. Unit Pengolah/Pencipta Arsip</span>
+                    <span className="hidden sm:inline mr-2">:</span>
+                    <div className="flex-1 min-h-[1.5rem] border-b border-black border-dotted" />
                 </div>
 
                 <div className="mt-8">
@@ -36,49 +36,49 @@ const Formulir29 = () => {
                     </div>
                 </div>
 
-                <div className="flex items-center mt-4">
-                    <label className="w-64 font-bold">6. Kurun Waktu</label>
-                    <span className="mr-2">:</span>
-                    <div className="flex-1 border-b border-black border-dotted">......................................................</div>
+                <div className="flex flex-col gap-1 sm:flex-row sm:items-center mt-4">
+                    <span className="font-bold sm:w-64 shrink-0">6. Kurun Waktu</span>
+                    <span className="hidden sm:inline mr-2">:</span>
+                    <div className="flex-1 min-h-[1.5rem] border-b border-black border-dotted" />
                 </div>
 
-                <div className="flex items-center">
-                    <label className="w-64 font-bold">7. Volume</label>
-                    <span className="mr-2">:</span>
-                    <div className="flex-1 border-b border-black border-dotted">......................................................</div>
+                <div className="flex flex-col gap-1 sm:flex-row sm:items-center">
+                    <span className="font-bold sm:w-64 shrink-0">7. Volume</span>
+                    <span className="hidden sm:inline mr-2">:</span>
+                    <div className="flex-1 min-h-[1.5rem] border-b border-black border-dotted" />
                 </div>
-                <div className="flex items-center">
-                    <label className="w-64 font-bold">8. Tingkat Perkembangan</label>
-                    <span className="mr-2">:</span>
-                    <div className="flex-1 flex gap-4">
-                        <label><input type="checkbox" className="mr-1" /> Asli</label>
-                        <label><input type="checkbox" className="mr-1" /> Tembusan</label>
-                        <label><input type="checkbox" className="mr-1" /> Salinan</label>
+                <div className="flex flex-col gap-1 sm:flex-row sm:items-center">
+                    <span className="font-bold sm:w-64 shrink-0">8. Tingkat Perkembangan</span>
+                    <span className="hidden sm:inline mr-2">:</span>
+                    <div className="flex-1 flex flex-wrap gap-4">
+                        <label className="inline-flex items-center gap-1"><input type="checkbox" className="accent-primary" /> Asli</label>
+                        <label className="inline-flex items-center gap-1"><input type="checkbox" className="accent-primary" /> Tembusan</label>
+                        <label className="inline-flex items-center gap-1"><input type="checkbox" className="accent-primary" /> Salinan</label>
                     </div>
                 </div>
-                <div className="flex items-center">
-                    <label className="w-64 font-bold">9. Media Arsip</label>
-                    <span className="mr-2">:</span>
-                    <div className="flex-1 flex gap-4">
-                        <label><input type="checkbox" className="mr-1" /> Kertas</label>
-                        <label><input type="checkbox" className="mr-1" /> Foto</label>
-                        <label><input type="checkbox" className="mr-1" /> Digital</label>
-                        <label><input type="checkbox" className="mr-1" /> Lainnya: ...............</label>
+                <div className="flex flex-col gap-1 sm:flex-row sm:items-center">
+                    <span className="font-bold sm:w-64 shrink-0">9. Media Arsip</span>
+                    <span className="hidden sm:inline mr-2">:</span>
+                    <div className="flex-1 flex flex-wrap gap-4">
+                        <label className="inline-flex items-center gap-1"><input type="checkbox" className="accent-primary" /> Kertas</label>
+                        <label className="inline-flex items-center gap-1"><input type="checkbox" className="accent-primary" /> Foto</label>
+                        <label className="inline-flex items-center gap-1"><input type="checkbox" className="accent-primary" /> Digital</label>
+                        <label className="inline-flex items-center gap-1"><input type="checkbox" className="accent-primary" /> Lainnya: ...............</label>
                     </div>
                 </div>
-                <div className="flex items-center">
-                    <label className="w-64 font-bold">10. Kondisi Fisik</label>
-                    <span className="mr-2">:</span>
-                    <div className="flex-1 flex gap-4">
-                        <label><input type="checkbox" className="mr-1" /> Baik</label>
-                        <label><input type="checkbox" className="mr-1" /> Rusak Ringan</label>
-                        <label><input type="checkbox" className="mr-1" /> Rusak Berat</label>
+                <div className="flex flex-col gap-1 sm:flex-row sm:items-center">
+                    <span className="font-bold sm:w-64 shrink-0">10. Kondisi Fisik</span>
+                    <span className="hidden sm:inline mr-2">:</span>
+                    <div className="flex-1 flex flex-wrap gap-4">
+                        <label className="inline-flex items-center gap-1"><input type="checkbox" className="accent-primary" /> Baik</label>
+                        <label className="inline-flex items-center gap-1"><input type="checkbox" className="accent-primary" /> Rusak Ringan</label>
+                        <label className="inline-flex items-center gap-1"><input type="checkbox" className="accent-primary" /> Rusak Berat</label>
                     </div>
                 </div>
-                <div className="flex items-center">
-                    <label className="w-64 font-bold">11. Lokasi Simpan</label>
-                    <span className="mr-2">:</span>
-                    <div className="flex-1 border-b border-black border-dotted">......................................................</div>
+                <div className="flex flex-col gap-1 sm:flex-row sm:items-center">
+                    <span className="font-bold sm:w-64 shrink-0">11. Lokasi Simpan</span>
+                    <span className="hidden sm:inline mr-2">:</span>
+                    <div className="flex-1 min-h-[1.5rem] border-b border-black border-dotted" />
                 </div>
             </div>
 

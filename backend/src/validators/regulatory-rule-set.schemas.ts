@@ -48,7 +48,10 @@ export const cloneActiveRuleSetSchema = z.object({
     sourceUrl: z.string().trim().url().max(4000).nullable().optional(),
     reuseVerifiedSource: z.boolean().optional(),
     changeSummary: optionalNullableText(4000),
-    metadata: z.record(z.string(), z.unknown()).optional(),
+    metadata: z.record(z.string().max(100), z.unknown())
+        .refine((obj) => Object.keys(obj).length <= 50, 'Metadata maksimal 50 kunci.')
+        .refine((obj) => Buffer.byteLength(JSON.stringify(obj), 'utf8') <= 16 * 1024, 'Ukuran metadata maksimal 16 KiB.')
+        .optional(),
 }).strict().superRefine((value, context) => {
     if (!value.reuseVerifiedSource) return;
 
@@ -73,9 +76,9 @@ export const verifyRegulatorySourceBlobSchema = z.object({
     originalFileName: z.string()
         .trim()
         .min(1)
-        .max(1000)
+        .max(200)
         .refine((value) => value.toLowerCase().endsWith('.pdf'), 'Nama berkas sumber harus berekstensi .pdf')
-        .refine((value) => !/[\\/\u0000-\u001f\u007f]/.test(value), 'Nama berkas sumber tidak valid'),
+        .refine((value) => !value.includes('..') && !/[\\/\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/.test(value), 'Nama berkas sumber tidak valid'),
 }).strict();
 
 export const regulatoryWorkflowActionSchema = z.object({

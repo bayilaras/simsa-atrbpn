@@ -50,7 +50,7 @@ function selectedSheet(body: { sheetName: string; gid?: string }): SheetSelector
     return body.gid ? { gid: body.gid } : body.sheetName;
 }
 
-router.get('/google-drive/sheets', importDiscoveryLimiter, validateQuery(sheetQuery), async (req: AuthRequest, res, next) => {
+router.get('/google-drive/sheets', importDiscoveryLimiter, canWriteMiddleware(), validateQuery(sheetQuery), async (req: AuthRequest, res, next) => {
     try {
         const id = spreadsheetId(res.locals.validatedQuery.url);
         const sheets = await withImportRequest(req, res, options => googleDriveImportService.listSheets(id, options));

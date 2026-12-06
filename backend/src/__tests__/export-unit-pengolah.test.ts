@@ -32,7 +32,10 @@ beforeAll(async () => {
     ({ exportService } = await import('../services/export.service.js'));
     ({ namaUnitPengolah } = await import('../services/export-unit-pengolah.js'));
 }, 60_000);
-afterAll(async () => { await database?.close(); });
+afterAll(async () => {
+    teksPdf.mockRestore();
+    await database?.close();
+});
 
 const hasil = (data: unknown[]) => ({ data, pagination: { total: data.length } });
 const evaluasi = (status: string) => ({ verified: true, calculationEligible: true, status });

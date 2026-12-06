@@ -225,7 +225,10 @@ describe('regulatory rule-set routes', () => {
             .expect('Content-Type', /application\/pdf/)
             .expect('Cache-Control', /no-store/);
 
-        expect(state.service.getSourceDocumentStream).toHaveBeenCalledWith(ruleSetId);
+        expect(state.service.getSourceDocumentStream).toHaveBeenCalledWith(
+            ruleSetId,
+            { abortSignal: expect.any(AbortSignal) },
+        );
         expect(response.headers['content-disposition']).toContain('inline;');
         expect(response.body.toString()).toContain('%PDF-1.7');
         expect(JSON.stringify(response.body)).not.toContain('blob.vercel-storage.com');

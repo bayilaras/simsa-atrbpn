@@ -5,8 +5,14 @@
  * bytes straight to Blob, then waits until the server confirms the lease.
  */
 import { STORAGE_PROVIDER } from '../lib/cloud-provider-config';
+import { API_BASE_URL } from '../lib/api-url';
 import { api } from './api';
-import { archiveUploadError, regulatorySourceUploadError } from '../lib/archive-upload';
+import {
+    archiveUploadError,
+    executionEvidenceUploadError,
+    regulatorySourceUploadError,
+    uploadFileNameError,
+} from '../lib/archive-upload';
 
 // Business PDFs (at most 10 MiB) get a deadline that follows the file size:
 // one minute for the token and confirmation plus the transfer at an assumed
@@ -77,11 +83,21 @@ function regulatoryUploadError(file, options) {
     return regulatorySourceUploadError(file);
 }
 
+function isPenyusutanEvidence({ purpose } = {}) {
+    return purpose === 'penyusutan-evidence';
+}
+
 function directUploadError(file, options = {}) {
-    const galat = isRegulatorySource(options) ? regulatoryUploadError(file, options) : archiveUploadError(file);
-    if (galat) return galat;
     const nama = file?.name || '';
-    return nama.includes('..') || nama.includes('\\') ? PESAN_NAMA_BERKAS_TIDAK_DIDUKUNG : null;
+    // Keep exact legacy message for '..' or '\\' so existing UX/tests stay consistent.
+    if (nama.includes('..') || nama.includes('\\')) return PESAN_NAMA_BERKAS_TIDAK_DIDUKUNG;
+    const galat = isRegulatorySource(options)
+        ? regulatoryUploadError(file, options)
+        : isPenyusutanEvidence(options)
+            ? executionEvidenceUploadError(file)
+            : archiveUploadError(file);
+    if (galat) return galat;
+    return uploadFileNameError(nama);
 }
 
 export function businessUploadTimeoutMs(sizeBytes) {
@@ -209,19 +225,32 @@ function sleep(delayMs, signal) {
     });
 }
 
-async function uploadFileToVercelBlob(file, { folder = 'uploads', purpose, ruleSetId, onProgress, signal, apiClient = api } = {}) {
+async function uploadFileToVercelBlob(file, { folder = 'uploads', purpose, ruleSetId, penyusutanId, arsipId, onProgress, signal, apiClient = api } = {}) {
     const regulatorySource = isRegulatorySource({ folder, purpose });
+    const penyusutanEvidence = isPenyusutanEvidence({ purpose });
     const resolvedPurpose = regulatorySource ? 'regulatory_source'
-        : folder === 'surat-masuk' ? 'surat_masuk'
-            : folder === 'surat-keluar' ? 'surat_keluar'
-                : folder.startsWith('arsip-attachments/') ? 'arsip' : null;
+        : penyusutanEvidence ? 'arsip'
+            : folder === 'surat-masuk' ? 'surat_masuk'
+                : folder === 'surat-keluar' ? 'surat_keluar'
+                    : folder.startsWith('arsip-attachments/') ? 'arsip' : null;
     if (!resolvedPurpose) throw new Error('Tujuan unggahan Blob tidak didukung.');
+    if (penyusutanEvidence && (!RULE_SET_ID.test(penyusutanId || '') || !RULE_SET_ID.test(arsipId || ''))) {
+        throw new Error('Identitas batch penyusutan atau arsip tidak valid.');
+    }
     const pathname = regulatorySource
         ? `regulatory-sources/${ruleSetId.toLowerCase()}/${file.name}`
-        : `${folder}/${file.name}`;
+        : penyusutanEvidence
+            ? `arsip-attachments/${arsipId.toLowerCase()}/${file.name}`
+            : `${folder}/${file.name}`;
     const clientPayload = regulatorySource
         ? JSON.stringify({ purpose: 'regulatory-source', ruleSetId: ruleSetId.toLowerCase() })
-        : undefined;
+        : penyusutanEvidence
+            ? JSON.stringify({
+                purpose: 'penyusutan-evidence',
+                penyusutanId: penyusutanId.toLowerCase(),
+                arsipId: arsipId.toLowerCase(),
+            })
+            : undefined;
     const timeoutMs = regulatorySource ? REGULATORY_BLOB_UPLOAD_TIMEOUT_MS : businessUploadTimeoutMs(file.size);
     const deadline = Date.now() + timeoutMs;
     let waitingForConfirmation = false;
@@ -231,7 +260,7 @@ async function uploadFileToVercelBlob(file, { folder = 'uploads', purpose, ruleS
         try {
             const uploaded = await upload(pathname, file, {
                 access: 'private',
-                handleUploadUrl: '/api/client-upload',
+                handleUploadUrl: `${API_BASE_URL}/api/client-upload`,
                 multipart: file.size > 4 * 1024 * 1024,
                 ...(clientPayload ? { clientPayload } : {}),
                 abortSignal: uploadSignal,

@@ -64,24 +64,23 @@ async function seedTester() {
         console.log('🆕 Creating new tester user...');
         const userId = crypto.randomUUID();
 
-        // Create user
-        await db.insert(users).values({
-            id: userId,
-            email: email,
-            name: 'Tester Super Admin',
-            role: 'super_admin',
-            isActive: true,
-            emailVerified: true,
-            // password: hashedPassword, // Removing from users table
-        });
+        await db.transaction(async (tx) => {
+            await tx.insert(users).values({
+                id: userId,
+                email: email,
+                name: 'Tester Super Admin',
+                role: 'super_admin',
+                isActive: true,
+                emailVerified: true,
+            });
 
-        // Create account
-        await db.insert(accounts).values({
-            userId: userId,
-            issuer: 'local:credential',
-            accountId: userId,
-            providerId: 'credential',
-            password: hashedPassword,
+            await tx.insert(accounts).values({
+                userId: userId,
+                issuer: 'local:credential',
+                accountId: userId,
+                providerId: 'credential',
+                password: hashedPassword,
+            });
         });
 
         console.log('✅ Tester user and account created successfully.');

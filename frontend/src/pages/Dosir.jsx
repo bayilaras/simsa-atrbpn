@@ -10,6 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Search, Plus, FolderOpen, Loader2, Calendar, FileText, ArrowRight, Edit2, Trash2, Clock, CheckCircle2, Archive, MailPlus, MailMinus, Eye, Filter, MoreHorizontal, Folder, Building2 } from 'lucide-react'
 import { useAuth } from '@/context/AuthContext'
 import { useToast } from '@/hooks/use-toast'
+import { useKunciSimpan } from '@/hooks/use-kunci-simpan'
 import { pesanGalat } from '@/lib/pesan-galat'
 import { useKonfirmasi } from '@/hooks/use-konfirmasi'
 import { resolveEffectiveUnitKerjaId } from '@/lib/unit-kerja-scope'
@@ -87,7 +88,7 @@ export default function Dosir() {
     const [statusFilter, setStatusFilter] = useState('all')
     const [kategoriFilter, setKategoriFilter] = useState('all')
     const [isCreateOpen, setIsCreateOpen] = useState(false)
-    const [createLoading, setCreateLoading] = useState(false)
+    const [createLoading, jalankanBuat] = useKunciSimpan()
     const [createError, setCreateError] = useState('')
     // Dosir tetap disimpan saat dialog ditutup agar isi tidak hilang selama animasi tutup.
     const [ubahDosir, setUbahDosir] = useState({ open: false, dosir: null })
@@ -187,19 +188,18 @@ export default function Dosir() {
     const handleCreate = async () => {
         if (!formData.judul.trim() || !resolvedUnitKerjaId || createLoading) return
 
-        try {
-            setCreateError('')
-            setCreateLoading(true)
-            await dosirService.create(formData, resolvedUnitKerjaId)
-            setIsCreateOpen(false)
-            setFormData({ judul: '', deskripsi: '', kategori: '', tanggalMulai: '' })
-            fetchData()
-        } catch (error) {
-            console.error('Error creating dosir:', error)
-            setCreateError(error.message || 'Dosir belum tersimpan. Silakan coba lagi.')
-        } finally {
-            setCreateLoading(false)
-        }
+        await jalankanBuat(async () => {
+            try {
+                setCreateError('')
+                await dosirService.create(formData, resolvedUnitKerjaId)
+                setIsCreateOpen(false)
+                setFormData({ judul: '', deskripsi: '', kategori: '', tanggalMulai: '' })
+                fetchData()
+            } catch (error) {
+                console.error('Error creating dosir:', error)
+                setCreateError(error.message || 'Dosir belum tersimpan. Silakan coba lagi.')
+            }
+        })
     }
 
     const handleDelete = async (item) => {
@@ -274,7 +274,7 @@ export default function Dosir() {
                     )}
                     <Dialog open={isCreateOpen} onOpenChange={open => { setIsCreateOpen(open); setCreateError('') }}>
                         <DialogTrigger asChild>
-                            <Button disabled={!resolvedUnitKerjaId} className="h-9 shadow-sm bg-indigo-600 hover:bg-indigo-700">
+                            <Button disabled={!resolvedUnitKerjaId} className="h-9 shadow-sm">
                                 <Plus className="h-4 w-4 mr-2" />
                                 Buat Dosir Baru
                             </Button>
@@ -343,7 +343,7 @@ export default function Dosir() {
                                 <Button variant="outline" onClick={() => setIsCreateOpen(false)}>
                                     Batal
                                 </Button>
-                                <Button onClick={handleCreate} disabled={createLoading || !formData.judul.trim() || !resolvedUnitKerjaId} className="bg-indigo-600 hover:bg-indigo-700">
+                                <Button onClick={handleCreate} disabled={createLoading || !formData.judul.trim() || !resolvedUnitKerjaId}>
                                     {createLoading && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
                                     Buat Dosir
                                 </Button>
@@ -355,7 +355,7 @@ export default function Dosir() {
 
             {!resolvedUnitKerjaId && <p role="status" className="text-sm text-muted-foreground">Pilih unit kerja terlebih dahulu untuk membuat dosir.</p>}
             {/* Stats Cards */}
-            <div className="grid gap-4 lg:grid-cols-4" aria-busy={!currentStats}>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4" aria-busy={!currentStats}>
                 <Card className="shadow-sm border-l-4 border-l-slate-500 card-hover">
                     <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
                         <CardTitle className="text-sm font-medium">Total Dosir</CardTitle>
@@ -372,11 +372,11 @@ export default function Dosir() {
                     <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
                         <CardTitle className="text-sm font-medium">Aktif</CardTitle>
                         <div className="p-2 bg-blue-100 dark:bg-blue-500/15 rounded-full">
-                            <FolderOpen className="h-4 w-4 text-blue-600" />
+                            <FolderOpen className="h-4 w-4 text-blue-600 dark:text-blue-400" />
                         </div>
                     </CardHeader>
                     <CardContent>
-                        <div className="text-2xl font-bold text-blue-600">{statsUnavailable ? '—' : stats.open}</div>
+                        <div className="text-2xl font-bold text-blue-600 dark:text-blue-400">{statsUnavailable ? '—' : stats.open}</div>
                         <p className="text-xs text-muted-foreground mt-1">Dosir sedang berjalan</p>
                     </CardContent>
                 </Card>
@@ -384,11 +384,11 @@ export default function Dosir() {
                     <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
                         <CardTitle className="text-sm font-medium">Selesai</CardTitle>
                         <div className="p-2 bg-emerald-100 dark:bg-emerald-500/15 rounded-full">
-                            <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+                            <CheckCircle2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
                         </div>
                     </CardHeader>
                     <CardContent>
-                        <div className="text-2xl font-bold text-emerald-600">{statsUnavailable ? '—' : stats.closed}</div>
+                        <div className="text-2xl font-bold text-emerald-600 dark:text-emerald-400">{statsUnavailable ? '—' : stats.closed}</div>
                         <p className="text-xs text-muted-foreground mt-1">Dosir telah selesai</p>
                     </CardContent>
                 </Card>
@@ -472,7 +472,7 @@ export default function Dosir() {
                         <p className="text-muted-foreground mb-6 max-w-sm">
                             Mulai dengan membuat dosir baru untuk mengelompokkan surat-menyurat berdasarkan perkara atau topik.
                         </p>
-                        <Button disabled={!resolvedUnitKerjaId} onClick={() => { setCreateError(''); setIsCreateOpen(true) }} className="bg-indigo-600 hover:bg-indigo-700">
+                        <Button disabled={!resolvedUnitKerjaId} onClick={() => { setCreateError(''); setIsCreateOpen(true) }}>
                             <Plus className="h-4 w-4 mr-2" />
                             Buat Dosir Pertama
                         </Button>
@@ -490,17 +490,17 @@ export default function Dosir() {
                                     <div className="flex items-start justify-between gap-4">
                                         <div className="flex-1 min-w-0">
                                             <div className="flex flex-wrap items-center gap-2 mb-2">
-                                                <Badge variant="outline" className={`text-[10px] uppercase tracking-wider font-semibold ${statusConf.className}`}>
+                                                <Badge variant="outline" className={`text-xs uppercase tracking-wider font-semibold ${statusConf.className}`}>
                                                     <StatusIcon className="h-3 w-3 mr-1" />
                                                     {statusConf.label}
                                                 </Badge>
                                                 {item.kategori && (
-                                                    <Badge variant="secondary" className="text-[10px] bg-muted/50">
+                                                    <Badge variant="secondary" className="text-xs bg-muted/50">
                                                         {item.kategori}
                                                     </Badge>
                                                 )}
                                             </div>
-                                            <CardTitle className="text-lg font-bold line-clamp-1 group-hover:text-indigo-600 transition-colors" title={item.judul}>
+                                            <CardTitle className="text-lg font-bold line-clamp-1 group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors" title={item.judul}>
                                                 {item.judul}
                                             </CardTitle>
                                             <CardDescription className="text-xs font-mono mt-1 text-muted-foreground/80">
@@ -534,7 +534,7 @@ export default function Dosir() {
                                     </div>
                                 </CardHeader>
                                 <CardContent className="pb-4">
-                                    <p className="text-sm text-muted-foreground line-clamp-2 h-10 mb-4">
+                                    <p className="text-sm text-muted-foreground line-clamp-2 min-h-10 mb-4">
                                         {item.deskripsi || <span className="italic opacity-50">Tidak ada deskripsi</span>}
                                     </p>
                                     <div className="grid grid-cols-2 gap-2 text-xs text-muted-foreground bg-muted/30 p-2 rounded-md">

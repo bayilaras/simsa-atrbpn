@@ -18,7 +18,10 @@ vi.mock('../middlewares/auth.middleware', () => ({
         next();
     },
 }));
-vi.mock('../middlewares/rate-limiter.middleware', () => ({ ocrLimiter: (_req: any, _res: any, next: any) => next() }));
+vi.mock('../middlewares/rate-limiter.middleware', () => ({
+    ocrLimiter: (_req: any, _res: any, next: any) => next(),
+    lacakLimiter: (_req: any, _res: any, next: any) => next(),
+}));
 vi.mock('../services/blob-storage.service', () => ({
     blobStorageService: { downloadFile: vi.fn(), uploadFile: vi.fn(), uploadUntrustedFile: vi.fn(), deleteFile: vi.fn(), deleteFileGeneration: vi.fn() },
 }));

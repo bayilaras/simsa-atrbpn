@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import settingsService from '@/services/settings.service';
+import { UNIT_KERJA_CHANGED_EVENT } from '@/lib/unit-kerja-events';
 
 function daftarUnit(hasil) {
     if (Array.isArray(hasil)) return hasil;
@@ -14,6 +15,14 @@ function daftarUnit(hasil) {
  */
 export function useNamaUnitKerja(unitKerjaId) {
     const [hasil, setHasil] = useState({ id: '', nama: '' });
+    const [revisi, setRevisi] = useState(0);
+
+    useEffect(() => {
+        if (!unitKerjaId || typeof window === 'undefined') return undefined;
+        const segarkan = () => setRevisi((v) => v + 1);
+        window.addEventListener(UNIT_KERJA_CHANGED_EVENT, segarkan);
+        return () => window.removeEventListener(UNIT_KERJA_CHANGED_EVENT, segarkan);
+    }, [unitKerjaId]);
 
     useEffect(() => {
         if (!unitKerjaId) return undefined;
@@ -29,7 +38,7 @@ export function useNamaUnitKerja(unitKerjaId) {
                 if (aktif) setHasil({ id: unitKerjaId, nama: '' });
             });
         return () => { aktif = false; };
-    }, [unitKerjaId]);
+    }, [unitKerjaId, revisi]);
 
     return unitKerjaId && hasil.id === unitKerjaId ? hasil.nama : '';
 }

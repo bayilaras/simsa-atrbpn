@@ -1,4 +1,5 @@
 import { db } from '../../config/database';
+import { assertLocalRegulatorySeed } from '../../config/regulatory-bootstrap.js';
 import { unitKerja } from '../schema/unit-kerja';
 
 const unitKerjaData = [
@@ -73,6 +74,7 @@ const unitKerjaData = [
 ];
 
 async function seedUnitKerja() {
+    assertLocalRegulatorySeed();
     console.log('🌱 Seeding unit_kerja data...');
 
     try {

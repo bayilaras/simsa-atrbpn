@@ -151,6 +151,9 @@ describe('tautan ke situs panduan', () => {
         .replace(/[^\p{L}\p{N}\s-]/gu, '')
         .replace(/\s/g, '-')
     const DOCS = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../docs-site/docs')
+    if (!existsSync(DOCS) && globalThis.process?.env?.GITHUB_ACTIONS === 'true') {
+        throw new Error('docs-site/docs tidak ditemukan; validasi tautan panduan tidak boleh dilewati di GitHub Actions.')
+    }
 
     it.skipIf(!existsSync(DOCS))('setiap tautan menunjuk halaman dan judul yang ada di docs-site/docs', () => {
         const alamat = new Set()

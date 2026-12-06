@@ -1,5 +1,5 @@
 
-import { useCallback, useState, useEffect } from 'react';
+import { useCallback, useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ArrowLeft, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -15,6 +15,8 @@ import {
 } from '@/components/ui/select';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { useToast } from '@/hooks/use-toast';
+import { useKunciSimpan } from '@/hooks/use-kunci-simpan';
+import { useDebouncedValue } from '@/hooks/use-debounced-value';
 import { useUnsavedChanges } from '@/hooks/useUnsavedChanges';
 import { pesanGalat } from '@/lib/pesan-galat';
 import { useAuth } from '@/context/AuthContext';
@@ -25,6 +27,7 @@ import { bacaBilanganBulat } from '@/lib/isian-angka';
 import {
     Dialog,
     DialogContent,
+    DialogDescription,
     DialogHeader,
     DialogTitle,
     DialogTrigger,
@@ -34,7 +37,7 @@ export default function LayananArsipCreate() {
     const navigate = useNavigate();
     const { toast } = useToast();
     const { user } = useAuth();
-    const [loading, setLoading] = useState(false);
+    const [loading, jalankanSimpan] = useKunciSimpan();
     const { isDirty, setDirty, resetDirty, dialogTinggalkan } = useUnsavedChanges();
     // Pindah halaman setelah simpan menunggu isDirty benar-benar false agar
     // penghalang navigasi tidak menahan permohonan yang sudah terkirim.
@@ -63,29 +66,41 @@ export default function LayananArsipCreate() {
     const [selectedArsip, setSelectedArsip] = useState(null);
     const [arsipList, setArsipList] = useState([]);
     const [loadingArsip, setLoadingArsip] = useState(false);
+    const [arsipError, setArsipError] = useState('');
     const [searchArsip, setSearchArsip] = useState('');
+    const debouncedSearchArsip = useDebouncedValue(searchArsip, 300);
+    const arsipSeqRef = useRef(0);
     const [isDialogOpen, setIsDialogOpen] = useState(false);
+    const effectiveUnitKerjaId = resolveEffectiveUnitKerjaId(user) || undefined;
 
     const fetchArsip = useCallback(async () => {
+        const seq = ++arsipSeqRef.current;
         setLoadingArsip(true);
+        setArsipError('');
         try {
             const result = await arsipService.getAll({
-                search: searchArsip,
+                search: debouncedSearchArsip,
                 limit: 10,
-                unitKerjaId: resolveEffectiveUnitKerjaId(user) || undefined,
+                unitKerjaId: effectiveUnitKerjaId,
             });
+            if (seq !== arsipSeqRef.current) return;
             setArsipList(result.data || []);
         } catch (error) {
+            if (seq !== arsipSeqRef.current) return;
             console.error(error);
+            setArsipError(pesanGalat(error, 'Daftar arsip gagal dimuat.'));
         } finally {
-            setLoadingArsip(false);
+            if (seq === arsipSeqRef.current) setLoadingArsip(false);
         }
-    }, [searchArsip, user]);
+    }, [debouncedSearchArsip, effectiveUnitKerjaId]);
 
     useEffect(() => {
-        if (isDialogOpen) {
-            fetchArsip();
+        if (!isDialogOpen) return undefined;
+        async function runFetch() {
+            await fetchArsip();
         }
+        void runFetch();
+        return undefined;
     }, [fetchArsip, isDialogOpen]);
 
     const handleSelectArsip = (arsip) => {
@@ -116,33 +131,47 @@ export default function LayananArsipCreate() {
             return;
         }
 
-        setLoading(true);
-        try {
-            await layananArsipService.create({ ...formData, jumlahRangkap: jumlahRangkap.nilai });
-            toast({
-                title: "Sukses",
-                description: "Permohonan layanan berhasil diajukan",
-            });
-            resetDirty();
-            setTersimpan(true);
-        } catch (error) {
-            console.error(error);
+        const keperluan = formData.keperluan.trim();
+        if (!keperluan) {
             toast({
                 title: "Gagal",
-                // Pesan server menyebut isian yang ditolak; teks umum hanya cadangan.
-                description: pesanGalat(error, "Gagal mengajukan permohonan"),
+                description: "Keperluan layanan wajib diisi.",
                 variant: "destructive"
             });
-        } finally {
-            setLoading(false);
+            return;
         }
+
+        await jalankanSimpan(async () => {
+            try {
+                await layananArsipService.create({
+                    ...formData,
+                    keperluan,
+                    keterangan: formData.keterangan.trim(),
+                    jumlahRangkap: jumlahRangkap.nilai,
+                });
+                toast({
+                    title: "Sukses",
+                    description: "Permohonan layanan berhasil diajukan",
+                });
+                resetDirty();
+                setTersimpan(true);
+            } catch (error) {
+                console.error(error);
+                toast({
+                    title: "Gagal",
+                    // Pesan server menyebut isian yang ditolak; teks umum hanya cadangan.
+                    description: pesanGalat(error, "Gagal mengajukan permohonan"),
+                    variant: "destructive"
+                });
+            }
+        });
     };
 
     return (
         <div className="max-w-3xl mx-auto space-y-6">
             <div className="flex items-center gap-4">
-                <Button variant="ghost" onClick={() => navigate('/layanan-arsip')}>
-                    <ArrowLeft className="h-4 w-4 mr-2" />
+                <Button variant="ghost" disabled={loading} onClick={() => navigate('/layanan-arsip')}>
+                    <ArrowLeft className="h-4 w-4 mr-2" aria-hidden="true" />
                     Kembali
                 </Button>
                 <div>
@@ -190,11 +219,14 @@ export default function LayananArsipCreate() {
                                 </div>
                                 <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
                                     <DialogTrigger asChild>
-                                        <Button type="button" variant="outline">Cari Arsip</Button>
+                                        <Button type="button" variant="outline" disabled={loading}>Cari Arsip</Button>
                                     </DialogTrigger>
                                     <DialogContent className="sm:max-w-2xl">
                                         <DialogHeader>
                                             <DialogTitle>Pilih Arsip</DialogTitle>
+                                            <DialogDescription className="sr-only">
+                                                Cari dan pilih arsip yang akan dimohonkan penggandaan atau legalisasinya.
+                                            </DialogDescription>
                                         </DialogHeader>
                                         <div className="space-y-4 py-4">
                                             <Input
@@ -206,6 +238,11 @@ export default function LayananArsipCreate() {
                                             <div className="max-h-[300px] overflow-y-auto border rounded-md">
                                                 {loadingArsip ? (
                                                     <div role="status" className="p-4 text-center">Memuat arsip…</div>
+                                                ) : arsipError ? (
+                                                    <div role="alert" className="p-4 text-center space-y-2">
+                                                        <p className="text-sm text-destructive">{arsipError}</p>
+                                                        <Button type="button" variant="outline" size="sm" onClick={fetchArsip}>Coba Lagi</Button>
+                                                    </div>
                                                 ) : arsipList.length === 0 ? (
                                                     <div className="p-4 text-center text-muted-foreground">Tidak ditemukan</div>
                                                 ) : (
@@ -277,11 +314,11 @@ export default function LayananArsipCreate() {
                         </FormField>
 
                         <div className="flex justify-end gap-2 pt-4">
-                            <Button type="button" variant="ghost" onClick={() => navigate('/layanan-arsip')}>
+                            <Button type="button" variant="ghost" disabled={loading} onClick={() => navigate('/layanan-arsip')}>
                                 Batal
                             </Button>
                             <Button type="submit" disabled={loading}>
-                                {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                                {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />}
                                 Ajukan Permohonan
                             </Button>
                         </div>

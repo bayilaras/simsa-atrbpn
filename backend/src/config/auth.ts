@@ -4,6 +4,11 @@ import { createAuthMiddleware, APIError, getAuthoritativeSessionFromCtx } from '
 import { deleteSessionCookie } from 'better-auth/cookies';
 import { db } from './database';
 import { env } from './env';
+import { createLogger } from '../utils/logger.js';
+import { installBoundedGoogleOAuthFetch } from '../utils/bounded-oauth-fetch.js';
+
+const authLog = createLogger('BetterAuth');
+installBoundedGoogleOAuthFetch();
 import { getTrustedOrigins, isTrustedOrigin } from './trusted-origins';
 import { hashCredentialPassword, verifyCredentialPassword } from './password-hashing.js';
 import { CREDENTIAL_PASSWORD_MAX_LENGTH, CREDENTIAL_PASSWORD_MIN_LENGTH, newPasswordProblem } from './password-policy.js';
@@ -41,7 +46,7 @@ function resolveBaseURL(): string {
         }
         return authOrigin;
     }
-    return (configured || 'http://localhost:3001').replace(/\/+$/, '');
+    return (configured || 'http://localhost:3000').replace(/\/+$/, '');
 }
 
 type AuthHookContext = Parameters<Parameters<typeof createAuthMiddleware>[0]>[0];
@@ -70,7 +75,7 @@ async function guardOrigin(ctx: AuthHookContext) {
     const method = request.method?.toUpperCase();
     const originHeader = request.headers.get('origin') || request.headers.get('referer');
     if (!['GET', 'HEAD', 'OPTIONS'].includes(method || '') && originHeader && !isTrustedOrigin(originHeader)) {
-        ctx.context.logger.error(`Blocked auth request from untrusted origin: ${originHeader}`);
+        authLog.warn({ event: 'auth_untrusted_origin_blocked' }, 'Blocked auth request from untrusted origin');
         throw new APIError('FORBIDDEN', { message: 'Invalid origin' });
     }
 
@@ -124,13 +129,29 @@ const LEGACY_SESSION_SLACK_MS = 60 * 1000;
 // Recovery is a Super Admin reset; no reset email exists. The token form of
 // the reset callback carries its token in the path, which disabledPaths (exact
 // paths) cannot match, so it is refused here by its route.
-const DISABLED_ROUTES = ['/reset-password/:token'];
+const DISABLED_ROUTES = ['/reset-password/:token', '/delete-user/callback', '/update-session'];
+
+function guardSocialRequestParams(ctx: AuthHookContext) {
+    if (ctx.path !== '/sign-in/social' || !ctx.body || typeof ctx.body !== 'object') return;
+    const { scopes, additionalParams } = ctx.body as Record<string, unknown>;
+    if (scopes !== undefined || additionalParams !== undefined) {
+        throw new APIError('BAD_REQUEST', { message: 'Parameter OAuth tambahan tidak diizinkan.' });
+    }
+}
+
+function forceRevokeOtherSessionsOnPasswordChange(ctx: AuthHookContext) {
+    const body: unknown = ctx.body;
+    if (ctx.path !== '/change-password' || !body || typeof body !== 'object') return;
+    if ((body as { revokeOtherSessions?: unknown }).revokeOtherSessions === true) return;
+    return { context: { body: { ...body, revokeOtherSessions: true } } };
+}
 
 const beforeAuthRequest = createAuthMiddleware(async (ctx) => {
     if (DISABLED_ROUTES.includes(ctx.path)) throw new APIError('NOT_FOUND');
     await guardOrigin(ctx);
+    guardSocialRequestParams(ctx);
     await rememberSigningOutUser(ctx);
-    return idleLimitedSignIn(ctx);
+    return forceRevokeOtherSessionsOnPasswordChange(ctx) ?? idleLimitedSignIn(ctx);
 });
 
 /**
@@ -167,6 +188,7 @@ const afterAuthRequest = createAuthMiddleware(async (ctx) => {
 });
 
 export const auth = betterAuth({
+    secret: env.BETTER_AUTH_SECRET,
     baseURL: resolveBaseURL(),
     basePath: '/api/auth',
     database: drizzleAdapter(db, {
@@ -187,7 +209,7 @@ export const auth = betterAuth({
         // Production accounts are provisioned by an administrator. Existing
         // credential accounts may still sign in, but the public sign-up endpoint
         // cannot create unmanaged government-system users.
-        disableSignUp: deployedRuntime,
+        disableSignUp: true,
         autoSignIn: true,
     },
     // Do not register an OAuth provider when the operator explicitly disabled
@@ -203,6 +225,7 @@ export const auth = betterAuth({
         },
     } : {},
     account: {
+        encryptOAuthTokens: true,
         accountLinking: {
             enabled: true,
             // A passwordless account is provisioned by a SIMSA administrator
@@ -335,10 +358,22 @@ export const auth = betterAuth({
             : undefined,
         database: {
             generateId: 'uuid', // Use UUID for PostgreSQL
+            joins: true,
         },
     },
     logger: {
-        level: env.NODE_ENV === 'production' ? 'error' : 'debug',
+        level: deployedRuntime ? 'error' : 'debug',
+        log(level, _message, ...args) {
+            const errorArg = args.find((arg) => arg instanceof Error);
+            const payload = {
+                event: 'better_auth_log',
+                ...(errorArg ? { err: errorArg } : {}),
+            };
+            if (level === 'error') authLog.error(payload, 'Better Auth internal error');
+            else if (level === 'warn') authLog.warn(payload, 'Better Auth warning');
+            else if (level === 'info') authLog.info(payload, 'Better Auth event');
+            else authLog.debug(payload, 'Better Auth debug event');
+        },
     },
 });
 

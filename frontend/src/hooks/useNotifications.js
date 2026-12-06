@@ -37,9 +37,15 @@ export function useNotifications({ unitKerjaId = '', limit = 20, refreshInterval
     const scope = useMemo(() => ({ unitKerjaId, limit, notificationsEnabled }), [unitKerjaId, limit, notificationsEnabled])
     const activeScope = useRef(null)
     const requestVersion = useRef(0)
+    const backoffUntilRef = useRef(0)
+    const refreshIntervalRef = useRef(refreshInterval)
     const [loadedScope, setLoadedScope] = useState(null)
     const visibleNotifications = loadedScope === scope ? notifications : []
     const visibleCounts = loadedScope === scope ? counts : EMPTY_COUNTS
+
+    useEffect(() => {
+        refreshIntervalRef.current = refreshInterval
+    }, [refreshInterval])
 
     useEffect(() => {
         activeScope.current = scope
@@ -101,6 +107,18 @@ export function useNotifications({ unitKerjaId = '', limit = 20, refreshInterval
             setLoadedScope(scope)
         } catch (err) {
             if (!current()) return
+            const status = err?.status || err?.response?.status
+            if (status === 429 || status === 503) {
+                const retrySeconds = Number(
+                    err?.retryAfterSeconds
+                    ?? err?.data?.retryAfterSeconds
+                    ?? err?.response?.headers?.get?.('Retry-After'),
+                )
+                const delayMs = Number.isFinite(retrySeconds) && retrySeconds > 0
+                    ? Math.min(retrySeconds * 1000, 15 * 60 * 1000)
+                    : Math.max(refreshIntervalRef.current || 0, 60_000)
+                backoffUntilRef.current = Date.now() + delayMs
+            }
             console.error('Error fetching notifications:', err)
             setError(err.message)
         } finally {
@@ -110,7 +128,10 @@ export function useNotifications({ unitKerjaId = '', limit = 20, refreshInterval
 
     // Initial fetch
     useEffect(() => {
-        fetchNotifications()
+        async function loadInitial() {
+            await fetchNotifications()
+        }
+        void loadInitial()
     }, [fetchNotifications])
 
     // Auto-refresh
@@ -120,13 +141,19 @@ export function useNotifications({ unitKerjaId = '', limit = 20, refreshInterval
         let interval = null
         let inFlight = false
         let disposed = false
+        let lastAutoRefreshAt = -Infinity
+        const visibilityCooldownMs = Math.min(refreshInterval, 15_000)
         const available = () => document.visibilityState !== 'hidden' && navigator.onLine !== false
         const stopInterval = () => {
             if (interval !== null) clearInterval(interval)
             interval = null
         }
-        const refreshAutomatically = async () => {
+        const refreshAutomatically = async ({ force = false } = {}) => {
             if (disposed || !available() || inFlight) return
+            const now = Date.now()
+            if (!force && now < backoffUntilRef.current) return
+            if (!force && now - lastAutoRefreshAt < visibilityCooldownMs) return
+            lastAutoRefreshAt = now
             // Only coalesce automatic requests; manual refreshes and mutation
             // resyncs must still reach the server while an older request settles.
             inFlight = true
@@ -136,10 +163,11 @@ export function useNotifications({ unitKerjaId = '', limit = 20, refreshInterval
                 inFlight = false
             }
         }
-        const handleAvailabilityChange = () => {
+        const handleAvailabilityChange = (event) => {
             stopInterval()
             if (disposed || !available()) return
-            void refreshAutomatically()
+            const force = event?.type === 'online'
+            void refreshAutomatically({ force })
             interval = setInterval(refreshAutomatically, refreshInterval)
         }
 
@@ -190,13 +218,13 @@ export function useNotifications({ unitKerjaId = '', limit = 20, refreshInterval
             await notificationService.markAsRead(id, unitKerjaId)
             if (activeScope.current !== scope) return
 
-            // Sync accurate counts
-            fetchNotifications()
+            // Sync accurate counts silently without flashing a full-list spinner
+            fetchNotifications({ senyap: true })
         } catch (err) {
             if (activeScope.current !== scope) return
             console.error('Error marking notification as read:', err)
             // Re-sync first so the optimistic removal is rolled back, then surface the error
-            await fetchNotifications()
+            await fetchNotifications({ senyap: true })
             if (activeScope.current === scope) setError(err.message || 'Gagal menandai notifikasi sebagai dibaca')
         }
     }, [notifications, fetchNotifications, unitKerjaId, scope, loadedScope])
@@ -239,12 +267,12 @@ export function useNotifications({ unitKerjaId = '', limit = 20, refreshInterval
             await notificationService.markAllAsRead(ids, unitKerjaId)
             if (activeScope.current !== scope) return
 
-            fetchNotifications()
+            fetchNotifications({ senyap: true })
         } catch (err) {
             if (activeScope.current !== scope) return
             console.error('Error marking all as read:', err)
             // Re-sync first so the optimistic removal is rolled back, then surface the error
-            await fetchNotifications()
+            await fetchNotifications({ senyap: true })
             if (activeScope.current === scope) setError(err.message || 'Gagal menandai semua notifikasi sebagai dibaca')
         }
     }, [notifications, fetchNotifications, unitKerjaId, scope, loadedScope])

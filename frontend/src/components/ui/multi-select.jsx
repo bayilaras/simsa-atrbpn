@@ -1,4 +1,3 @@
-
 import * as React from "react";
 import { Check, ChevronsUpDown } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -40,12 +39,12 @@ export function MultiSelect({
                     variant="outline"
                     role="combobox"
                     aria-expanded={open}
-                    aria-label={ariaLabel || placeholder}
+                    aria-label={ariaLabel || (!id ? placeholder : undefined)}
                     aria-invalid={ariaInvalid}
                     aria-describedby={ariaDescribedBy}
                     disabled={disabled}
                     className={cn(
-                        "w-full justify-between min-h-[2.75rem] h-auto px-3 py-2 hover:bg-background",
+                        "w-full justify-between min-h-10 h-auto px-3 py-2",
                         className
                     )}
                 >
@@ -69,7 +68,7 @@ export function MultiSelect({
                 </Button>
             </PopoverTrigger>
             <PopoverContent className="w-[var(--radix-popover-trigger-width)] max-w-[calc(100vw-2rem)] p-0">
-                <Command className={className}>
+                <Command>
                     <CommandList>
                         <CommandGroup className="max-h-64 overflow-auto">
                             {options.map((option) => {

@@ -54,6 +54,7 @@ import {
 import { Badge } from '@/components/ui/badge'
 import appConfig from '@/lib/app-config'
 import { PROVISIONED_ROLES } from '@/lib/provisioning-access'
+import { ADMIN_AND_AUDITOR_ROLES, ADMIN_ROLES } from '@/lib/role-access'
 import { useAppConfig } from '@/context/app-config-context'
 import { usePerluDilengkapiCount } from '@/hooks/use-perlu-dilengkapi-count'
 import { formatJumlahBadge } from '@/lib/perlu-dilengkapi'
@@ -63,8 +64,7 @@ import { useMenungguKeputusanCount } from '@/hooks/use-menunggu-keputusan-count'
 import { TAUTAN_AKUN_MENUNGGU, TAUTAN_PERMOHONAN_AKSES } from '@/lib/menunggu-keputusan'
 
 // Role constants for menu access
-const ADMIN_ROLES = ['super_admin', 'admin_unit', 'admin_dirjen', 'admin_sesditjen']
-const ADMIN_AND_AUDITOR = ['super_admin', 'admin_unit', 'admin_dirjen', 'admin_sesditjen', 'auditor']
+const ADMIN_AND_AUDITOR = ADMIN_AND_AUDITOR_ROLES
 const ALL_PROVISIONED_ROLES = PROVISIONED_ROLES
 
 // Menu items grouped by section
@@ -379,7 +379,7 @@ export function AppSidebar() {
                     />
                     <div className="flex min-w-0 flex-col group-data-[collapsible=icon]:hidden">
                         <span className="truncate text-sm font-semibold leading-none tracking-tight">{appConfig.shortName}</span>
-                        <span className="mt-1 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">Ditjen PTPP</span>
+                        <span className="mt-1 text-xs font-medium uppercase tracking-wider text-muted-foreground">Ditjen PTPP</span>
                     </div>
                 </div>
             </SidebarHeader>
@@ -427,7 +427,7 @@ export function AppSidebar() {
                                                                                 >
                                                                                     {subItem.title}
                                                                                     {jumlah > 0 && (
-                                                                                        <Badge variant="secondary" aria-hidden="true" className="ml-auto h-5 min-w-5 px-1.5 text-[11px]">
+                                                                                        <Badge variant="secondary" aria-hidden="true" className="ml-auto h-5 min-w-5 px-1.5 text-xs">
                                                                                             {formatJumlahBadge(jumlah)}
                                                                                         </Badge>
                                                                                     )}
@@ -451,7 +451,7 @@ export function AppSidebar() {
                                                             <item.icon className="h-4 w-4" />
                                                             <span className="font-medium">{item.title}</span>
                                                             {lencanaMenu(item).jumlah > 0 && (
-                                                                <Badge variant="secondary" aria-hidden="true" className="ml-auto h-5 min-w-5 px-1.5 text-[11px]">
+                                                                <Badge variant="secondary" aria-hidden="true" className="ml-auto h-5 min-w-5 px-1.5 text-xs">
                                                                     {formatJumlahBadge(lencanaMenu(item).jumlah)}
                                                                 </Badge>
                                                             )}
@@ -486,7 +486,7 @@ export function AppSidebar() {
             <SidebarFooter className="border-t border-sidebar-border/50 p-4">
                 <div className="flex flex-col items-start gap-1.5 group-data-[collapsible=icon]:hidden">
                     <div className="text-xs font-medium text-muted-foreground">{appConfig.name} v1.0.0</div>
-                    <Badge variant="outline" className="h-6 px-2 text-[11px] text-sidebar-foreground/75">
+                    <Badge variant="outline" className="h-6 px-2 text-xs text-sidebar-foreground/75">
                         {appConfig.usageBadge}
                     </Badge>
                 </div>

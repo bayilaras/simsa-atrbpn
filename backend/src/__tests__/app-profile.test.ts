@@ -124,7 +124,7 @@ describe('backend application profile', () => {
 
             expect(response.headers['access-control-allow-origin']).toBe(alternateOrigin);
             expect(response.headers['access-control-allow-credentials']).toBe('true');
-            expect(response.headers['access-control-expose-headers'].split(',')).toEqual(['Retry-After', 'X-Request-ID']);
+            expect(response.headers['access-control-expose-headers'].split(',')).toEqual(['Retry-After', 'X-Request-ID', 'Content-Disposition']);
         } finally {
             env.ADDITIONAL_TRUSTED_ORIGINS = previousAdditionalOrigins;
         }

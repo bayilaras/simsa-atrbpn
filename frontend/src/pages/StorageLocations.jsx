@@ -22,10 +22,10 @@ import { bacaBilanganBulat } from '@/lib/isian-angka'
 
 // Level configuration
 const LEVEL_CONFIG = {
-    gedung: { label: 'Gedung', icon: Building2, color: 'bg-blue-500', bgColor: 'bg-blue-100 dark:bg-blue-500/15', textColor: 'text-blue-700 dark:text-blue-300' },
-    ruang: { label: 'Ruang', icon: MapPin, color: 'bg-green-500', bgColor: 'bg-green-100 dark:bg-green-500/15', textColor: 'text-green-700 dark:text-green-300' },
-    rak: { label: 'Rak', icon: Layers, color: 'bg-yellow-500', bgColor: 'bg-yellow-100 dark:bg-yellow-500/15', textColor: 'text-yellow-700 dark:text-yellow-300' },
-    box: { label: 'Box', icon: Package, color: 'bg-purple-500', bgColor: 'bg-purple-100 dark:bg-purple-500/15', textColor: 'text-purple-700 dark:text-purple-300' },
+    gedung: { label: 'Gedung', icon: Building2, color: 'bg-blue-500', borderColor: 'border-l-blue-500', bgColor: 'bg-blue-100 dark:bg-blue-500/15', textColor: 'text-blue-700 dark:text-blue-300' },
+    ruang: { label: 'Ruang', icon: MapPin, color: 'bg-green-500', borderColor: 'border-l-green-500', bgColor: 'bg-green-100 dark:bg-green-500/15', textColor: 'text-green-700 dark:text-green-300' },
+    rak: { label: 'Rak', icon: Layers, color: 'bg-yellow-500', borderColor: 'border-l-yellow-500', bgColor: 'bg-yellow-100 dark:bg-yellow-500/15', textColor: 'text-yellow-700 dark:text-yellow-300' },
+    box: { label: 'Box', icon: Package, color: 'bg-purple-500', borderColor: 'border-l-purple-500', bgColor: 'bg-purple-100 dark:bg-purple-500/15', textColor: 'text-purple-700 dark:text-purple-300' },
 }
 
 // Tree Node Component
@@ -39,8 +39,8 @@ function TreeNode({ node, level = 0, unitKerjaId, onEdit, onDelete, onGenerateQR
     return (
         <div className="select-none animate-in fade-in slide-in-from-left-2 duration-300">
             <div
-                className={`flex flex-wrap items-center gap-x-2 gap-y-1 py-3 px-3 border-b border-border/50 hover:bg-muted/50 group transition-all`}
-                style={{ paddingLeft: `${level * 24 + 12}px` }}
+                className="flex flex-wrap items-center gap-x-2 gap-y-1 py-3 px-3 border-b border-border/50 hover:bg-muted/50 group transition-all"
+                style={{ paddingLeft: `${Math.min(level, 4) * 16 + 12}px` }}
             >
                 {/* Di layar sempit baris dibagi dua: nama lokasi utuh di atas, jumlah dan aksi di bawah. */}
                 <div className="flex min-w-0 flex-1 basis-full items-center gap-2 sm:basis-0">
@@ -77,42 +77,42 @@ function TreeNode({ node, level = 0, unitKerjaId, onEdit, onDelete, onGenerateQR
 
                 <div className="ml-auto flex shrink-0 flex-wrap items-center justify-end gap-2">
                 {node.level === 'box' ? (
-                    <Badge variant="secondary" className="text-[10px] h-6">
+                    <Badge variant="secondary" className="text-xs h-6">
                         <span className="text-muted-foreground mr-1">Isi:</span>
                         <span className="font-bold">{node.currentCount || 0}</span>
                         <span className="text-muted-foreground mx-1">/</span>
                         <span>{node.capacity || '∞'}</span>
                     </Badge>
                 ) : (
-                    <Badge variant="secondary" className="text-[10px] h-6" title="Termasuk arsip di sub-lokasi">
+                    <Badge variant="secondary" className="text-xs h-6" title="Termasuk arsip di sub-lokasi">
                         <span className="text-muted-foreground mr-1">Arsip:</span>
                         <span className="font-bold">{node.arsipCount || 0}</span>
                     </Badge>
                 )}
 
                 {rincianArsip && (node.arsipCount || 0) > 0 && (
-                    <span className="hidden text-[11px] text-muted-foreground md:inline">{rincianArsip}</span>
+                    <span className="hidden text-xs text-muted-foreground md:inline">{rincianArsip}</span>
                 )}
 
                 <div className="flex gap-1">
                     <Button asChild variant="ghost" size="icon" className="h-7 w-7 hover:bg-muted" title="Lihat arsip di lokasi ini">
                         <Link to={tautanArsipLokasi(node, unitKerjaId)} aria-label={`Lihat arsip di lokasi ${node.code}`}>
-                            <Archive className="h-3.5 w-3.5" />
+                            <Archive className="h-3.5 w-3.5" aria-hidden="true" />
                         </Link>
                     </Button>
                     {node.level !== 'box' && (
-                        <Button variant="ghost" size="icon" className="h-7 w-7 hover:bg-indigo-50 dark:hover:bg-indigo-500/15 hover:text-indigo-600 dark:hover:text-indigo-400" onClick={() => onAddChild(node)} title="Tambah Sub-lokasi">
-                            <Plus className="h-3.5 w-3.5" />
+                        <Button variant="ghost" size="icon" className="h-7 w-7 hover:bg-indigo-50 dark:hover:bg-indigo-500/15 hover:text-indigo-600 dark:hover:text-indigo-400" onClick={() => onAddChild(node)} title="Tambah Sub-lokasi" aria-label={`Tambah sub-lokasi di ${node.code}`}>
+                            <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                         </Button>
                     )}
-                    <Button variant="ghost" size="icon" className="h-7 w-7 hover:bg-muted" onClick={() => onGenerateQR(node)} title="QR Code">
-                        <QrCode className="h-3.5 w-3.5" />
+                    <Button variant="ghost" size="icon" className="h-7 w-7 hover:bg-muted" onClick={() => onGenerateQR(node)} title="QR Code" aria-label={`QR Code lokasi ${node.code}`}>
+                        <QrCode className="h-3.5 w-3.5" aria-hidden="true" />
                     </Button>
-                    <Button variant="ghost" size="icon" className="h-7 w-7 hover:bg-blue-50 dark:hover:bg-blue-500/15 hover:text-blue-600" onClick={() => onEdit(node)} title="Edit">
-                        <Edit2 className="h-3.5 w-3.5" />
+                    <Button variant="ghost" size="icon" className="h-7 w-7 hover:bg-blue-50 dark:hover:bg-blue-500/15 hover:text-blue-600 dark:hover:text-blue-400" onClick={() => onEdit(node)} title="Edit" aria-label={`Edit lokasi ${node.code}`}>
+                        <Edit2 className="h-3.5 w-3.5" aria-hidden="true" />
                     </Button>
-                    <Button variant="ghost" size="icon" className="h-7 w-7 text-muted-foreground hover:text-destructive hover:bg-destructive/10" onClick={() => onDelete(node)} title="Hapus">
-                        <Trash2 className="h-3.5 w-3.5" />
+                    <Button variant="ghost" size="icon" className="h-7 w-7 text-muted-foreground hover:text-destructive hover:bg-destructive/10" onClick={() => onDelete(node)} title="Hapus" aria-label={`Hapus lokasi ${node.code}`}>
+                        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                     </Button>
                 </div>
                 </div>
@@ -155,8 +155,8 @@ function QRCodeDialog({ open, onOpenChange, location, qrData, loading, error, on
                 <div className="flex flex-col items-center gap-4 py-6 bg-muted/20 rounded-lg mt-2">
                     {qrData?.qrDataUrl ? (
                         <>
-                            <div className="bg-card p-4 rounded-xl shadow-sm border">
-                                <img src={qrData.qrDataUrl} alt="QR Code" className="w-48 h-48 mix-blend-multiply" />
+                            <div className="bg-white p-4 rounded-xl shadow-sm border">
+                                <img src={qrData.qrDataUrl} alt="QR Code" className="w-48 h-48" />
                             </div>
                             <p className="text-sm text-muted-foreground text-center px-4">
                                 Scan QR Code ini untuk melihat detail lokasi penyimpanan.
@@ -215,6 +215,7 @@ export default function StorageLocations() {
     const [qrLoading, setQrLoading] = useState(false)
     const [qrError, setQrError] = useState('')
     const qrRequest = useRef(0)
+    const treeRequestRef = useRef(0)
 
     const [formData, setFormData] = useState({
         code: '',
@@ -227,20 +228,23 @@ export default function StorageLocations() {
     // Fetch tree data
     const fetchData = useCallback(async () => {
         if (!unitKerjaId) return
+        const seq = ++treeRequestRef.current
         setLoading(true)
         setLoadError(false)
         try {
             const response = await storageLocationService.getTree(unitKerjaId)
+            if (seq !== treeRequestRef.current) return
             if (!response?.success || !Array.isArray(response.data)) {
                 throw new Error('Data lokasi penyimpanan tidak lengkap.')
             }
             setTreeData(response.data)
         } catch (error) {
+            if (seq !== treeRequestRef.current) return
             console.error('Gagal memuat data lokasi:', error)
             setTreeData([])
             setLoadError(true)
         } finally {
-            setLoading(false)
+            if (seq === treeRequestRef.current) setLoading(false)
         }
     }, [unitKerjaId])
 
@@ -248,6 +252,7 @@ export default function StorageLocations() {
         if (unitKerjaId) {
             fetchData()
         } else {
+            treeRequestRef.current += 1
             setTreeData([])
             setLoadError(false)
             setLoading(false)
@@ -259,9 +264,9 @@ export default function StorageLocations() {
         if (!query) return nodes
         const lowerQuery = query.toLowerCase()
 
-        return nodes.reduce((acc, node) => {
-            const matches = node.code.toLowerCase().includes(lowerQuery) ||
-                node.name.toLowerCase().includes(lowerQuery)
+        return (nodes || []).reduce((acc, node) => {
+            const matches = (node.code || '').toLowerCase().includes(lowerQuery) ||
+                (node.name || '').toLowerCase().includes(lowerQuery)
             const filteredChildren = node.children ? filterTree(node.children, query) : []
 
             if (matches || filteredChildren.length > 0) {
@@ -452,16 +457,16 @@ export default function StorageLocations() {
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
                 <div className="space-y-1">
                     <h1 className="text-2xl font-bold tracking-tight text-foreground flex items-center gap-2">
-                        <div className="p-2 bg-indigo-100 dark:bg-indigo-500/15 rounded-lg">
-                            <MapPin className="h-6 w-6 text-indigo-600 dark:text-indigo-400" />
-                        </div>
+                        <span className="p-2 bg-indigo-100 dark:bg-indigo-500/15 rounded-lg inline-flex">
+                            <MapPin className="h-6 w-6 text-indigo-600 dark:text-indigo-400" aria-hidden="true" />
+                        </span>
                         Lokasi Penyimpanan
                     </h1>
                     <p className="text-muted-foreground">
                         Kelola hierarki lokasi penyimpanan arsip fisik (Gedung, Ruang, Rak, Box)
                     </p>
                 </div>
-                <Button onClick={handleAddNew} className="h-9 shadow-sm bg-indigo-600 hover:bg-indigo-700">
+                <Button onClick={handleAddNew} className="h-9 shadow-sm">
                     <Plus className="mr-2 h-4 w-4" />
                     Tambah Lokasi
                 </Button>
@@ -470,7 +475,7 @@ export default function StorageLocations() {
             <RequiredUnitKerjaScope scope={unitScope} disabled={loading || dialogOpen || qrDialogOpen} />
 
             {/* Stats Overview */}
-            <div className="grid grid-cols-1 lg:grid-cols-4 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                 {Object.entries(LEVEL_CONFIG).map(([key, config]) => {
                     const count = treeData.reduce((acc, node) => {
                         const countLevel = (n) => {
@@ -483,7 +488,7 @@ export default function StorageLocations() {
                     const Icon = config.icon
 
                     return (
-                        <Card key={key} className={`shadow-sm border-l-4 ${config.color.replace('bg-', 'border-l-')}`}>
+                        <Card key={key} className={`shadow-sm border-l-4 ${config.borderColor}`}>
                             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
                                 <CardTitle className="text-sm font-medium text-muted-foreground flex items-center gap-2">
                                     <Icon className={`h-4 w-4 ${config.textColor}`} /> {config.label}
@@ -500,10 +505,11 @@ export default function StorageLocations() {
             {/* Main Content */}
             <Card className="shadow-sm border-border/60">
                 <CardHeader className="pb-4 bg-muted/20">
-                    <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-center sm:justify-between gap-4">
+                    <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                         <div className="relative w-full sm:max-w-md">
-                            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" aria-hidden="true" />
                             <Input
+                                aria-label="Cari kode atau nama lokasi penyimpanan"
                                 placeholder="Cari kode atau nama lokasi..."
                                 value={searchQuery}
                                 onChange={(e) => setSearchQuery(e.target.value)}
@@ -556,7 +562,7 @@ export default function StorageLocations() {
             </Card>
 
             {/* Create/Edit Dialog */}
-            <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
+            <Dialog open={dialogOpen} onOpenChange={(next) => { if (!saving) setDialogOpen(next) }}>
                 <DialogContent className="sm:max-w-[500px]">
                     <DialogHeader>
                         <DialogTitle>

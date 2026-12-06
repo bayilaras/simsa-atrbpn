@@ -27,6 +27,7 @@ import {
 import { klasifikasiInSql, normalizeSecurityClassification } from './access/visibility-spec';
 import { LABEL_DIKECUALIKAN, readRefKey, recordAccessService, type RecordUser } from './rangkaian/deps.js';
 import { jakartaDate } from '../utils/jakarta-date.js';
+import { invalidateNotificationCache, notificationCache } from '../utils/memory-cache.js';
 
 type SecurityClassScope = string[] | null | undefined;
 const ADMIN_NOTIFICATION_ROLES = new Set(['super_admin', 'admin_unit', 'admin_dirjen', 'admin_sesditjen']);
@@ -186,6 +187,7 @@ export interface Notification {
     title: string;
     message: string;
     daysLeft?: number;
+    daysMetric?: 'age' | 'deadline';
     referenceId: string;
     createdAt: Date;
     isRead?: boolean;
@@ -259,21 +261,29 @@ export class NotificationService {
                 sql`${suratMasuk.isArchived} IS NOT TRUE`,
                 // Baris lama bisa ber-is_deleted NULL; hanya TRUE yang berarti terhapus.
                 sql`${suratMasuk.isDeleted} IS NOT TRUE`,
+                sql`coalesce(${suratMasuk.status}, 'belum_dibalas') <> 'sudah_dibalas'`,
                 incomingSecurityCondition(securityClassifications),
                 notDataLamaIncomingCondition(),
             ))
             .orderBy(desc(suratMasuk.createdAt))
             .limit(50);
 
-        // Filter: hanya tampilkan yang belum dibalas (belum diproses)
+        // Filter defensif tambahan untuk test double statis
         const unprocessedSurat = pendingSurat.filter(s => s.status !== 'sudah_dibalas');
 
-        const currentDate = new Date();
+        const todayWib = jakartaDate();
 
         const notifications = unprocessedSurat.map(surat => {
-            // Calculate days since received
-            const tanggalSurat = surat.tanggalSurat ? new Date(surat.tanggalSurat) : new Date(surat.createdAt);
-            const daysSince = Math.floor((currentDate.getTime() - tanggalSurat.getTime()) / (1000 * 60 * 60 * 24));
+            // Calculate days since received on Jakarta WIB calendar
+            const rawDate = (surat.tanggalSurat ?? surat.createdAt) as Date | string | undefined;
+            let refDate = todayWib;
+            if (typeof rawDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(rawDate)) {
+                refDate = rawDate;
+            } else if (rawDate) {
+                const parsed = rawDate instanceof Date ? rawDate : new Date(rawDate);
+                if (!Number.isNaN(parsed.getTime())) refDate = jakartaDate(parsed);
+            }
+            const daysSince = Math.max(0, selisihHariKalender(refDate, todayWib));
 
             // Determine priority based on sifat surat and age
             const { urgensi, label: sifatLabel } = sifatNotifikasiSuratMasuk(surat.sifatSurat);
@@ -454,6 +464,7 @@ export class NotificationService {
                     ? `${row.nomorSurat || 'Surat'} - ${excerpt(row.instruction || row.perihal)}`
                     : LABEL_DIKECUALIKAN,
                 daysLeft: deadline ? deadline.sisaHari : urgency.ageDays,
+                daysMetric: deadline ? 'deadline' : 'age',
                 referenceId: row.id,
                 createdAt: row.updatedAt || row.sentAt,
                 isRead: false,
@@ -786,96 +797,107 @@ export class NotificationService {
         notifications: Notification[];
         counts: NotificationCounts;
     }> {
-        const [preference] = await db.select({ notificationsEnabled: userPreferences.notificationsEnabled })
-            .from(userPreferences)
-            .where(eq(userPreferences.userId, userId))
-            .limit(1);
-        const emptyCounts: NotificationCounts = {
-            total: 0, urgent: 0, warning: 0, info: 0,
-            suratMasuk: 0, arsipRetensi: 0, distribusi: 0,
-            verifikasiRetensi: 0, appraisal: 0, penyusutan: 0,
-            penyerahanPermanen: 0, peminjaman: 0,
-        };
-        if (preference?.notificationsEnabled === false) {
-            return { notifications: [], counts: emptyCounts };
-        }
+        const classesKey = securityClassifications === null
+            ? '*'
+            : (securityClassifications ?? []).slice().sort().join(',');
+        const cacheKey = `${userId}:${unitKerjaId}:${userRole}:${classesKey}:${user?.unitKerjaId ?? ''}`;
+        const full = await notificationCache.getOrLoad(cacheKey, async () => {
+            const [preference] = await db.select({ notificationsEnabled: userPreferences.notificationsEnabled })
+                .from(userPreferences)
+                .where(eq(userPreferences.userId, userId))
+                .limit(1);
+            const emptyCounts: NotificationCounts = {
+                total: 0, urgent: 0, warning: 0, info: 0,
+                suratMasuk: 0, arsipRetensi: 0, distribusi: 0,
+                verifikasiRetensi: 0, appraisal: 0, penyusutan: 0,
+                penyerahanPermanen: 0, peminjaman: 0,
+            };
+            if (preference?.notificationsEnabled === false) {
+                return { notifications: [] as Notification[], counts: emptyCounts };
+            }
 
-        // Producers receive an empty read set so they return every candidate;
-        // read state is then looked up once, for the union of candidate IDs.
-        const unfiltered = new Set<string>();
-        const candidates = await Promise.all([
-            this.getPendingSuratMasuk(unitKerjaId, userId, securityClassifications, unfiltered),
-            this.getExpiringArchives(unitKerjaId, userId, 90, securityClassifications, unfiltered),
-            this.getDistributionNotifications(
-                unitKerjaId, userId, securityClassifications, unfiltered, userRole, user,
-            ),
-            this.getRetentionVerificationNotifications(
-                unitKerjaId, userId, securityClassifications, unfiltered, userRole,
-            ),
-            this.getAppraisalNotifications(
-                unitKerjaId, userId, userRole, securityClassifications, unfiltered,
-            ),
-            this.getDispositionNotifications(
-                unitKerjaId, userId, userRole, securityClassifications, unfiltered,
-            ),
-            this.getPermanentTransferNotifications(
-                unitKerjaId, userId, userRole, securityClassifications, unfiltered,
-            ),
-            this.getLendingNotifications(
-                unitKerjaId, userId, userRole, securityClassifications, unfiltered,
-            ),
-        ]);
-        const readIds = await this.getReadIds(userId, candidates.flat().map(item => item.id));
-        const [
-            pendingSurat,
-            expiringArchives,
-            distributions,
-            verifications,
-            appraisals,
-            dispositions,
-            permanentTransfers,
-            lendings,
-        ] = candidates.map(items => items.filter(item => !readIds.has(item.id)));
+            // Producers receive an empty read set so they return every candidate;
+            // read state is then looked up once, for the union of candidate IDs.
+            const unfiltered = new Set<string>();
+            const candidates = await Promise.all([
+                this.getPendingSuratMasuk(unitKerjaId, userId, securityClassifications, unfiltered),
+                this.getExpiringArchives(unitKerjaId, userId, 90, securityClassifications, unfiltered),
+                this.getDistributionNotifications(
+                    unitKerjaId, userId, securityClassifications, unfiltered, userRole, user,
+                ),
+                this.getRetentionVerificationNotifications(
+                    unitKerjaId, userId, securityClassifications, unfiltered, userRole,
+                ),
+                this.getAppraisalNotifications(
+                    unitKerjaId, userId, userRole, securityClassifications, unfiltered,
+                ),
+                this.getDispositionNotifications(
+                    unitKerjaId, userId, userRole, securityClassifications, unfiltered,
+                ),
+                this.getPermanentTransferNotifications(
+                    unitKerjaId, userId, userRole, securityClassifications, unfiltered,
+                ),
+                this.getLendingNotifications(
+                    unitKerjaId, userId, userRole, securityClassifications, unfiltered,
+                ),
+            ]);
+            const readIds = await this.getReadIds(userId, candidates.flat().map(item => item.id));
+            const [
+                pendingSurat,
+                expiringArchives,
+                distributions,
+                verifications,
+                appraisals,
+                dispositions,
+                permanentTransfers,
+                lendings,
+            ] = candidates.map(items => items.filter(item => !readIds.has(item.id)));
 
-        // Combine all notifications
-        const allNotifications = [
-            ...pendingSurat,
-            ...expiringArchives,
-            ...distributions,
-            ...verifications,
-            ...appraisals,
-            ...dispositions,
-            ...permanentTransfers,
-            ...lendings,
-        ];
+            // Combine all notifications
+            const allNotifications = [
+                ...pendingSurat,
+                ...expiringArchives,
+                ...distributions,
+                ...verifications,
+                ...appraisals,
+                ...dispositions,
+                ...permanentTransfers,
+                ...lendings,
+            ];
 
-        // Sort by priority (urgent > warning > info) and then by createdAt
-        const priorityOrder = { urgent: 0, warning: 1, info: 2 };
-        allNotifications.sort((a, b) => {
-            const priorityDiff = priorityOrder[a.type] - priorityOrder[b.type];
-            if (priorityDiff !== 0) return priorityDiff;
-            return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+            // Sort by priority (urgent > warning > info) and then by createdAt
+            const priorityOrder = { urgent: 0, warning: 1, info: 2 };
+            allNotifications.sort((a, b) => {
+                const priorityDiff = priorityOrder[a.type] - priorityOrder[b.type];
+                if (priorityDiff !== 0) return priorityDiff;
+                return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+            });
+
+            // Calculate counts with category separation
+            const counts: NotificationCounts = {
+                total: allNotifications.length,
+                urgent: allNotifications.filter(n => n.type === 'urgent').length,
+                warning: allNotifications.filter(n => n.type === 'warning').length,
+                info: allNotifications.filter(n => n.type === 'info').length,
+                suratMasuk: pendingSurat.length,
+                arsipRetensi: expiringArchives.length,
+                distribusi: distributions.length,
+                verifikasiRetensi: verifications.length,
+                appraisal: appraisals.length,
+                penyusutan: dispositions.length,
+                penyerahanPermanen: permanentTransfers.length,
+                peminjaman: lendings.length,
+            };
+
+            return {
+                notifications: allNotifications,
+                counts,
+            };
         });
 
-        // Calculate counts with category separation
-        const counts: NotificationCounts = {
-            total: allNotifications.length,
-            urgent: allNotifications.filter(n => n.type === 'urgent').length,
-            warning: allNotifications.filter(n => n.type === 'warning').length,
-            info: allNotifications.filter(n => n.type === 'info').length,
-            suratMasuk: pendingSurat.length,
-            arsipRetensi: expiringArchives.length,
-            distribusi: distributions.length,
-            verifikasiRetensi: verifications.length,
-            appraisal: appraisals.length,
-            penyusutan: dispositions.length,
-            penyerahanPermanen: permanentTransfers.length,
-            peminjaman: lendings.length,
-        };
-
         return {
-            notifications: allNotifications.slice(0, limit),
-            counts,
+            notifications: full.notifications.slice(0, limit),
+            counts: full.counts,
         };
     }
 
@@ -943,6 +965,7 @@ export class NotificationService {
         }))).onConflictDoNothing({
             target: [notificationReads.userId, notificationReads.notificationId],
         });
+        invalidateNotificationCache(userId);
     }
 
     /**
@@ -977,7 +1000,7 @@ export class NotificationService {
         const current = await this.getAllNotifications(
             context.unitKerjaId,
             context.userId,
-            350,
+            500,
             context.securityClassifications,
             context.userRole || 'user',
             context.user,

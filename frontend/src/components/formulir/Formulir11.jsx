@@ -5,7 +5,7 @@ const Formulir11 = () => {
         <div className="form-container bg-white p-8 max-w-[210mm] mx-auto">
             {/* Kop Surat Placeholder */}
             <div className="text-center mb-4 border-b-2 border-black pb-2">
-                <h2 className="text-lg font-bold">KOP SURAT</h2>
+                <p className="text-lg font-bold">KOP SURAT</p>
                 <p className="text-sm italic text-gray-500">(Sesuaikan dengan Unit Kerja)</p>
             </div>
 
@@ -33,20 +33,20 @@ const Formulir11 = () => {
             <table className="form-table w-full text-xs">
                 <thead>
                     <tr>
-                        <th className="w-8">No</th>
-                        <th>Uraian Informasi Arsip/ Masalah</th>
-                        <th className="w-24">Kurun Waktu</th>
-                        <th className="w-24">Media</th>
-                        <th className="w-24">Jumlah<br />(Boks/Karung/Ikat)</th>
-                        <th className="w-24">Keterangan</th>
+                        <th scope="col" className="w-8">No</th>
+                        <th scope="col">Uraian Informasi Arsip/ Masalah</th>
+                        <th scope="col" className="w-24">Kurun Waktu</th>
+                        <th scope="col" className="w-24">Media</th>
+                        <th scope="col" className="w-24">Jumlah<br />(Boks/Karung/Ikat)</th>
+                        <th scope="col" className="w-24">Keterangan</th>
                     </tr>
                     <tr className="italic text-xs font-normal bg-gray-100 print:bg-transparent">
-                        <th>(1)</th>
-                        <th>(2)</th>
-                        <th>(3)</th>
-                        <th>(4)</th>
-                        <th>(5)</th>
-                        <th>(6)</th>
+                        <th scope="col">(1)</th>
+                        <th scope="col">(2)</th>
+                        <th scope="col">(3)</th>
+                        <th scope="col">(4)</th>
+                        <th scope="col">(5)</th>
+                        <th scope="col">(6)</th>
                     </tr>
                 </thead>
                 <tbody>

@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { z } from 'zod';
+import { sanitizeMultiBaris, sanitizeSatuBaris } from '../middlewares/sanitize.middleware.js';
 import type { OCRResult } from './ocr.service.js';
 
 // CPU/rendering belongs to the child. The caller retains its durable database
@@ -28,15 +29,37 @@ export function parseOcrProcessResult(value: unknown): OCRResult | null {
     try {
         if (JSON.stringify(value).length > 512 * 1024) return null;
         const result = resultSchema.safeParse(value);
-        return result.success ? result.data : null;
+        if (!result.success) return null;
+        const cleanSingle = (v: string | null, max: number) => (v === null ? null : sanitizeSatuBaris(v).slice(0, max));
+        const cleanMulti = (v: string | null, max: number) => (v === null ? null : sanitizeMultiBaris(v).slice(0, max));
+        const m = result.data.metadata;
+        return {
+            ...result.data,
+            metadata: {
+                ...m,
+                nomorSurat: cleanSingle(m.nomorSurat, 255),
+                perihal: cleanMulti(m.perihal, 2000),
+                tanggalSurat: cleanSingle(m.tanggalSurat, 32),
+                pengirim: cleanSingle(m.pengirim, 500),
+                penerima: cleanSingle(m.penerima, 500),
+                tembusan: m.tembusan.map((t) => sanitizeSatuBaris(t).slice(0, 500)),
+                lampiran: cleanSingle(m.lampiran, 500),
+                sifatSurat: cleanSingle(m.sifatSurat, 50),
+                klasifikasiKeamanan: cleanSingle(m.klasifikasiKeamanan, 50),
+                jenisSurat: cleanSingle(m.jenisSurat, 100),
+                keywords: m.keywords.map((k) => sanitizeSatuBaris(k).slice(0, 100)),
+                summary: cleanMulti(m.summary, 2000),
+            },
+        };
     } catch { return null; }
 }
 
 function childEnvironment(directory: string, timeoutMs: number): NodeJS.ProcessEnv {
     // This is process/credential isolation, not an OS sandbox. In deployment,
     // the service account must still have the minimum filesystem permissions.
+    const deployedRuntime = process.env.NODE_ENV === 'production' || Boolean(process.env.VERCEL);
     const env: NodeJS.ProcessEnv = {
-        NODE_ENV: process.env.NODE_ENV === 'production' ? 'production' : 'development', DOTENV_CONFIG_QUIET: 'true',
+        NODE_ENV: deployedRuntime ? 'production' : 'development', DOTENV_CONFIG_QUIET: 'true',
         TEMP: directory, TMP: directory, TMPDIR: directory, HOME: directory, USERPROFILE: directory,
         OCR_CACHE_PATH: directory,
         SIMSA_OCR_DEADLINE_AT_MS: String(Date.now() + Math.min(timeoutMs, OCR_PROCESS_LIMITS.maxLifetimeMs)),
@@ -46,7 +69,12 @@ function childEnvironment(directory: string, timeoutMs: number): NodeJS.ProcessE
     }
     env.PATH = dirname(process.execPath);
     const languagePath = process.env.OCR_TESSDATA_PATH?.trim();
-    if (languagePath) env.OCR_TESSDATA_PATH = /^https?:\/\//i.test(languagePath) ? languagePath : resolve(languagePath);
+    if (languagePath) {
+        if (/^http:\/\//i.test(languagePath) || (deployedRuntime && /^https:\/\//i.test(languagePath))) {
+            throw new Error('Konfigurasi data bahasa OCR harus menggunakan direktori lokal yang aman');
+        }
+        env.OCR_TESSDATA_PATH = /^https:\/\//i.test(languagePath) ? languagePath : resolve(languagePath);
+    }
     return env;
 }
 

@@ -2,12 +2,13 @@
 import { sql, type SQL } from 'drizzle-orm';
 import { db } from '../config/database.js';
 import {
-    aliasAman, barisDari, cocokUnitRekamanSql, dalamCakupanPengawasSql, jangkauanSql, kecocokanUnitRekaman, resolveKonteksBaca,
+    aliasAman, barisDari, cocokUnitRekamanSql, dalamCakupanPengawas, dalamCakupanPengawasSql, jangkauanSql, kecocokanUnitRekaman, resolveKonteksBaca,
     type KonteksBaca,
 } from './access/visibility-spec.js';
-import { readRefKey, recordAccessService, type ReadAccessResult, type ReadRef } from './record-access.service.js';
+import { readRefKey, recordAccessService, type ReadAccessResult, type ReadExecutor, type ReadRef } from './record-access.service.js';
 import { judulRangkaianTampil } from './rangkaian-judul.js';
-import { BATAS_NODE_DETAIL, tingkatAksesRangkaian } from './rangkaian-read.service.js';
+import { BATAS_NODE_DETAIL } from './rangkaian-read.service.js';
+import { uuidArraySql } from './rangkaian/sql-rows.js';
 
 export type DaftarRangkaianFilter = {
     unitPengolahId?: string;
@@ -79,34 +80,102 @@ export function lingkupRangkaianSql(ctx: KonteksBaca, alias = 'r'): SQL {
 }
 
 /**
- * Hitung anggota terbaca (checkMany, mode baca) per rangkaian dengan jendela dan urutan
- * yang sama dengan P2 getDetail (induk → ditambahkan_at → id, BATAS_NODE_DETAIL, tanpa terhapus).
+ * Evaluasi tier baca rangkaian & hitungan anggota terbaca secara batch untuk
+ * seluruh baris pada halaman daftar (menggantikan kueri N+1 per baris menjadi <=3 kueri).
  */
-async function hitungAnggotaTerbaca(
-    user: PenggunaDaftar, ctx: KonteksBaca, rangkaianIds: string[],
-): Promise<Map<string, number>> {
-    const hasil = new Map<string, number>();
-    for (const rangkaianId of rangkaianIds) {
-        const anggota = barisDari<{ jenis: 'surat_masuk' | 'surat_keluar'; surat_id: string }>(await db.execute(sql`
-            SELECT CASE WHEN a.surat_masuk_id IS NOT NULL THEN 'surat_masuk' ELSE 'surat_keluar' END AS jenis,
-                   coalesce(a.surat_masuk_id, a.surat_keluar_id)::text AS surat_id
-              FROM rangkaian_anggota a
-              LEFT JOIN surat_masuk sm ON sm.id = a.surat_masuk_id
-              LEFT JOIN surat_keluar sk ON sk.id = a.surat_keluar_id
-             WHERE a.rangkaian_id = ${rangkaianId}::uuid
-               AND coalesce(sm.is_deleted, sk.is_deleted) IS NOT TRUE
-             ORDER BY (a.peran = 'induk') DESC, a.ditambahkan_at, a.id
-             LIMIT ${BATAS_NODE_DETAIL}`));
-        const akses = anggota.length
-            ? await recordAccessService.checkMany(user, anggota.map(row => ({ type: row.jenis, id: row.surat_id })), db, ctx)
-            : new Map<string, ReadAccessResult>();
-        // Sama dengan `terlihat` getDetail: allowed && via.
-        hasil.set(rangkaianId, anggota.filter((row) => {
-            const a = akses.get(readRefKey({ type: row.jenis, id: row.surat_id }));
-            return a?.allowed === true && Boolean(a.via);
-        }).length);
+export type TingkatBacaRangkaian = 'owner' | 'pengawas' | 'peserta' | 'anggota' | null;
+
+export async function evaluasiTierDanAnggotaBatch(
+    user: PenggunaDaftar,
+    ctx: KonteksBaca,
+    rows: Array<{ id: string; unit_pencatat_id: string }>,
+    executor: ReadExecutor = db,
+): Promise<{
+    tingkat: Map<string, TingkatBacaRangkaian>;
+    jumlahTerbaca: Map<string, number>;
+}> {
+    const tingkat = new Map<string, TingkatBacaRangkaian>();
+    const jumlahTerbaca = new Map<string, number>();
+    if (rows.length === 0) return { tingkat, jumlahTerbaca };
+
+    const belumPenuh: string[] = [];
+    for (const row of rows) {
+        if (ctx.user?.role === 'super_admin') {
+            tingkat.set(row.id, 'owner');
+        } else if (ctx.pengawas && dalamCakupanPengawas(row.unit_pencatat_id)) {
+            tingkat.set(row.id, 'pengawas');
+        } else {
+            belumPenuh.push(row.id);
+        }
     }
-    return hasil;
+
+    if (belumPenuh.length > 0 && ctx.unitJangkauan) {
+        const pesertaRows = barisDari<{ id: string; peserta: boolean }>(await executor.execute(sql`
+            SELECT r.id::text AS id,
+                   ${jangkauanSql(sql.raw('r.id'), ctx.unitJangkauan, ctx.disposisiLamaRead)} AS peserta
+              FROM rangkaian_surat r
+             WHERE r.id = ANY(${uuidArraySql(belumPenuh)})`));
+        for (const p of pesertaRows) {
+            if (p.peserta === true) tingkat.set(p.id, 'peserta');
+        }
+    }
+
+    const kandidatAnggota = belumPenuh.filter((id) => !tingkat.has(id));
+    if (kandidatAnggota.length > 0) {
+        const anggotaRows = barisDari<{
+            rangkaian_id: string;
+            jenis: 'surat_masuk' | 'surat_keluar';
+            surat_id: string;
+        }>(await executor.execute(sql`
+            SELECT ranked.rangkaian_id, ranked.jenis, ranked.surat_id
+              FROM (
+                SELECT a.rangkaian_id::text AS rangkaian_id,
+                       CASE WHEN a.surat_masuk_id IS NOT NULL THEN 'surat_masuk' ELSE 'surat_keluar' END AS jenis,
+                       coalesce(a.surat_masuk_id, a.surat_keluar_id)::text AS surat_id,
+                       ROW_NUMBER() OVER (
+                           PARTITION BY a.rangkaian_id
+                           ORDER BY (a.peran = 'induk') DESC, a.ditambahkan_at, a.id
+                       ) AS rn
+                  FROM rangkaian_anggota a
+                  LEFT JOIN surat_masuk sm ON sm.id = a.surat_masuk_id
+                  LEFT JOIN surat_keluar sk ON sk.id = a.surat_keluar_id
+                 WHERE a.rangkaian_id = ANY(${uuidArraySql(kandidatAnggota)})
+                   AND coalesce(sm.is_deleted, sk.is_deleted) IS NOT TRUE
+              ) ranked
+             WHERE ranked.rn <= ${BATAS_NODE_DETAIL}`));
+
+        const akses = anggotaRows.length > 0
+            ? await recordAccessService.checkMany(
+                user,
+                anggotaRows.map((row) => ({ type: row.jenis, id: row.surat_id })),
+                executor,
+                ctx,
+            )
+            : new Map<string, ReadAccessResult>();
+
+        const perRangkaian = new Map<string, Array<{ jenis: 'surat_masuk' | 'surat_keluar'; surat_id: string }>>();
+        for (const row of anggotaRows) {
+            const list = perRangkaian.get(row.rangkaian_id) ?? [];
+            list.push({ jenis: row.jenis, surat_id: row.surat_id });
+            perRangkaian.set(row.rangkaian_id, list);
+        }
+
+        for (const id of kandidatAnggota) {
+            const anggota = perRangkaian.get(id) ?? [];
+            const adaTerbaca = anggota.some((row) => akses.get(readRefKey({ type: row.jenis, id: row.surat_id }))?.allowed === true);
+            if (!adaTerbaca) {
+                tingkat.set(id, null);
+                continue;
+            }
+            tingkat.set(id, 'anggota');
+            jumlahTerbaca.set(id, anggota.filter((row) => {
+                const a = akses.get(readRefKey({ type: row.jenis, id: row.surat_id }));
+                return a?.allowed === true && Boolean(a.via);
+            }).length);
+        }
+    }
+
+    return { tingkat, jumlahTerbaca };
 }
 
 export const rangkaianDaftarService = {
@@ -119,30 +188,30 @@ export const rangkaianDaftarService = {
         if (filter.unitPengolahId) where.push(sql`r.unit_pengolah_id = ${filter.unitPengolahId}`);
         const kondisi = sql.join(where, sql` AND `);
 
-        // P4-C-9: total dihitung terpisah agar halaman di luar rentang tetap melaporkan total yang benar.
-        const [hitung] = barisDari<{ total: number }>(await db.execute(
-            sql`SELECT count(*)::int AS total FROM rangkaian_surat r WHERE ${kondisi}`,
-        ));
-        const total = hitung?.total ?? 0;
         const offset = (filter.page - 1) * filter.limit;
-
-        const result = await db.execute(sql`
-            SELECT r.id, r.kode, r.status, r.asal, r.judul, r.tahun,
-                   r.unit_pencatat_id, up.name AS unit_pencatat_nama,
-                   r.unit_pengolah_id, uo.name AS unit_pengolah_nama,
-                   r.selesai_at, r.diberkaskan_at,
-                   ai.surat_masuk_id AS induk_surat_masuk_id, ai.surat_keluar_id AS induk_surat_keluar_id,
-                   (SELECT count(*)::int FROM rangkaian_anggota a
-                        LEFT JOIN surat_masuk xm ON xm.id = a.surat_masuk_id
-                        LEFT JOIN surat_keluar xk ON xk.id = a.surat_keluar_id
-                    WHERE a.rangkaian_id = r.id AND coalesce(xm.is_deleted, xk.is_deleted) IS NOT TRUE) AS jumlah_anggota
-            FROM rangkaian_surat r
-            LEFT JOIN unit_kerja up ON up.id = r.unit_pencatat_id
-            LEFT JOIN unit_kerja uo ON uo.id = r.unit_pengolah_id
-            LEFT JOIN rangkaian_anggota ai ON ai.rangkaian_id = r.id AND ai.peran = 'induk'
-            WHERE ${kondisi}
-            ORDER BY coalesce(r.diberkaskan_at, r.selesai_at, r.updated_at) DESC, r.id
-            LIMIT ${filter.limit} OFFSET ${offset}`);
+        // P4-C-9: total dihitung terpisah agar halaman di luar rentang tetap melaporkan total yang benar.
+        const [countResult, result] = await Promise.all([
+            db.execute(sql`SELECT count(*)::int AS total FROM rangkaian_surat r WHERE ${kondisi}`),
+            db.execute(sql`
+                SELECT r.id, r.kode, r.status, r.asal, r.judul, r.tahun,
+                       r.unit_pencatat_id, up.name AS unit_pencatat_nama,
+                       r.unit_pengolah_id, uo.name AS unit_pengolah_nama,
+                       r.selesai_at, r.diberkaskan_at,
+                       ai.surat_masuk_id AS induk_surat_masuk_id, ai.surat_keluar_id AS induk_surat_keluar_id,
+                       (SELECT count(*)::int FROM rangkaian_anggota a
+                            LEFT JOIN surat_masuk xm ON xm.id = a.surat_masuk_id
+                            LEFT JOIN surat_keluar xk ON xk.id = a.surat_keluar_id
+                        WHERE a.rangkaian_id = r.id AND coalesce(xm.is_deleted, xk.is_deleted) IS NOT TRUE) AS jumlah_anggota
+                FROM rangkaian_surat r
+                LEFT JOIN unit_kerja up ON up.id = r.unit_pencatat_id
+                LEFT JOIN unit_kerja uo ON uo.id = r.unit_pengolah_id
+                LEFT JOIN rangkaian_anggota ai ON ai.rangkaian_id = r.id AND ai.peran = 'induk'
+                WHERE ${kondisi}
+                ORDER BY coalesce(r.diberkaskan_at, r.selesai_at, r.updated_at) DESC, r.id
+                LIMIT ${filter.limit} OFFSET ${offset}`),
+        ]);
+        const [hitung] = barisDari<{ total: number }>(countResult);
+        const total = hitung?.total ?? 0;
         const rows = barisDari<BarisRangkaian>(result);
 
         const indukRef = new Map<string, ReadRef>();
@@ -159,19 +228,7 @@ export const rangkaianDaftarService = {
             return Boolean(hasil?.allowed) && !hasil?.masked;
         };
 
-        // FR:35: tautan/aksi memakai mode baca — rangkaian yang tercantum (lingkup list) belum tentu dapat dibuka (GET /:id).
-        // Baris daftar tidak pernah 'digabung', jadi baris yang sudah dimuat adalah ujung rantainya.
-        const tingkat = new Map<string, Awaited<ReturnType<typeof tingkatAksesRangkaian>>>();
-        for (const row of rows) {
-            tingkat.set(row.id, await tingkatAksesRangkaian(user, row.id, db, ctx,
-                { id: row.id, status: row.status, unitPencatatId: row.unit_pencatat_id }));
-        }
-
-        // B-I1: jumlah anggota tidak boleh membocorkan bentuk rantai kepada pembaca tanpa tier level
-        // rangkaian (A-I3). Tier 'anggota' = hitung anggota terbaca pada jendela getDetail.
-        const jumlahTerbaca = await hitungAnggotaTerbaca(
-            user, ctx, rows.filter(row => tingkat.get(row.id) === 'anggota').map(row => row.id),
-        );
+        const { tingkat, jumlahTerbaca } = await evaluasiTierDanAnggotaBatch(user, ctx, rows);
         const jumlahAnggota = (row: BarisRangkaian): number | null => {
             const t = tingkat.get(row.id) ?? null;
             if (t === null) return null;

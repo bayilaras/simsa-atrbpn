@@ -26,11 +26,11 @@ export function FormField({ label, required, hint, children, icon: Icon, htmlFor
             <Label htmlFor={id} className={cn('text-foreground font-medium flex items-center gap-2', labelClassName)}>
                 {Icon && <Icon className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />}
                 {label}
-                {required && <span className="text-red-500">*</span>}
+                {required && <span className="text-destructive" aria-hidden="true">*</span>}
             </Label>
             {typeof children === 'function' ? children({ id, describedBy }) : children}
             {hint && (
-                <p id={describedBy} className="text-[11px] text-muted-foreground italic mt-0.5">{hint}</p>
+                <p id={describedBy} className="text-xs text-muted-foreground italic mt-0.5">{hint}</p>
             )}
         </div>
     )

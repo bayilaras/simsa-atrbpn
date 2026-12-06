@@ -219,12 +219,21 @@ describe('ReportService', () => {
     });
 
     describe('getLendingStats', () => {
-        it('should return lending statistics', async () => {
+        it('should return lending statistics summary and 12-month series', async () => {
             enqueue([{ total: 100, borrowed: 20, overdue: 5, returned: 75 }]);
-            enqueue([]); // overdue list
+            enqueue([{ month: 1, count: 4 }, { month: 3, count: 7 }]);
 
             const result = await reportService.getLendingStats();
-            expect(result).toBeDefined();
+            expect(result.summary).toEqual({
+                total: 100,
+                borrowed: 20,
+                overdue: 5,
+                returned: 75,
+            });
+            expect(result.monthly).toHaveLength(12);
+            expect(result.monthly[0]).toEqual({ month: 'Jan', count: 4 });
+            expect(result.monthly[1]).toEqual({ month: 'Feb', count: 0 });
+            expect(result.monthly[2]).toEqual({ month: 'Mar', count: 7 });
         });
     });
 });

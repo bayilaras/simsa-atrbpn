@@ -9,14 +9,21 @@ function isLocalHost(host: string): boolean {
         || /^127(\.\d{1,3}){3}$/.test(normalized);
 }
 
-/** The database host the backend would connect to, or null when it cannot be read. */
+/** The database host the backend would connect to, or null when it cannot be read or is ambiguous. */
 function databaseHost(source: NodeJS.ProcessEnv): string | null {
     const connectionString = source.DATABASE_URL?.trim();
     if (connectionString) {
         try {
             const url = new URL(connectionString);
             // node-postgres lets a host query parameter override the URL host.
-            return url.searchParams.get('host') || url.hostname || null;
+            // Refuse duplicate host parameters or any non-local host override.
+            const hostParams = url.searchParams.getAll('host').map((value) => value.trim()).filter(Boolean);
+            if (hostParams.length > 1) return null;
+            if (hostParams.length === 1) {
+                if (url.hostname && !isLocalHost(url.hostname)) return null;
+                return hostParams[0];
+            }
+            return url.hostname || null;
         } catch {
             return null;
         }

@@ -47,8 +47,8 @@ export function OfflineIndicator() {
             role="status"
             aria-live="polite"
             className={`fixed left-4 right-4 top-[4.25rem] z-50 mx-auto sm:top-[4.75rem] max-w-lg rounded-lg border px-4 py-3 shadow-sm flex items-center gap-2 text-sm font-medium ${justReconnected
-                    ? 'border-green-200 bg-green-50 text-green-950'
-                    : 'border-amber-200 bg-amber-50 text-amber-950'
+                    ? 'border-green-200 bg-green-50 text-green-950 dark:border-green-500/30 dark:bg-green-950/90 dark:text-green-100'
+                    : 'border-amber-200 bg-amber-50 text-amber-950 dark:border-amber-500/30 dark:bg-amber-950/90 dark:text-amber-100'
                 }`}
         >
             {justReconnected ? (

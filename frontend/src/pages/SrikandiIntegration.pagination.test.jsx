@@ -37,4 +37,22 @@ describe('SRIKANDI outbox pagination', () => {
         await screen.findByText('Pesan unit-b-1')
         expect(mocks.list).toHaveBeenLastCalledWith({ page: 1, limit: 20, unitKerjaId: 'unit-b', status: 'dead_letter' })
     })
+
+    it('renders a single alert and retry button when loading an empty outbox fails', async () => {
+        mocks.list.mockRejectedValueOnce(new Error('Koneksi outbox gagal'))
+        render(<SrikandiIntegration />)
+
+        const alerts = await screen.findAllByRole('alert')
+        expect(alerts).toHaveLength(1)
+        expect(alerts[0]).toHaveTextContent('Outbox SRIKANDI gagal dimuat')
+
+        const retryButtons = screen.getAllByRole('button', { name: 'Coba lagi' })
+        expect(retryButtons).toHaveLength(1)
+
+        const nav = screen.getByRole('navigation', { name: 'Halaman outbox SRIKANDI' })
+        expect(within(nav).getByRole('button', { name: 'Berikutnya' })).toBeDisabled()
+
+        fireEvent.click(retryButtons[0])
+        expect(await screen.findByText('Pesan all-1')).toBeInTheDocument()
+    })
 })

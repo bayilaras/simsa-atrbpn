@@ -16,47 +16,59 @@ export function useDisposisiOpsi(sourceUnitId) {
     // memasukkannya ke dependensi pemuat bisa memicu muat ulang berulang.
     const toastRef = useRef(toast)
     useEffect(() => { toastRef.current = toast })
-    const [loading, setLoading] = useState(false)
-    // Daftar unit yang gagal dimuat dilaporkan supaya dialog tidak tampil
-    // seolah-olah tidak ada unit tujuan.
-    const [gagal, setGagal] = useState(false)
-    const [units, setUnits] = useState([])
-    const [opsi, setOpsi] = useState(OPSI_KOSONG)
-
-    const muat = useCallback(async () => {
-        setLoading(true)
-        setGagal(false)
-        try {
-            const [daftar, pilihan] = await Promise.all([
-                distributionService.getDistributableUnits(sourceUnitId),
-                distributionService.getOpsi().catch(() => OPSI_KOSONG),
-            ])
-            // D6: unit bagian hanya label, tidak pernah menjadi target disposisi.
-            setUnits(Array.isArray(daftar) ? daftar.filter((unit) => unit.unitType !== 'bagian') : [])
-            setOpsi(pilihan || OPSI_KOSONG)
-        } catch (error) {
-            console.error('Error loading units:', error)
-            setGagal(true)
-            toastRef.current({ title: 'Gagal', description: 'Gagal memuat daftar unit kerja', variant: 'destructive' })
-        } finally {
-            setLoading(false)
-        }
-    }, [sourceUnitId])
+    const [revisi, setRevisi] = useState(0)
+    const requestKey = sourceUnitId ? `${sourceUnitId}:${revisi}` : ''
+    const [hasil, setHasil] = useState({
+        key: '',
+        units: [],
+        opsi: OPSI_KOSONG,
+        gagal: false,
+    })
 
     useEffect(() => {
-        if (sourceUnitId) void muat()
-    }, [muat, sourceUnitId])
+        if (!sourceUnitId) return undefined
+        let aktif = true
+        Promise.all([
+            distributionService.getDistributableUnits(sourceUnitId),
+            distributionService.getOpsi().catch(() => OPSI_KOSONG),
+        ])
+            .then(([daftar, pilihan]) => {
+                if (!aktif) return
+                // D6: unit bagian hanya label, tidak pernah menjadi target disposisi.
+                setHasil({
+                    key: requestKey,
+                    units: Array.isArray(daftar) ? daftar.filter((unit) => unit.unitType !== 'bagian') : [],
+                    opsi: pilihan || OPSI_KOSONG,
+                    gagal: false,
+                })
+            })
+            .catch((error) => {
+                if (!aktif) return
+                console.error('Error loading units:', error)
+                setHasil((prev) => ({
+                    key: requestKey,
+                    units: prev.key.startsWith(`${sourceUnitId}:`) ? prev.units : [],
+                    opsi: prev.key.startsWith(`${sourceUnitId}:`) ? prev.opsi : OPSI_KOSONG,
+                    gagal: true,
+                }))
+                toastRef.current({ title: 'Gagal', description: 'Gagal memuat daftar unit kerja', variant: 'destructive' })
+            })
+        return () => { aktif = false }
+    }, [sourceUnitId, requestKey])
 
     const cobaLagi = useCallback(() => {
-        if (sourceUnitId) void muat()
-    }, [muat, sourceUnitId])
+        if (sourceUnitId) setRevisi((nilai) => nilai + 1)
+    }, [sourceUnitId])
+
+    const sesuaiUnit = Boolean(sourceUnitId) && hasil.key.startsWith(`${sourceUnitId}:`)
+    const loading = Boolean(sourceUnitId) && hasil.key !== requestKey
 
     return {
-        units,
-        instruksi: opsi.instruksi,
-        jalurAksesTerkendali: opsi.jalurAksesTerkendali,
+        units: sesuaiUnit ? hasil.units : [],
+        instruksi: sesuaiUnit ? hasil.opsi.instruksi : OPSI_KOSONG.instruksi,
+        jalurAksesTerkendali: sesuaiUnit ? hasil.opsi.jalurAksesTerkendali : OPSI_KOSONG.jalurAksesTerkendali,
         loading,
-        gagal: Boolean(sourceUnitId) && gagal,
+        gagal: Boolean(sourceUnitId) && !loading && hasil.gagal,
         cobaLagi,
     }
 }

@@ -8,12 +8,13 @@ import { Badge } from '@/components/ui/badge';
 import { Separator } from '@/components/ui/separator';
 import { Textarea } from '@/components/ui/textarea';
 import { useToast } from '@/hooks/use-toast';
+import { useKunciSimpan } from '@/hooks/use-kunci-simpan';
 import { layananArsipService } from '@/services/layanan-arsip.service';
-import { format } from 'date-fns';
-import { id as idLocale } from 'date-fns/locale';
+import { formatTanggalPola } from '@/lib/format-tanggal';
 import {
     Dialog,
     DialogContent,
+    DialogDescription,
     DialogHeader,
     DialogTitle,
     DialogTrigger,
@@ -34,7 +35,7 @@ export default function LayananArsipDetail() {
     // Gagal dimuat (jaringan, server) berbeda dari permohonan yang tidak ada.
     const [gagalMuat, setGagalMuat] = useState(false);
     const [data, setData] = useState(null);
-    const [processing, setProcessing] = useState(false);
+    const [processing, jalankanProses] = useKunciSimpan();
 
     // Approval state
     const [notes, setNotes] = useState('');
@@ -57,30 +58,30 @@ export default function LayananArsipDetail() {
     }, [id, toast]);
 
     useEffect(() => {
-        fetchDetail();
+        async function loadInitial() {
+            await fetchDetail();
+        }
+        void loadInitial();
     }, [fetchDetail]);
 
     const handleAction = async () => {
         if (!actionType) return;
 
-        setProcessing(true);
-        try {
-            let status = 'diproses';
-            if (actionType === 'reject') status = 'ditolak';
-            if (actionType === 'complete') status = 'selesai';
-            // If currently 'diajukan' and action is 'approve', set to 'diproses'
-            // If currently 'diproses' and action is 'approve' (complete), set to 'selesai'
+        await jalankanProses(async () => {
+            try {
+                let status = 'diproses';
+                if (actionType === 'reject') status = 'ditolak';
+                if (actionType === 'complete') status = 'selesai';
 
-            await layananArsipService.updateStatus(id, status, notes);
-            toast({ title: "Sukses", description: "Status berhasil diperbarui" });
-            fetchDetail();
-            setIsDialogOpen(false);
-        } catch (error) {
-            // Pesan server (mis. status sudah berubah) lebih jelas daripada pesan umum.
-            toast({ title: "Gagal", description: pesanGalat(error, "Gagal memperbarui status"), variant: "destructive" });
-        } finally {
-            setProcessing(false);
-        }
+                await layananArsipService.updateStatus(id, status, notes);
+                toast({ title: "Sukses", description: "Status berhasil diperbarui" });
+                fetchDetail();
+                setIsDialogOpen(false);
+            } catch (error) {
+                // Pesan server (mis. status sudah berubah) lebih jelas daripada pesan umum.
+                toast({ title: "Gagal", description: pesanGalat(error, "Gagal memperbarui status"), variant: "destructive" });
+            }
+        });
     };
 
     const openDialog = (type) => {
@@ -100,7 +101,7 @@ export default function LayananArsipDetail() {
     if (!data) {
         return (
             <div role="alert" className="mx-auto mt-20 max-w-md space-y-4 p-8 text-center">
-                <h2 className="text-2xl font-bold">{gagalMuat ? 'Permohonan Gagal Dimuat' : 'Permohonan Tidak Ditemukan'}</h2>
+                <h1 className="text-2xl font-bold">{gagalMuat ? 'Permohonan Gagal Dimuat' : 'Permohonan Tidak Ditemukan'}</h1>
                 <p className="text-muted-foreground">
                     {gagalMuat
                         ? 'Detail permohonan belum dapat dimuat. Permohonan ini belum tentu terhapus; periksa koneksi, lalu coba lagi.'
@@ -119,38 +120,38 @@ export default function LayananArsipDetail() {
 
     return (
         <div className="max-w-4xl mx-auto space-y-6">
-            <div className="flex items-center gap-4">
+            <div className="flex flex-wrap items-center gap-4">
                 <Button variant="ghost" onClick={() => navigate('/layanan-arsip')}>
                     <ArrowLeft className="h-4 w-4 mr-2" />
                     Kembali
                 </Button>
-                <div>
+                <div className="min-w-0">
                     <h1 className="text-2xl font-bold tracking-tight">Detail Permohonan</h1>
-                    <div className="flex items-center gap-2 text-muted-foreground mt-1">
-                        <Badge variant="outline">{data.status.toUpperCase()}</Badge>
+                    <div className="flex flex-wrap items-center gap-2 text-muted-foreground mt-1">
+                        <Badge variant="outline">{(data.status || '-').toUpperCase()}</Badge>
                         <span>•</span>
-                        <span>{format(new Date(data.createdAt), 'dd MMMM yyyy HH:mm', { locale: idLocale })}</span>
+                        <span>{formatTanggalPola(data.createdAt, 'dd MMMM yyyy HH:mm')}</span>
                     </div>
                 </div>
             </div>
 
             <div className="grid lg:grid-cols-3 gap-6">
-                <div className="md:col-span-2 space-y-6">
+                <div className="lg:col-span-2 min-w-0 space-y-6">
                     <Card>
                         <CardHeader>
                             <CardTitle>Informasi Layanan</CardTitle>
                         </CardHeader>
                         <CardContent className="space-y-6">
-                            <div className="grid grid-cols-2 gap-4">
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                                 <div>
-                                    <Label className="text-muted-foreground">Jenis Layanan</Label>
+                                    <p className="text-sm font-medium text-muted-foreground">Jenis Layanan</p>
                                     <div className="flex items-center gap-2 mt-1 font-medium capitalize">
                                         {data.jenisLayanan === 'legalisasi' ? <Stamp className="h-4 w-4" /> : <Printer className="h-4 w-4" />}
                                         {data.jenisLayanan}
                                     </div>
                                 </div>
                                 <div>
-                                    <Label className="text-muted-foreground">Jumlah Rangkap</Label>
+                                    <p className="text-sm font-medium text-muted-foreground">Jumlah Rangkap</p>
                                     <div className="mt-1 font-medium">{data.jumlahRangkap} Eksemplar</div>
                                 </div>
                             </div>
@@ -158,13 +159,13 @@ export default function LayananArsipDetail() {
                             <Separator />
 
                             <div>
-                                <Label className="text-muted-foreground">Keperluan</Label>
+                                <p className="text-sm font-medium text-muted-foreground">Keperluan</p>
                                 <p className="mt-1">{data.keperluan}</p>
                             </div>
 
                             {data.keterangan && (
                                 <div>
-                                    <Label className="text-muted-foreground">Keterangan Tambahan</Label>
+                                    <p className="text-sm font-medium text-muted-foreground">Keterangan Tambahan</p>
                                     <p className="mt-1 text-sm whitespace-pre-line">{data.keterangan}</p>
                                 </div>
                             )}
@@ -206,13 +207,13 @@ export default function LayananArsipDetail() {
                                     <div>
                                         <div className="font-medium">Diproses oleh: {layananUserName(data.penyetuju, 'Sistem')}</div>
                                         <div className="text-sm text-muted-foreground">
-                                            {data.tanggalPersetujuan && format(new Date(data.tanggalPersetujuan), 'dd MMM yyyy HH:mm', { locale: idLocale })}
+                                            {data.tanggalPersetujuan && formatTanggalPola(data.tanggalPersetujuan, 'dd MMM yyyy HH:mm')}
                                         </div>
                                     </div>
                                 </div>
                                 {data.catatanPersetujuan && (
                                     <div className="flex items-start gap-4 p-3 bg-yellow-50 dark:bg-yellow-500/15 rounded-md">
-                                        <MessageSquare className="h-5 w-5 text-yellow-600 mt-0.5" />
+                                        <MessageSquare className="h-5 w-5 text-yellow-600 dark:text-yellow-400 mt-0.5 shrink-0" />
                                         <p className="text-sm text-yellow-800 dark:text-yellow-300 whitespace-pre-line">{data.catatanPersetujuan}</p>
                                     </div>
                                 )}
@@ -233,7 +234,9 @@ export default function LayananArsipDetail() {
                                 </div>
                                 <div>
                                     <div className="font-medium">{layananUserName(data.pemohon)}</div>
-                                    <div className="text-xs text-muted-foreground">NIP. {data.pemohon?.nip || '-'}</div>
+                                    <div className="text-xs text-muted-foreground">
+                                        {data.pemohon?.nip ? `NIP. ${data.pemohon.nip}` : (data.pemohon?.unitKerjaId || 'Pemohon layanan')}
+                                    </div>
                                 </div>
                             </div>
                         </CardContent>
@@ -244,7 +247,13 @@ export default function LayananArsipDetail() {
                             <CardTitle>Tindakan</CardTitle>
                         </CardHeader>
                         <CardContent className="space-y-3">
-                            {canManage && data.status === 'diajukan' && (
+                            {canManage && data.diajukanOleh && data.diajukanOleh === user?.id && ['diajukan', 'diproses'].includes(data.status) && (
+                                <p className="rounded-md border border-amber-200 bg-amber-50/70 p-3 text-xs text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300">
+                                    Pemisahan tugas: pemohon tidak boleh menyetujui atau memproses permohonan layanannya sendiri.
+                                </p>
+                            )}
+
+                            {canManage && data.diajukanOleh !== user?.id && data.status === 'diajukan' && (
                                 <>
                                     <Button className="w-full" onClick={() => openDialog('approve')}>
                                         <CheckCircle className="mr-2 h-4 w-4" />
@@ -257,11 +266,17 @@ export default function LayananArsipDetail() {
                                 </>
                             )}
 
-                            {canManage && data.status === 'diproses' && (
-                                <Button className="w-full" variant="default" onClick={() => openDialog('complete')}>
-                                    <CheckCircle className="mr-2 h-4 w-4" />
-                                    Selesaikan Layanan
-                                </Button>
+                            {canManage && data.diajukanOleh !== user?.id && data.status === 'diproses' && (
+                                <>
+                                    <Button className="w-full" variant="default" onClick={() => openDialog('complete')}>
+                                        <CheckCircle className="mr-2 h-4 w-4" />
+                                        Selesaikan Layanan
+                                    </Button>
+                                    <Button variant="destructive" className="w-full" onClick={() => openDialog('reject')}>
+                                        <XCircle className="mr-2 h-4 w-4" />
+                                        Tolak Permohonan
+                                    </Button>
+                                </>
                             )}
 
                             {data.status === 'selesai' && (
@@ -286,13 +301,16 @@ export default function LayananArsipDetail() {
                 </div>
             </div>
 
-            <Dialog open={canManage && isDialogOpen} onOpenChange={setIsDialogOpen}>
+            <Dialog open={canManage && isDialogOpen} onOpenChange={(open) => !processing && setIsDialogOpen(open)}>
                 <DialogContent>
                     <DialogHeader>
                         <DialogTitle>
                             {actionType === 'approve' ? 'Proses Permohonan' :
                                 actionType === 'complete' ? 'Selesaikan Layanan' : 'Tolak Permohonan'}
                         </DialogTitle>
+                        <DialogDescription className="sr-only">
+                            Konfirmasi perubahan status permohonan layanan arsip dan tambahkan catatan bila diperlukan.
+                        </DialogDescription>
                     </DialogHeader>
                     <div className="space-y-4 py-4">
                         <Label htmlFor="layanan-arsip-catatan">Catatan / Keterangan</Label>
@@ -304,7 +322,7 @@ export default function LayananArsipDetail() {
                         />
                     </div>
                     <DialogFooter>
-                        <Button variant="ghost" onClick={() => setIsDialogOpen(false)}>Batal</Button>
+                        <Button variant="ghost" disabled={processing} onClick={() => setIsDialogOpen(false)}>Batal</Button>
                         <Button
                             variant={actionType === 'reject' ? "destructive" : "default"}
                             onClick={handleAction}

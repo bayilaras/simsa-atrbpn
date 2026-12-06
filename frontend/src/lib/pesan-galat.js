@@ -36,11 +36,19 @@ export function gabungPesanValidasi(pesan, details) {
  * Galat validasi ditampilkan bersama rincian per isiannya.
  */
 export function pesanGalat(err, cadangan) {
+    const daftarGalat = err?.data?.errors ?? err?.response?.data?.errors
+    const teksDaftarGalat = Array.isArray(daftarGalat)
+        ? daftarGalat
+            .map(item => (typeof item === 'string' ? item : item?.message))
+            .filter(teks => typeof teks === 'string' && teks.trim())
+            .join('; ')
+        : ''
     const pesan = err?.data?.message
         || err?.response?.data?.message
         || err?.message
         || err?.data?.error
         || err?.response?.data?.error
+        || teksDaftarGalat
     if (!pesan) return cadangan
     if (!adalahPesanValidasiUmum(pesan)) return pesan
     return gabungPesanValidasi(pesan, err?.details ?? err?.data?.details ?? err?.response?.data?.details)

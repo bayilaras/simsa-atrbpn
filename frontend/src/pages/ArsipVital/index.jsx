@@ -23,6 +23,7 @@ import ArsipVitalDetail from './ArsipVitalDetail'
 import { buildCreatePayload, buildUpdatePayload, formFromItem } from './payload'
 import { useRequiredUnitKerjaScope } from '@/hooks/use-required-unit-kerja-scope'
 import { RequiredUnitKerjaScope } from '@/components/RequiredUnitKerjaScope'
+import { pesanGalat } from '@/lib/pesan-galat'
 import { GagalMuatDaftar } from '@/components/GagalMuatDaftar'
 import { unduhBlob } from '@/lib/unduh-blob'
 
@@ -106,8 +107,14 @@ export default function ArsipVital() {
             })
             if (seq !== loadSeq.current) return
             if (res.success) {
-                setData(res.data)
-                setTotalPages(res.totalPages)
+                const rows = Array.isArray(res.data) ? res.data : []
+                const nextTotalPages = Math.max(1, res.totalPages || 1)
+                if (rows.length === 0 && page > nextTotalPages) {
+                    setPage(nextTotalPages)
+                    return
+                }
+                setData(rows)
+                setTotalPages(nextTotalPages)
             }
         } catch (err) {
             if (seq !== loadSeq.current) return
@@ -135,7 +142,12 @@ export default function ArsipVital() {
         }
     }, [unitKerjaId])
 
-    useEffect(() => { loadData(); loadStats() }, [loadData, loadStats])
+    useEffect(() => {
+        async function fetchAll() {
+            await Promise.all([loadData(), loadStats()])
+        }
+        void fetchAll()
+    }, [loadData, loadStats])
 
     // Handlers
     const resetForm = () => setForm(makeInitialForm())
@@ -161,7 +173,8 @@ export default function ArsipVital() {
         try {
             await arsipVitalService.update(selectedItem.id, buildUpdatePayload(form, formFromItem(selectedItem)))
             toast({ title: 'Berhasil', description: 'Data berhasil diperbarui' })
-            setShowDetailDialog(false); setIsEditing(false); loadData()
+            setShowDetailDialog(false); setIsEditing(false)
+            loadData(); loadStats()
         } catch (err) {
             toast({ title: 'Gagal', description: err.message, variant: 'destructive' })
         }
@@ -203,8 +216,8 @@ export default function ArsipVital() {
                 search: debouncedSearch, kategoriVital: filterKategori, statusProteksi: filterStatus,
             })
             unduhBlob(blob, `daftar-arsip-vital-${unitKerjaId}.pdf`)
-        } catch {
-            toast({ title: 'Gagal', description: 'Gagal mencetak daftar arsip vital', variant: 'destructive' })
+        } catch (error) {
+            toast({ title: 'Gagal', description: pesanGalat(error, 'Gagal mencetak daftar arsip vital'), variant: 'destructive' })
         }
     }
 
@@ -234,14 +247,14 @@ export default function ArsipVital() {
                     <Button variant="outline" onClick={handlePrint} disabled={!unitKerjaId} className="gap-2">
                         <Printer className="h-4 w-4" /> Cetak Daftar
                     </Button>
-                    <Button disabled={!unitKerjaId} onClick={() => { resetForm(); setShowCreateDialog(true) }} className="gap-2 bg-red-600 hover:bg-red-700">
+                    <Button disabled={!unitKerjaId} onClick={() => { resetForm(); setShowCreateDialog(true) }} className="gap-2">
                         <Plus className="h-4 w-4" /> Tetapkan Arsip Vital
                     </Button>
                 </div>
             </div>
 
             {/* Summary Cards */}
-            <div className="grid grid-cols-1 lg:grid-cols-4 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                 <Card>
                     <CardContent className="p-6 flex items-center justify-between">
                         <div>
@@ -255,18 +268,18 @@ export default function ArsipVital() {
                     <CardContent className="p-6 flex items-center justify-between">
                         <div>
                             <p className="text-sm font-medium text-muted-foreground">Terlindungi</p>
-                            <p className="text-3xl font-bold mt-2 text-emerald-600">{getStatValue(stats?.byStatus, 'terlindungi')}</p>
+                            <p className="text-3xl font-bold mt-2 text-emerald-600 dark:text-emerald-400">{getStatValue(stats?.byStatus, 'terlindungi')}</p>
                         </div>
-                        <div className="p-3 bg-emerald-100 dark:bg-emerald-500/15 rounded-full"><ShieldCheck className="h-6 w-6 text-emerald-600" /></div>
+                        <div className="p-3 bg-emerald-100 dark:bg-emerald-500/15 rounded-full"><ShieldCheck className="h-6 w-6 text-emerald-600 dark:text-emerald-400" /></div>
                     </CardContent>
                 </Card>
                 <Card>
                     <CardContent className="p-6 flex items-center justify-between">
                         <div>
                             <p className="text-sm font-medium text-muted-foreground">Perlu Review</p>
-                            <p className="text-3xl font-bold mt-2 text-amber-600">{getStatValue(stats?.byStatus, 'perlu_review')}</p>
+                            <p className="text-3xl font-bold mt-2 text-amber-600 dark:text-amber-400">{getStatValue(stats?.byStatus, 'perlu_review')}</p>
                         </div>
-                        <div className="p-3 bg-amber-100 dark:bg-amber-500/15 rounded-full"><AlertTriangle className="h-6 w-6 text-amber-600" /></div>
+                        <div className="p-3 bg-amber-100 dark:bg-amber-500/15 rounded-full"><AlertTriangle className="h-6 w-6 text-amber-600 dark:text-amber-400" /></div>
                     </CardContent>
                 </Card>
                 <Card>
@@ -289,7 +302,7 @@ export default function ArsipVital() {
                     <TabsTrigger value="monitoring" className="gap-2">
                         <AlertTriangle className="h-4 w-4" /> Monitoring Proteksi
                         {dueReview.length > 0 && (
-                            <Badge variant="destructive" className="ml-1 h-5 w-5 p-0 flex items-center justify-center rounded-full text-[10px]">
+                            <Badge variant="destructive" className="ml-1 min-w-5 h-5 px-1.5 flex items-center justify-center rounded-full text-xs">
                                 {dueReview.length}
                             </Badge>
                         )}
@@ -326,7 +339,7 @@ export default function ArsipVital() {
                             ) : dueReview.length === 0 ? (
                                 <div className="text-center py-8">
                                     <div className="p-3 bg-emerald-100 dark:bg-emerald-500/15 rounded-full w-fit mx-auto mb-3">
-                                        <CheckCircle2 className="h-6 w-6 text-emerald-600" />
+                                        <CheckCircle2 className="h-6 w-6 text-emerald-600 dark:text-emerald-400" />
                                     </div>
                                     <p className="font-medium text-emerald-700 dark:text-emerald-300">Semua Terkendali!</p>
                                     <p className="text-muted-foreground text-sm">Tidak ada arsip vital yang memerlukan review saat ini.</p>
@@ -381,9 +394,9 @@ export default function ArsipVital() {
                                         const count = getStatValue(stats?.byKategori, k)
                                         if (count === 0) return null
                                         return (
-                                            <div key={k} className="flex justify-between items-center p-2 rounded-md hover:bg-muted/50 border">
-                                                <div className="flex items-center gap-2">
-                                                    <div className={`w-3 h-3 rounded-full ${v.color.split(' ')[0].replace('text-', 'bg-')}`}></div>
+                                            <div key={k} className="flex justify-between items-center gap-2 p-2 rounded-md hover:bg-muted/50 border">
+                                                <div className="flex items-center gap-2 min-w-0">
+                                                    <div className={`w-3 h-3 rounded-full shrink-0 ${v.dotColor || 'bg-muted-foreground'}`}></div>
                                                     <span className="text-sm font-medium">{v.label}</span>
                                                 </div>
                                                 <Badge variant="secondary">{count}</Badge>
@@ -398,9 +411,9 @@ export default function ArsipVital() {
                                     {Object.entries(KEKRITISAN_CONFIG).map(([k, v]) => {
                                         const count = getStatValue(stats?.byKekritisan, k)
                                         return (
-                                            <div key={k} className="flex justify-between items-center p-2 rounded-md hover:bg-muted/50 border">
-                                                <div className="flex items-center gap-2">
-                                                    <div className={`w-3 h-3 rounded-full ${v.color.split(' ')[0].replace('text-', 'bg-')}`}></div>
+                                            <div key={k} className="flex justify-between items-center gap-2 p-2 rounded-md hover:bg-muted/50 border">
+                                                <div className="flex items-center gap-2 min-w-0">
+                                                    <div className={`w-3 h-3 rounded-full shrink-0 ${v.dotColor || 'bg-muted-foreground'}`}></div>
                                                     <span className="text-sm font-medium">{v.label}</span>
                                                 </div>
                                                 <Badge variant="secondary">{count}</Badge>

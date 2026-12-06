@@ -1,3 +1,4 @@
+import fs from "node:fs"
 import path from "path"
 import process from "node:process"
 import { fileURLToPath } from "node:url"
@@ -91,9 +92,16 @@ export default defineConfig(({ command, mode }) => {
   const manifest = command === 'build'
     ? createSimsaBuildManifest(buildEnvironment(mode))
     : null
+  let resolvedOutDir = path.resolve(currentDirectory, 'dist')
 
   return {
   plugins: [
+    {
+      name: 'simsa-capture-out-dir',
+      configResolved(config) {
+        resolvedOutDir = path.resolve(config.root, config.build.outDir)
+      },
+    },
     react(),
     tailwindcss(),
     ...(manifest ? [buildManifestPlugin(manifest)] : []),
@@ -121,6 +129,25 @@ export default defineConfig(({ command, mode }) => {
             handler: 'NetworkOnly'
           },
           {
+            // Health and readiness probes must always reach the live backend.
+            urlPattern: /^\/(?:health|ready)(?:\/|\?|$)/i,
+            handler: 'NetworkOnly'
+          },
+          {
+            // Hashed Vite chunks (lazy routes, chart/date vendors, extra font subsets)
+            // are content-addressed and immutable, so cache them on demand when first
+            // visited instead of forcing every installation to precache ~3 MB upfront.
+            urlPattern: /\/assets\/.*\.(?:js|css|woff2)$/i,
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'static-assets-cache',
+              expiration: {
+                maxEntries: 200,
+                maxAgeSeconds: 60 * 60 * 24 * 30 // 30 days
+              }
+            }
+          },
+          {
             // Cache images
             urlPattern: /\.(?:png|jpg|jpeg|svg|gif|webp)$/i,
             handler: 'CacheFirst',
@@ -137,20 +164,37 @@ export default defineConfig(({ command, mode }) => {
         // the backend namespaces prevents an installed service worker from
         // returning a cached SPA shell for a failed health/auth request.
         navigateFallbackDenylist: SPA_NAVIGATION_DENYLIST,
-        // Precache important static assets
-        globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
-        // @fontsource-variable/inter ships one woff2 per script. The UI is
-        // Indonesian, so only the latin subsets are precached; the browser
-        // still fetches any other subset on demand through unicode-range.
-        // PDF.js is fetched only when a letter form reads a chosen PDF (an
-        // optional module), so it is left out of every installation's precache.
-        // Home-screen icons (manifest, apple-touch-icon) are read once when
-        // the app is installed, and the 220 px logo-simsa.png is kept only as
-        // their source; the pages show logo-simsa-96.png.
-        globIgnores: ['**/inter-{cyrillic,cyrillic-ext,greek,greek-ext,vietnamese}-*.woff2', '**/vendor-pdfjs-*.js', '**/pdf.worker.*.js', 'logo-simsa.png', 'icons/icon-{192,512}.png', 'icons/apple-touch-icon.png'],
+        // Precache the app shell, build manifest, primary branding, Indonesian
+        // (latin) font subsets, and every exact synchronous asset referenced by
+        // index.html (modulepreload/script/stylesheet). Deterministic across
+        // case-sensitive Linux and case-insensitive Windows builds.
+        globPatterns: [
+          'index.html',
+          'simsa-build.json',
+          'logo-simsa-96.png',
+          'icons/icon.svg',
+          'assets/inter-latin*-*.woff2',
+          'assets/*.{js,css}',
+        ],
+        manifestTransforms: [
+          (entries) => {
+            const indexPath = path.join(resolvedOutDir, 'index.html');
+            const html = fs.existsSync(indexPath) ? fs.readFileSync(indexPath, 'utf8') : '';
+            const entryAssets = new Set();
+            for (const match of html.matchAll(/(?:src|href)="\/?(assets\/[^"?#]+)"/g)) {
+              entryAssets.add(match[1]);
+            }
+            const manifest = entries.filter((entry) => {
+              if (!entry.url.startsWith('assets/')) return true;
+              if (/^assets\/inter-latin.*\.woff2$/.test(entry.url)) return true;
+              return entryAssets.has(entry.url);
+            });
+            return { manifest, warnings: [] };
+          },
+        ],
       },
       devOptions: {
-        enabled: true,
+        enabled: false,
         type: 'module'
       }
     })

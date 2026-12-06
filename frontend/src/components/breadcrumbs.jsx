@@ -61,8 +61,8 @@ export function Breadcrumbs() {
 
     return (
         <nav aria-label="Breadcrumb" data-print-hidden="true" className="flex items-center space-x-2 text-sm text-muted-foreground mb-4 overflow-x-auto whitespace-nowrap pb-1">
-            <Link to="/" className="hover:text-foreground transition-colors flex items-center gap-1">
-                <Home className="h-4 w-4" />
+            <Link to="/" className="hover:text-foreground transition-colors flex items-center gap-1 rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                <Home className="h-4 w-4" aria-hidden="true" />
                 <span className="sr-only md:not-sr-only">{NAMA_HALAMAN['/']}</span>
             </Link>
 
@@ -73,11 +73,11 @@ export function Breadcrumbs() {
 
                 return (
                     <div key={to} className="flex items-center space-x-2">
-                        <ChevronRight className="h-4 w-4 text-muted-foreground/50 flex-shrink-0" />
+                        <ChevronRight className="h-4 w-4 text-muted-foreground/50 shrink-0" aria-hidden="true" />
                         {isLast || groupingPaths.has(to) ? (
                             <span className={isLast ? 'font-medium text-foreground' : undefined} aria-current={isLast ? 'page' : undefined}>{name}</span>
                         ) : (
-                            <Link to={to} className="hover:text-foreground transition-colors">
+                            <Link to={to} className="hover:text-foreground transition-colors rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
                                 {name}
                             </Link>
                         )}

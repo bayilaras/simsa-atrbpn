@@ -21,7 +21,37 @@ export function rateLimitSeconds(error) {
  *
  * @returns {Promise<{ finished: true } | { stoppedAt: number } | { interruptedAt: number, error: unknown } | { cancelled: true }>}
  */
-export async function runResumableImport({ sendPart, onPart, onWait = () => {}, shouldStop = () => false, isCurrent = () => true }) {
+function waitAbortable(totalMs, { signal, shouldStop, isCurrent }) {
+    return new Promise((resolve) => {
+        const deadline = Date.now() + Math.max(0, totalMs);
+        let timer = null;
+        const finish = () => {
+            if (timer !== null) clearTimeout(timer);
+            signal?.removeEventListener('abort', finish);
+            resolve();
+        };
+        if (signal?.aborted || shouldStop() || !isCurrent()) {
+            finish();
+            return;
+        }
+        signal?.addEventListener('abort', finish, { once: true });
+        const step = () => {
+            if (signal?.aborted || shouldStop() || !isCurrent()) {
+                finish();
+                return;
+            }
+            const remaining = deadline - Date.now();
+            if (remaining <= 0) {
+                finish();
+                return;
+            }
+            timer = setTimeout(step, Math.min(remaining, 250));
+        };
+        step();
+    });
+}
+
+export async function runResumableImport({ sendPart, onPart, onWait = () => {}, shouldStop = () => false, isCurrent = () => true, signal }) {
     let position = { startRow: 0 };
     let started = false;
     let waits = 0;
@@ -36,7 +66,7 @@ export async function runResumableImport({ sendPart, onPart, onWait = () => {}, 
             if (seconds && waits < MAX_RATE_LIMIT_WAITS && !shouldStop()) {
                 waits += 1;
                 onWait(Date.now() + seconds * 1000);
-                await new Promise(resolve => setTimeout(resolve, seconds * 1000));
+                await waitAbortable(seconds * 1000, { signal, shouldStop, isCurrent });
                 onWait(0);
                 if (!isCurrent()) return { cancelled: true };
                 if (!shouldStop()) continue;

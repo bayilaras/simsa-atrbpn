@@ -67,6 +67,7 @@ export const GUARD_TRIGGERS = Object.freeze({
   file_attachments: Object.freeze(['file_attachments_transfer_identity_guard_trg', 'disposition_evidence_attachment_guard',
     'terjaga_reporting_attachment_guard', 'preservation_attachment_guard']),
   regulatory_rule_sets: Object.freeze(['regulatory_rule_sets_state_guard']),
+  autentikasi: Object.freeze(['autentikasi_finalized_immutable']),
 });
 
 const ident = value => { check(/^[a-z_][a-z0-9_]{0,62}$/.test(value), 'INVALID_IDENTIFIER'); return `"${value}"`; };

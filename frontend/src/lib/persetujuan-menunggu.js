@@ -1,6 +1,7 @@
 /** Irama sama dengan badge Perlu Dilengkapi dan notifikasi (60 detik). */
 export const PERSETUJUAN_MENUNGGU_REFRESH_MS = 60_000
 export const PERSETUJUAN_MENUNGGU_EVENT = 'simsa:persetujuan-menunggu'
+export const PERSETUJUAN_MENUNGGU_SEGARKAN_EVENT = 'simsa:persetujuan-menunggu-segarkan'
 
 /** Daftar Surat Keluar yang hanya memuat surat yang menunggu keputusan pengguna. */
 export const TAUTAN_PERSETUJUAN_MENUNGGU = '/surat/keluar?persetujuan=menunggu_saya'
@@ -20,4 +21,9 @@ export function umumkanPersetujuanMenunggu(total) {
     const nilai = Number(total)
     if (!Number.isFinite(nilai)) return
     window.dispatchEvent(new CustomEvent(PERSETUJUAN_MENUNGGU_EVENT, { detail: { total: nilai } }))
+}
+
+/** Halaman detail surat keluar meminta penyegaran ulang jumlah menunggu di sidebar & Dashboard. */
+export function mintaSegarkanPersetujuanMenunggu() {
+    window.dispatchEvent(new CustomEvent(PERSETUJUAN_MENUNGGU_SEGARKAN_EVENT))
 }

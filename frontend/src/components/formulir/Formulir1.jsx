@@ -5,7 +5,7 @@ const Formulir1 = () => {
         <div className="form-container bg-white p-8 max-w-[210mm] mx-auto">
             {/* Kop Surat Placeholder */}
             <div className="text-center mb-4 border-b-2 border-black pb-2">
-                <h2 className="text-lg font-bold">KOP SURAT</h2>
+                <p className="text-lg font-bold">KOP SURAT</p>
                 <p className="text-sm italic text-gray-500">(Sesuaikan dengan Unit Kerja)</p>
             </div>
 
@@ -118,7 +118,7 @@ const Formulir1 = () => {
                 </div>
             </div>
 
-            <div className="page-break-after"></div>
+            <div className="break-after-page"></div>
 
             {/* Lampiran */}
             <div className="mt-8">
@@ -147,38 +147,38 @@ const Formulir1 = () => {
                 <table className="form-table w-full text-sm">
                     <thead>
                         <tr>
-                            <th rowSpan="2" className="w-8">No</th>
-                            <th rowSpan="2" className="w-24">Kode Klasifikasi</th>
-                            <th rowSpan="2">Jenis Arsip/ Uraian</th>
-                            <th rowSpan="2" className="w-16">Nomor Berkas</th>
-                            <th rowSpan="2" className="w-20">Kurun Waktu</th>
-                            <th rowSpan="2" className="w-16">Jumlah Berkas</th>
-                            <th rowSpan="2" className="w-24">Tingkat Perkembangan</th>
-                            <th rowSpan="2" className="w-16">Rak/ No. Boks</th>
-                            <th colSpan="2">Peminjaman</th>
-                            <th colSpan="2">Pengembalian</th>
-                            <th rowSpan="2">Ket.</th>
+                            <th scope="col" rowSpan="2" className="w-8">No</th>
+                            <th scope="col" rowSpan="2" className="w-24">Kode Klasifikasi</th>
+                            <th scope="col" rowSpan="2">Jenis Arsip/ Uraian</th>
+                            <th scope="col" rowSpan="2" className="w-16">Nomor Berkas</th>
+                            <th scope="col" rowSpan="2" className="w-20">Kurun Waktu</th>
+                            <th scope="col" rowSpan="2" className="w-16">Jumlah Berkas</th>
+                            <th scope="col" rowSpan="2" className="w-24">Tingkat Perkembangan</th>
+                            <th scope="col" rowSpan="2" className="w-16">Rak/ No. Boks</th>
+                            <th scope="colgroup" colSpan="2">Peminjaman</th>
+                            <th scope="colgroup" colSpan="2">Pengembalian</th>
+                            <th scope="col" rowSpan="2">Ket.</th>
                         </tr>
                         <tr>
-                            <th className="w-20">Tgl</th>
-                            <th className="w-12">Paraf</th>
-                            <th className="w-20">Tgl</th>
-                            <th className="w-12">Paraf</th>
+                            <th scope="col" className="w-20">Tgl</th>
+                            <th scope="col" className="w-12">Paraf</th>
+                            <th scope="col" className="w-20">Tgl</th>
+                            <th scope="col" className="w-12">Paraf</th>
                         </tr>
                         <tr className="italic text-xs font-normal bg-gray-100 print:bg-transparent">
-                            <th>(1)</th>
-                            <th>(2)</th>
-                            <th>(3)</th>
-                            <th>(4)</th>
-                            <th>(5)</th>
-                            <th>(6)</th>
-                            <th>(7)</th>
-                            <th>(8)</th>
-                            <th>(9)</th>
-                            <th>(10)</th>
-                            <th>(11)</th>
-                            <th>(12)</th>
-                            <th>(13)</th>
+                            <th scope="col">(1)</th>
+                            <th scope="col">(2)</th>
+                            <th scope="col">(3)</th>
+                            <th scope="col">(4)</th>
+                            <th scope="col">(5)</th>
+                            <th scope="col">(6)</th>
+                            <th scope="col">(7)</th>
+                            <th scope="col">(8)</th>
+                            <th scope="col">(9)</th>
+                            <th scope="col">(10)</th>
+                            <th scope="col">(11)</th>
+                            <th scope="col">(12)</th>
+                            <th scope="col">(13)</th>
                         </tr>
                     </thead>
                     <tbody>

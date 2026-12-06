@@ -49,30 +49,44 @@ export default function TunjukSilang() {
     const [lookupResults, setLookupResults] = useState(null)
     const [lookupLoading, setLookupLoading] = useState(false)
     const [batalId, setBatalId] = useState(null)
+    const [statsGagal, setStatsGagal] = useState(false)
+    const fetchSeqRef = useRef(0)
 
     const fetchData = useCallback(async () => {
+        const seq = ++fetchSeqRef.current
         setLoading(true)
         try {
             const filters = { page, limit: 20 }
             if (filterRelasi !== 'all') filters.jenisRelasi = filterRelasi
             const result = await tunjukSilangService.getAll(filters)
-            setData(result.data || [])
-            setTotalPages(result.totalPages || 1)
+            if (seq !== fetchSeqRef.current) return
+            const rows = result.data || []
+            const nextTotalPages = Math.max(1, result.totalPages || 1)
+            if (rows.length === 0 && page > nextTotalPages) {
+                setPage(nextTotalPages)
+                return
+            }
+            setData(rows)
+            setTotalPages(nextTotalPages)
             setGagalMuat(false)
         } catch (err) {
+            if (seq !== fetchSeqRef.current) return
             console.error('Error:', err)
             setData([])
             setGagalMuat(true)
+        } finally {
+            if (seq === fetchSeqRef.current) setLoading(false)
         }
-        setLoading(false)
     }, [page, filterRelasi])
 
     const fetchStats = useCallback(async () => {
         try {
+            setStatsGagal(false)
             const result = await tunjukSilangService.getStats()
             setStats(result)
         } catch (err) {
             console.error('Error:', err)
+            setStatsGagal(true)
         }
     }, [])
 
@@ -166,9 +180,9 @@ export default function TunjukSilang() {
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
                 <div className="space-y-1">
                     <h1 className="text-2xl font-bold tracking-tight text-foreground flex items-center gap-2">
-                        <div className="p-2 bg-indigo-100 dark:bg-indigo-500/15 rounded-lg">
-                            <Link2 className="h-6 w-6 text-indigo-600" />
-                        </div>
+                        <span className="p-2 bg-indigo-100 dark:bg-indigo-500/15 rounded-lg inline-flex">
+                            <Link2 className="h-6 w-6 text-indigo-600 dark:text-indigo-400" aria-hidden="true" />
+                        </span>
                         Tunjuk Silang
                     </h1>
                     <p className="text-muted-foreground">
@@ -177,7 +191,7 @@ export default function TunjukSilang() {
                 </div>
                 <div className="flex flex-wrap gap-2">
                     {isAdmin && (
-                        <Button className="bg-indigo-600 hover:bg-indigo-700 shadow-sm" onClick={() => setAddDialogOpen(true)}>
+                        <Button className="shadow-sm" onClick={() => setAddDialogOpen(true)}>
                             <Plus className="mr-2 h-4 w-4" /> Tambah Tunjuk Silang
                         </Button>
                     )}
@@ -205,15 +219,15 @@ export default function TunjukSilang() {
             />
 
             {/* Stats Overview */}
-            {canViewRegistry && <div className="grid gap-4 lg:grid-cols-4">
-                <Card className="border-indigo-100 shadow-sm bg-indigo-50/30">
+            {canViewRegistry && <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                <Card className="border-indigo-100 dark:border-indigo-500/30 shadow-sm bg-indigo-50/30 dark:bg-indigo-500/10">
                     <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
                         <CardTitle className="text-sm font-medium">Total Tunjuk Silang</CardTitle>
-                        <Link2 className="h-4 w-4 text-indigo-600" />
+                        <Link2 className="h-4 w-4 text-indigo-600 dark:text-indigo-400" />
                     </CardHeader>
                     <CardContent>
-                        <div className="text-2xl font-bold text-indigo-700 dark:text-indigo-300">{stats?.total || 0}</div>
-                        <p className="text-xs text-muted-foreground mt-1">Data hubungan tersimpan</p>
+                        <div className="text-2xl font-bold text-indigo-700 dark:text-indigo-300">{statsGagal && !stats ? '—' : (stats?.total || 0)}</div>
+                        <p className="text-xs text-muted-foreground mt-1">{statsGagal && !stats ? 'Ringkasan gagal dimuat' : 'Data hubungan tersimpan'}</p>
                     </CardContent>
                 </Card>
                 {(stats?.byRelasi || []).slice(0, 3).map(item => {
@@ -226,7 +240,7 @@ export default function TunjukSilang() {
                             </CardHeader>
                             <CardContent>
                                 <div className="text-2xl font-bold">{item.count}</div>
-                                <Badge variant="outline" className={`mt-1 border-0 ${cfg.color} h-5 text-[10px]`}>{cfg.label}</Badge>
+                                <Badge variant="outline" className={`mt-1 border-0 ${cfg.color} h-5 text-xs`}>{cfg.label}</Badge>
                             </CardContent>
                         </Card>
                     )
@@ -274,7 +288,7 @@ export default function TunjukSilang() {
                                         <TableHead className="w-[30%]">Tujuan</TableHead>
                                         <TableHead>Keterangan</TableHead>
                                         <TableHead className="w-[100px]">Tanggal</TableHead>
-                                        <TableHead className="w-[60px]"></TableHead>
+                                        <TableHead className="w-[60px]"><span className="sr-only">Aksi</span></TableHead>
                                     </TableRow>
                                 </TableHeader>
                                 <TableBody>
@@ -311,7 +325,7 @@ export default function TunjukSilang() {
                                                     <LabelDokumen tipe={ref.sourceType} id={ref.sourceId} label={ref.sourceLabel} />
                                                 </TableCell>
                                                 <TableCell data-label="Hubungan" className="text-center">
-                                                    <Badge variant="outline" className={`${relCfg.color} text-[10px] h-5`}>{relCfg.label}</Badge>
+                                                    <Badge variant="outline" className={`${relCfg.color} text-xs h-5`}>{relCfg.label}</Badge>
                                                 </TableCell>
                                                 <TableCell data-label="Tujuan">
                                                     <LabelDokumen tipe={ref.targetType} id={ref.targetId} label={ref.targetLabel} />
@@ -339,7 +353,7 @@ export default function TunjukSilang() {
                             </Table>
                         </CardContent>
 
-                        {totalPages > 1 && (
+                        {(totalPages > 1 || page > 1) && (
                             <div className="flex items-center justify-end gap-2 p-4 border-t bg-muted/10">
                                 <span className="text-xs text-muted-foreground mr-2">Halaman {page} dari {totalPages}</span>
                                 <Button variant="outline" size="sm" className="h-8 text-xs" disabled={page <= 1} onClick={() => setPage(p => p - 1)}>
@@ -390,7 +404,7 @@ export default function TunjukSilang() {
                                         <div className="space-y-4">
                                             <div className="flex flex-wrap items-center justify-between gap-3">
                                                 <p className="text-sm font-medium flex items-center gap-2">
-                                                    <CheckCircle2 className="h-4 w-4 text-green-600" />
+                                                    <CheckCircle2 className="h-4 w-4 text-green-600 dark:text-green-400" />
                                                     {lookupResults.length} tunjuk silang dapat Anda lihat
                                                 </p>
                                             </div>
@@ -402,15 +416,15 @@ export default function TunjukSilang() {
                                                     return (
                                                         <div
                                                             key={ref.id}
-                                                            className="group flex flex-col md:flex-row md:items-center gap-4 p-4 border rounded-lg hover:border-indigo-200 hover:bg-indigo-50/10 transition-all bg-card shadow-sm"
+                                                            className="group flex flex-col md:flex-row md:items-center gap-4 p-4 border rounded-lg hover:border-indigo-200 dark:hover:border-indigo-500/40 hover:bg-indigo-50/10 dark:hover:bg-indigo-500/5 transition-all bg-card shadow-sm"
                                                         >
                                                             <div className="flex items-center gap-3 min-w-[150px]">
-                                                                <div className={`p-2 rounded-full ${ref.direction === 'outgoing' ? 'bg-blue-100 dark:bg-blue-500/15 text-blue-600' : 'bg-green-100 dark:bg-green-500/15 text-green-600'}`}>
+                                                                <div className={`p-2 rounded-full ${ref.direction === 'outgoing' ? 'bg-blue-100 dark:bg-blue-500/15 text-blue-600 dark:text-blue-400' : 'bg-green-100 dark:bg-green-500/15 text-green-600 dark:text-green-400'}`}>
                                                                     <RelIcon className="h-4 w-4" />
                                                                 </div>
                                                                 <div>
                                                                     <p className="text-xs font-medium text-muted-foreground uppercase">{ref.direction === 'outgoing' ? 'Menunjuk Ke' : 'Ditunjuk Oleh'}</p>
-                                                                    <Badge variant="outline" className={`mt-1 border-0 ${relCfg.color} text-[10px]`}>
+                                                                    <Badge variant="outline" className={`mt-1 border-0 ${relCfg.color} text-xs`}>
                                                                         {relCfg.label}
                                                                     </Badge>
                                                                 </div>

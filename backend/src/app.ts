@@ -1,4 +1,6 @@
 import express, { Express, Request, Response, NextFunction } from 'express';
+import { rateLimit } from 'express-rate-limit';
+import multer from 'multer';
 import cors from 'cors';
 import * as helmetModule from 'helmet';
 const helmet = (helmetModule as any).default || helmetModule;
@@ -11,7 +13,7 @@ import { createFileStorageAccessMiddleware, createOptionalModuleAccessMiddleware
 import { getPublicCapabilities } from './config/public-capabilities.js';
 import { srikandiConfig } from './config/srikandi.js';
 import { isTrustedOrigin } from './config/trusted-origins';
-import { generalLimiter, authLimiter } from './middlewares/rate-limiter.middleware';
+import { generalLimiter, authLimiter, sensitiveLimiter } from './middlewares/rate-limiter.middleware';
 import { prepareBetterAuthClientIp } from './middlewares/better-auth-ip.middleware.js';
 import { authMiddleware } from './middlewares/auth.middleware';
 import { roleMiddleware } from './middlewares/role.middleware';
@@ -70,6 +72,7 @@ import recordAccessGrantRoutes from './routes/record-access-grant.routes';
 import regulatoryRuleSetRoutes from './routes/regulatory-rule-set.routes';
 import retentionGovernanceRoutes from './routes/retention-governance.routes';
 import { getReadiness } from './services/readiness.service.js';
+import { isShuttingDown } from './utils/shutdown-hooks.js';
 import { createHttpObservability } from './middlewares/http-observability.middleware.js';
 import operationsRoutes from './routes/operations.routes.js';
 
@@ -88,9 +91,9 @@ const publicAppMetadata = getPublicAppMetadata(env.APP_PROFILE, srikandiConfig.e
 // Run before CORS, auth, and parsers so rejected requests can also be traced.
 app.use(createHttpObservability());
 
-// Trust first proxy (Vercel's load balancer) for X-Forwarded-For headers
+// Trust configured reverse proxy hops (default 1 for Vercel's load balancer) for X-Forwarded-For headers
 // Required for express-rate-limit to correctly identify users behind a proxy
-app.set('trust proxy', 1);
+app.set('trust proxy', env.TRUST_PROXY_HOPS);
 
 // CORS - must be before everything
 app.use(cors({
@@ -112,7 +115,7 @@ app.use(cors({
         'Accept',
         'X-CSRF-Token',
     ],
-    exposedHeaders: ['Retry-After', 'X-Request-ID'],
+    exposedHeaders: ['Retry-After', 'X-Request-ID', 'Content-Disposition'],
     credentials: true,
 }));
 
@@ -123,14 +126,15 @@ app.use(helmet({
             defaultSrc: ["'self'"],
             styleSrc: ["'self'", "'unsafe-inline'"], // Allow inline styles for React
             scriptSrc: ["'self'"],
-            imgSrc: ["'self'", "data:", "https:", "blob:"],
+            imgSrc: ["'self'", "data:"],
             connectSrc: ["'self'", env.FRONTEND_URL],
             fontSrc: ["'self'", "data:"],
             objectSrc: ["'none'"],
             mediaSrc: ["'self'"],
             frameSrc: ["'none'"],
+            frameAncestors: ["'none'"],
             formAction: ["'self'"],       // Prevent form submissions to external origins
-            baseUri: ["'self'"],          // Prevent base tag hijacking
+            baseUri: ["'none'"],          // Prevent base tag hijacking
             upgradeInsecureRequests: [],   // Force HTTPS for all resources
         },
     },
@@ -143,11 +147,15 @@ app.use(helmet({
         action: 'deny' // Prevent clickjacking
     },
     noSniff: true, // Prevent MIME type sniffing
-    xssFilter: true, // Enable XSS filter
     referrerPolicy: {
         policy: 'strict-origin-when-cross-origin'
     }
 }));
+
+app.use((_req: Request, res: Response, next: NextFunction) => {
+    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=(), usb=()');
+    next();
+});
 
 // Workaround for Express 5's read-only req.query
 // Some libraries (like Better Auth) try to modify req.query which is read-only in Express 5
@@ -166,21 +174,25 @@ app.use((req: Request, res: Response, next: NextFunction) => {
 // Cookie parser — needed EARLY for CSRF double-submit cookie pattern
 app.use(cookieParser());
 
-// CSRF cookie setter — set token cookie on all /api responses (must be before route handlers)
-app.use('/api', csrfCookieSetter);
-
-// Record data must not stay in the browser's HTTP cache after logout on a
-// shared workstation. A route that needs another policy sets its own header.
-app.use('/api', (_req: Request, res: Response, next: NextFunction) => {
-    res.setHeader('Cache-Control', 'private, no-store, max-age=0');
-    res.setHeader('Pragma', 'no-cache');
-    next();
+const probeLimiter = rateLimit({
+    windowMs: 60_000,
+    max: deployedRuntime ? 120 : 10_000,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: {
+        success: false,
+        error: 'Too Many Requests',
+        message: 'Terlalu banyak permintaan pemeriksaan layanan.',
+        code: 'RATE_LIMITED',
+    },
 });
+const cachedPublicCapabilities = deployedRuntime ? getPublicCapabilities() : null;
 
 // Liveness deliberately answers only whether this process can serve HTTP. It
 // must not be coupled to a dependency outage or the orchestrator would restart
 // a healthy API in a loop. Readiness below performs live dependency probes.
 app.get('/health', (_req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
     res.status(200).json({
         status: 'alive',
         timestamp: new Date().toISOString(),
@@ -188,24 +200,83 @@ app.get('/health', (_req: Request, res: Response) => {
     });
 });
 
+function redactPublicReadiness(readiness: Awaited<ReturnType<typeof getReadiness>>) {
+    const allowVerboseDevHealth = process.env.DEV_VERBOSE_HEALTH === 'true'
+        && env.NODE_ENV === 'development'
+        && !process.env.VERCEL;
+    if (allowVerboseDevHealth) {
+        return {
+            ...readiness,
+            version: process.env.npm_package_version || '1.0.0',
+            uptime: Math.floor(process.uptime()),
+        };
+    }
+    const dependencies: Record<string, { state?: string; ready?: boolean; required?: boolean }> = {};
+    for (const [key, value] of Object.entries(readiness.dependencies)) {
+        if (!value || typeof value !== 'object') continue;
+        const entry = value as Record<string, unknown>;
+        const runtime = entry.runtime && typeof entry.runtime === 'object'
+            ? (entry.runtime as Record<string, unknown>)
+            : null;
+        const effectiveReady = typeof entry.ready === 'boolean'
+            ? (runtime && typeof runtime.ready === 'boolean'
+                ? Boolean(entry.ready && runtime.ready)
+                : entry.ready)
+            : undefined;
+        dependencies[key] = {
+            ...(typeof entry.state === 'string' ? { state: entry.state } : {}),
+            ...(effectiveReady !== undefined ? { ready: effectiveReady } : {}),
+            ...(typeof entry.required === 'boolean' ? { required: entry.required } : {}),
+        };
+    }
+    return {
+        status: readiness.status,
+        timestamp: readiness.timestamp,
+        dependencies,
+    };
+}
+
 async function readinessHandler(_req: Request, res: Response) {
+    res.setHeader('Cache-Control', 'no-store');
+    if (isShuttingDown()) {
+        res.status(503).json({
+            status: 'not_ready',
+            reason: 'shutting_down',
+            timestamp: new Date().toISOString(),
+            application: publicAppMetadata,
+        });
+        return;
+    }
     const readiness = await getReadiness();
     res.status(readiness.status === 'not_ready' ? 503 : 200).json({
-        ...readiness,
+        ...redactPublicReadiness(readiness),
         application: publicAppMetadata,
-        version: process.env.npm_package_version || '1.0.0',
-        uptime: Math.floor(process.uptime()),
     });
 }
 
-app.get('/ready', readinessHandler);
-app.get('/api/health', readinessHandler);
+// Mounted before csrfCookieSetter so unauthenticated health probes never mint CSRF cookies.
+app.get('/ready', probeLimiter, readinessHandler);
+app.get('/api/health', probeLimiter, readinessHandler);
+
+// CSRF cookie setter — set token cookie on application /api responses (including /api/capabilities
+// which ApiClient._ensureCsrfToken() calls to bootstrap/refresh the csrf-token cookie).
+app.use('/api', csrfCookieSetter);
 
 // Bounded public feature contract. No identifiers, credentials or dependency
 // diagnostics are exposed, and stale responses cannot enable a feature.
-app.get('/api/capabilities', (_req: Request, res: Response) => {
+// Mounted right after csrfCookieSetter and before the general private cache header
+// so ApiClient CSRF bootstrap mints the cookie while preserving Cache-Control: no-store.
+app.get('/api/capabilities', probeLimiter, (_req: Request, res: Response) => {
     res.setHeader('Cache-Control', 'no-store');
-    res.json(getPublicCapabilities());
+    res.json(cachedPublicCapabilities ?? getPublicCapabilities());
+});
+
+// Record data must not stay in the browser's HTTP cache after logout on a
+// shared workstation. A route that needs another policy sets its own header.
+app.use('/api', (_req: Request, res: Response, next: NextFunction) => {
+    res.setHeader('Cache-Control', 'private, no-store, max-age=0');
+    res.setHeader('Pragma', 'no-cache');
+    next();
 });
 
 // Apply rate limiting to auth endpoints BEFORE Better Auth handler
@@ -220,15 +291,16 @@ app.use('/api/auth', authLimiter);
 // This ensures CORS headers are always returned for OPTIONS requests to /api/auth/*
 app.options('/api/auth/*splat', (req: Request, res: Response) => {
     const origin = req.headers.origin;
-    if (isTrustedOrigin(origin)) {
-        res.setHeader('Access-Control-Allow-Origin', origin!);
+    if (origin && isTrustedOrigin(origin)) {
+        res.setHeader('Access-Control-Allow-Origin', new URL(origin).origin);
+        res.setHeader('Access-Control-Allow-Credentials', 'true');
+        res.vary('Origin');
     }
     res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, PATCH, OPTIONS');
     res.setHeader(
         'Access-Control-Allow-Headers',
         'Content-Type, Authorization, X-Requested-With, Accept, X-CSRF-Token',
     );
-    res.setHeader('Access-Control-Allow-Credentials', 'true');
     res.setHeader('Access-Control-Max-Age', '86400');
     res.status(204).end();
 });
@@ -244,17 +316,21 @@ async function getBetterAuthHandler() {
         betterAuthHandlerPromise = Promise.all([
             import('better-auth/node'),
             import('./config/auth.js'),
-        ]).then(([betterAuthNode, authConfig]) => betterAuthNode.toNodeHandler(authConfig.auth));
+        ]).then(([betterAuthNode, authConfig]) => betterAuthNode.toNodeHandler(authConfig.auth))
+            .catch((error) => {
+                betterAuthHandlerPromise = null;
+                throw error;
+            });
     }
     return betterAuthHandlerPromise;
 }
 const wrappedAuthHandler = async (req: Request, res: Response, next: NextFunction) => {
-    // Ensure CORS headers are set for auth responses since toNodeHandler may bypass Express cors()
+    // Ensure CORS headers are set for browser auth requests since toNodeHandler bypasses Express cors()
     const origin = req.headers.origin;
-    const defaultOrigin = env.FRONTEND_URL.replace(/\/$/, '');
-    if (!origin || isTrustedOrigin(origin)) {
-        res.setHeader('Access-Control-Allow-Origin', origin || defaultOrigin);
+    if (origin && isTrustedOrigin(origin)) {
+        res.setHeader('Access-Control-Allow-Origin', new URL(origin).origin);
         res.setHeader('Access-Control-Allow-Credentials', 'true');
+        res.vary('Origin');
     }
     try {
         prepareBetterAuthClientIp(req);
@@ -262,12 +338,9 @@ const wrappedAuthHandler = async (req: Request, res: Response, next: NextFunctio
         await authHandler(req, res);
     } catch (error: any) {
         if (res.headersSent) return next(error);
-        logger.error({ event: 'http_auth_handler_failed', requestId: res.locals.requestId }, 'Authentication handler failed');
-        res.status(500).json({
-            error: 'Authentication Error',
-            message: 'Terjadi kesalahan pada proses autentikasi.',
-            requestId: res.locals.requestId,
-        });
+        logger.error({ event: 'http_auth_handler_failed', requestId: res.locals.requestId, err: error }, 'Authentication handler failed');
+        const status = publicErrorStatus(error);
+        res.status(status).json(publicErrorResponse(error, res.locals.requestId));
     }
 };
 
@@ -296,9 +369,23 @@ app.use('/api', csrfProtection);
 // Apply general rate limiting to all API routes
 app.use('/api', generalLimiter);
 
-// Body parsing - AFTER Better Auth handler, CSRF and the general rate limit
-app.use(express.json({ limit: '10mb' }));  // Limit body size to prevent DoS
-app.use(express.urlencoded({ extended: true, limit: '10mb' }));
+// Body parsing - AFTER Better Auth handler, CSRF and the general rate limit.
+// Keep default JSON/urlencoded limits tight; only regulatory manifest imports
+// (super_admin) receive a 10mb JSON budget and client-upload stays at 64kb.
+app.use('/api/client-upload', express.json({
+    limit: '64kb',
+    verify: (req, _res, buf) => {
+        (req as Request & { rawBody?: string }).rawBody = buf.toString('utf8');
+    },
+}));
+app.use('/api/regulatory-rule-sets', express.json({ limit: '10mb' }));
+app.use(express.json({ limit: '512kb' }));
+app.use(express.urlencoded({
+    extended: true,
+    limit: '64kb',
+    parameterLimit: 200,
+    depth: 5,
+} as Parameters<typeof express.urlencoded>[0]));
 
 // Input sanitization — strip HTML tags and encode dangerous characters
 app.use(sanitizeInput);
@@ -330,7 +417,7 @@ app.get('/api/drive-file/:fileId', authMiddleware as any, (_req: Request, res: R
 
 // Blob storage diagnostic — test connectivity
 import { blobStorageService } from './services/blob-storage.service';
-app.get('/api/blob-test', authMiddleware as any, roleMiddleware(['super_admin']) as any, async (req: Request, res: Response) => {
+app.get('/api/blob-test', authMiddleware as any, roleMiddleware(['super_admin']) as any, sensitiveLimiter as any, async (req: Request, res: Response) => {
     try {
         await blobStorageService.probeConnectivity();
         res.json({
@@ -402,7 +489,14 @@ app.use('/api/record-access-grants', recordAccessGrantRoutes); // Purpose-bound,
 
 // 404 handler
 app.use((req: Request, res: Response) => {
-    res.status(404).json({ success: false, error: 'Not Found', message: 'Alamat yang diminta tidak ditemukan.', path: req.path });
+    res.status(404).json({
+        success: false,
+        error: 'Not Found',
+        message: 'Alamat yang diminta tidak ditemukan.',
+        code: 'NOT_FOUND',
+        path: req.path,
+        requestId: res.locals?.requestId,
+    });
 });
 
 // Request body errors raised by body-parser that are the client's, by type.
@@ -410,6 +504,9 @@ app.use((req: Request, res: Response) => {
 const BODY_PARSER_ERRORS = new Map<string, { status: number; error: string; message: string; code: string }>([
     ['entity.parse.failed', { status: 400, error: 'Bad Request', message: 'Format JSON tidak valid.', code: 'VALIDATION_ERROR' }],
     ['entity.too.large', { status: 413, error: 'Payload Too Large', message: 'Ukuran data melebihi batas yang diizinkan.', code: 'PAYLOAD_TOO_LARGE' }],
+    ['parameters.too.many', { status: 413, error: 'Payload Too Large', message: 'Jumlah parameter permintaan melebihi batas yang diizinkan.', code: 'PAYLOAD_TOO_LARGE' }],
+    ['querystring.parse.rangeError', { status: 400, error: 'Bad Request', message: 'Kedalaman parameter permintaan melebihi batas yang diizinkan.', code: 'VALIDATION_ERROR' }],
+    ['entity.verify.failed', { status: 403, error: 'Forbidden', message: 'Verifikasi isi permintaan gagal.', code: 'FORBIDDEN' }],
     ['request.aborted', { status: 400, error: 'Bad Request', message: 'Data permintaan tidak diterima lengkap.', code: 'VALIDATION_ERROR' }],
     ['request.size.invalid', { status: 400, error: 'Bad Request', message: 'Data permintaan tidak diterima lengkap.', code: 'VALIDATION_ERROR' }],
     ['charset.unsupported', { status: 415, error: 'Unsupported Media Type', message: 'Pengodean karakter data tidak didukung.', code: 'UNSUPPORTED_MEDIA_TYPE' }],
@@ -428,6 +525,19 @@ export function globalErrorHandler(err: Error, req: Request, res: Response, next
             error: bodyError.error,
             message: bodyError.message,
             code: bodyError.code,
+            requestId,
+        });
+        return;
+    }
+    if (err instanceof multer.MulterError) {
+        const isTooLarge = err.code === 'LIMIT_FILE_SIZE';
+        res.status(isTooLarge ? 413 : 400).json({
+            success: false,
+            error: isTooLarge ? 'Payload Too Large' : 'Bad Request',
+            message: isTooLarge
+                ? 'Ukuran berkas melebihi batas yang diizinkan.'
+                : 'Unggahan berkas tidak valid atau melebihi batas jumlah berkas.',
+            code: isTooLarge ? 'PAYLOAD_TOO_LARGE' : 'VALIDATION_ERROR',
             requestId,
         });
         return;

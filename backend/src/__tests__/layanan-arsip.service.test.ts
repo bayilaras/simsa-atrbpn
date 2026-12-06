@@ -165,9 +165,17 @@ describe('LayananArsipService', () => {
     });
 
     describe('delete', () => {
-        it('should delete service request', async () => {
+        it('should delete service request and consume returning row', async () => {
             enqueue([{ id: 'la-1' }]);
-            await expect(layananArsipService.delete('la-1', 'unit-1')).resolves.not.toThrow();
+            await expect(layananArsipService.delete('la-1', 'unit-1')).resolves.toBeUndefined();
+            expect(resultQueue).toHaveLength(0);
+        });
+
+        it('should throw NotFoundError when scoped service request does not exist', async () => {
+            enqueue([]);
+            await expect(layananArsipService.delete('la-missing', 'unit-1')).rejects.toMatchObject({
+                statusCode: 404,
+            });
         });
     });
 });

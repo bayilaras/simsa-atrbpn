@@ -202,7 +202,12 @@ process.once('message', async (message: unknown) => {
             if (which === 'stdout') stdout = value; else stderr = value;
         };
         child.stdout?.on('data', data => collect('stdout', data)); child.stderr?.on('data', data => collect('stderr', data));
-        child.once('error', () => { failure = true; failureReason ??= 'spawn_failure'; });
+        child.once('error', () => {
+            clearInterval(poll);
+            failure = true;
+            failureReason ??= 'spawn_failure';
+            void finish(null);
+        });
         child.once('close', async (code, signal) => {
             clearInterval(poll);
             // A short sigtool can close while its first /proc read is pending.

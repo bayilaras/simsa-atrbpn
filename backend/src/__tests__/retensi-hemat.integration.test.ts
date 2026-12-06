@@ -4,6 +4,7 @@ import { drizzle } from 'drizzle-orm/pglite';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as schema from '../db/schema';
 import { USER_ID, bootRangkaianDatabase, seedRangkaianFixture } from './helpers/rangkaian-pglite';
+import { jakartaDate } from '../utils/jakarta-date.js';
 
 const holder = vi.hoisted(() => ({ db: null as any }));
 vi.mock('../config/database', () => ({
@@ -25,8 +26,11 @@ const id = (n: number) => `6c000000-0000-4000-8000-${String(n).padStart(12, '0')
 const eventId = (n: number) => `6d000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const snapshotId = (n: number) => `6e000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 
-const hariIni = new Date().toISOString().slice(0, 10);
-const tanggal = (hari: number) => new Date(Date.now() + hari * 86_400_000).toISOString().slice(0, 10);
+const hariIni = jakartaDate();
+const tanggal = (hari: number) => {
+    const [year, month, day] = hariIni.split('-').map(Number);
+    return new Date(Date.UTC(year, month - 1, day + hari)).toISOString().slice(0, 10);
+};
 type Evaluasi = ReturnType<typeof archiveRuleAssignmentService.evaluateCanonicalRetention>;
 const evaluasi = (status: string, kode: string | null, kadaluarsa: string | null, lain: Partial<Evaluasi> = {}): Evaluasi => ({
     verified: true, blockReason: null, calculationEligible: true, calculationBlockReason: null,
@@ -93,7 +97,10 @@ beforeAll(async () => {
     }
     await database.exec('SET session_replication_role = origin; SET ROLE simsa_migrator;');
 }, 90_000);
-afterAll(async () => { await database?.close(); });
+afterAll(async () => {
+    spy.mockRestore();
+    await database?.close();
+});
 
 beforeEach(() => {
     barisSnapshot = 0;

@@ -1,6 +1,8 @@
 import { copy, del, get, head, list, put } from '@vercel/blob';
 import { Readable } from 'node:stream';
 import { buildBlobStorageConfig } from '../config/blob-storage.js';
+import { ServiceUnavailableError } from '../utils/errors.js';
+import { sanitizeUploadFileName } from '../utils/upload-security.js';
 import { createLogger } from '../utils/logger.js';
 import { isVercelBlobLocator, assertReservedBulkObjectName, assertBulkObjectLocator, describeLocatorForLog } from './locator.js';
 import type {
@@ -14,8 +16,29 @@ import type {
 
 const log = createLogger('VercelBlobAdapter');
 
-/** A delete is one small API call; anything slower is treated as unconfirmed. */
+/** Metadata/delete calls are small API calls; byte transfers get a 30s ceiling. */
+const BLOB_METADATA_TIMEOUT_MS = 15_000;
 const BLOB_DELETE_TIMEOUT_MS = 15_000;
+const BLOB_TRANSFER_TIMEOUT_MS = 30_000;
+
+async function withBlobAbortSignal<T>(
+    timeoutMs: number,
+    operation: string,
+    externalSignal: AbortSignal | undefined,
+    work: (signal: AbortSignal) => Promise<T>,
+): Promise<T> {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(new Error(`Vercel Blob ${operation} timed out`)), timeoutMs);
+    timer.unref?.();
+    const signal = externalSignal
+        ? AbortSignal.any([externalSignal, controller.signal])
+        : controller.signal;
+    try {
+        return await work(signal);
+    } finally {
+        clearTimeout(timer);
+    }
+}
 
 export class VercelBlobAdapter implements ObjectStorageAdapter {
     readonly provider = 'vercel-blob' as const;
@@ -36,19 +59,23 @@ export class VercelBlobAdapter implements ObjectStorageAdapter {
 
     async uploadFile(options: UploadFileOptions): Promise<StoredFile> {
         this.assertConfigured();
+        const safeFileName = sanitizeUploadFileName(options.fileName, 'dokumen.pdf');
         const pathname = options.reservedObjectName ? assertReservedBulkObjectName(options.reservedObjectName) : options.folder
-            ? `${options.folder}/${options.fileName}`
-            : `uploads/${options.fileName}`;
-        const blob = await put(pathname, options.buffer, {
-            access: 'private',
-            contentType: options.mimeType,
-            addRandomSuffix: !options.reservedObjectName,
-            allowOverwrite: false,
-        });
+            ? `${options.folder}/${safeFileName}`
+            : `uploads/${safeFileName}`;
+        const blob = await withBlobAbortSignal(BLOB_TRANSFER_TIMEOUT_MS, 'put', undefined, (abortSignal) =>
+            put(pathname, options.buffer, {
+                access: 'private',
+                contentType: options.mimeType,
+                addRandomSuffix: !options.reservedObjectName,
+                allowOverwrite: false,
+                abortSignal,
+            }),
+        );
         if (options.reservedObjectName) assertBulkObjectLocator(blob.url, options.reservedObjectName);
         return {
             id: blob.url,
-            name: options.fileName,
+            name: safeFileName,
             mimeType: options.mimeType,
             url: blob.url,
             downloadUrl: blob.downloadUrl,
@@ -60,7 +87,9 @@ export class VercelBlobAdapter implements ObjectStorageAdapter {
         this.assertConfigured();
         assertReservedBulkObjectName(objectName);
         try {
-            const metadata = await head(objectName);
+            const metadata = await withBlobAbortSignal(BLOB_METADATA_TIMEOUT_MS, 'head', undefined, (abortSignal) =>
+                head(objectName, { abortSignal }),
+            );
             assertBulkObjectLocator(metadata.url, objectName);
             return { id: metadata.url, url: metadata.url, downloadUrl: metadata.downloadUrl,
                 name: objectName.split('/').pop()!, mimeType: metadata.contentType, size: metadata.size };
@@ -75,14 +104,20 @@ export class VercelBlobAdapter implements ObjectStorageAdapter {
         if (!this.accepts(options.sourceUrl)) {
             throw new Error('Vercel Blob cannot server-side copy a non-Vercel locator');
         }
-        const pathname = `${options.folder}/${options.fileName}`;
-        const blob = await copy(options.sourceUrl, pathname, {
-            access: 'private',
-            contentType: options.mimeType,
-            addRandomSuffix: true,
-            allowOverwrite: false,
-        });
-        const metadata = await head(blob.url);
+        const safeFileName = sanitizeUploadFileName(options.fileName, 'dokumen.pdf');
+        const pathname = `${options.folder}/${safeFileName}`;
+        const blob = await withBlobAbortSignal(BLOB_TRANSFER_TIMEOUT_MS, 'copy', undefined, (abortSignal) =>
+            copy(options.sourceUrl, pathname, {
+                access: 'private',
+                contentType: options.mimeType,
+                addRandomSuffix: true,
+                allowOverwrite: false,
+                abortSignal,
+            }),
+        );
+        const metadata = await withBlobAbortSignal(BLOB_METADATA_TIMEOUT_MS, 'head', undefined, (abortSignal) =>
+            head(blob.url, { abortSignal }),
+        );
         return {
             id: blob.url,
             name: options.fileName,
@@ -94,10 +129,12 @@ export class VercelBlobAdapter implements ObjectStorageAdapter {
     }
 
     async getFile(locator: string, _options: GetFileOptions = {}): Promise<StoredFile | null> {
+        this.assertConfigured();
+        if (!this.accepts(locator)) throw new Error('Invalid Vercel Blob locator');
         try {
-            this.assertConfigured();
-            if (!this.accepts(locator)) throw new Error('Invalid Vercel Blob locator');
-            const metadata = await head(locator);
+            const metadata = await withBlobAbortSignal(BLOB_METADATA_TIMEOUT_MS, 'head', undefined, (abortSignal) =>
+                head(locator, { abortSignal }),
+            );
             return {
                 id: metadata.url,
                 name: metadata.pathname.split('/').pop() || 'unknown',
@@ -109,7 +146,7 @@ export class VercelBlobAdapter implements ObjectStorageAdapter {
         } catch (error) {
             if ((error as { name?: string }).name === 'BlobNotFoundError') return null;
             log.error({ err: error, object: describeLocatorForLog(locator) }, 'Failed to read Vercel Blob metadata');
-            return null;
+            throw new ServiceUnavailableError('Penyimpanan objek sementara tidak dapat dihubungi.');
         }
     }
 
@@ -135,6 +172,16 @@ export class VercelBlobAdapter implements ObjectStorageAdapter {
         locator: string,
         options: DownloadFileOptions = {},
     ): Promise<{ stream: Readable; mimeType: string; fileName: string } | null> {
+        const controller = new AbortController();
+        const timer = setTimeout(
+            () => controller.abort(new Error('Vercel Blob get timed out')),
+            BLOB_TRANSFER_TIMEOUT_MS,
+        );
+        timer.unref?.();
+        let timerOwnedByStream = false;
+        const signal = options.abortSignal
+            ? AbortSignal.any([options.abortSignal, controller.signal])
+            : controller.signal;
         try {
             this.assertConfigured();
             if (!this.accepts(locator)) throw new Error('Invalid Vercel Blob locator');
@@ -145,14 +192,35 @@ export class VercelBlobAdapter implements ObjectStorageAdapter {
             const result = await get(parsed.toString(), {
                 access,
                 useCache: false,
-                ...(options.abortSignal ? { abortSignal: options.abortSignal } : {}),
+                abortSignal: signal,
             });
             if (!result) return null;
             if (result.statusCode !== 200 || !result.stream) {
                 throw new Error('Blob returned an unexpected response without content');
             }
+            const stream = Readable.fromWeb(result.stream as any);
+            const clearTimer = () => clearTimeout(timer);
+            const onAbort = () => {
+                clearTimer();
+                if (!stream.destroyed) {
+                    stream.destroy(signal.reason instanceof Error ? signal.reason : new Error('Vercel Blob get aborted'));
+                }
+            };
+            if (signal.aborted) {
+                onAbort();
+            } else {
+                signal.addEventListener('abort', onAbort, { once: true });
+                const detach = () => {
+                    clearTimer();
+                    signal.removeEventListener('abort', onAbort);
+                };
+                stream.once('close', detach);
+                stream.once('end', detach);
+                stream.once('error', detach);
+                timerOwnedByStream = true;
+            }
             return {
-                stream: Readable.fromWeb(result.stream as any),
+                stream,
                 mimeType: result.blob.contentType || 'application/octet-stream',
                 fileName: result.blob.pathname.split('/').pop() || 'download',
             };
@@ -161,6 +229,8 @@ export class VercelBlobAdapter implements ObjectStorageAdapter {
             log.error({ err: error, object: describeLocatorForLog(locator) }, 'Failed to download Vercel Blob object');
             if (options.throwOnError) throw error;
             return null;
+        } finally {
+            if (!timerOwnedByStream) clearTimeout(timer);
         }
     }
 
@@ -169,11 +239,9 @@ export class VercelBlobAdapter implements ObjectStorageAdapter {
         options: { abortSignal?: AbortSignal } = {},
     ): Promise<StoredFile[]> {
         this.assertConfigured();
-        const result = await list({
-            prefix,
-            limit: 100,
-            ...(options.abortSignal ? { abortSignal: options.abortSignal } : {}),
-        });
+        const result = await withBlobAbortSignal(BLOB_METADATA_TIMEOUT_MS, 'list', options.abortSignal, (abortSignal) =>
+            list({ prefix, limit: 100, abortSignal }),
+        );
         return result.blobs.map(blob => ({
             id: blob.url,
             name: blob.pathname.split('/').pop() || 'unknown',

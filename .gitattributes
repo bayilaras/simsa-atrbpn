@@ -2,3 +2,11 @@ backend/src/db/migrations/*.sql text eol=lf
 backend/src/db/grants/*.sql text eol=lf
 backend/scripts/*.mjs text eol=lf
 .github/keys/*.asc text eol=lf
+*.ts text eol=lf
+*.js text eol=lf
+*.jsx text eol=lf
+*.mjs text eol=lf
+*.json text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+

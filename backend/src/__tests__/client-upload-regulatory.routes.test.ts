@@ -61,6 +61,7 @@ vi.mock('../services/arsip-attachment-upload.service.js', () => ({
 }));
 
 vi.mock('../middlewares/rate-limiter.middleware.js', () => ({
+    sensitiveLimiter: (_req: any, _res: any, next: any) => next(),
     uploadLimiter: (_req: any, res: any, next: any) => {
         state.limiterCalls += 1;
         if (state.rejectLimiter) return res.status(429).json({ error: 'limited' });

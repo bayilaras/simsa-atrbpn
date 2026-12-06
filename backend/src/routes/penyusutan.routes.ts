@@ -2,23 +2,38 @@ import { Router, Response } from 'express';
 import multer from 'multer';
 import { z } from 'zod';
 import { authMiddleware, AuthRequest } from '../middlewares/auth.middleware';
-import { canWriteMiddleware } from '../middlewares/role.middleware';
+import { canWriteMiddleware, permissionMiddleware } from '../middlewares/role.middleware';
 import { canAccessUnit, Role } from '../config/permissions';
 import { penyusutanService } from '../services/penyusutan.service';
 import type { DispositionActor } from '../services/penyusutan-authority';
-import { validateBody, uuidParamValidator } from '../middlewares/validate.middleware';
+import { validateBody, validateQuery, uuidParamValidator } from '../middlewares/validate.middleware';
 import { createPenyusutanSchema, removePenyusutanItemsSchema } from '../validators/schemas';
+import { daftarQuerySchema } from '../validators/daftar-query.schemas.js';
 import { advancePenyusutanSchema, recoverInactiveTransferSchema } from '../validators/penyusutan-evidence.schemas';
-import { sensitiveLimiter, uploadLimiter } from '../middlewares/rate-limiter.middleware';
+import { exportLimiter, sensitiveLimiter, uploadLimiter } from '../middlewares/rate-limiter.middleware';
 import { printTemplateService } from '../services/print-template.service';
+import { auditExport } from '../services/export-audit';
+import { contentDisposition } from '../utils/content-disposition.js';
+import { scheduleMalwareScanWake } from '../services/malware-scan-dispatch.service.js';
+import { assertExecutionEvidenceUpload } from '../config/archive-upload.js';
 import { resolveEffectiveUnitKerjaId, resolveUnitKerjaId } from '../utils/resolve-unit-kerja';
 import { allowedSecurityClassifications } from '../services/record-access.service.js';
 import { LEGACY_PERMANENT_TRANSFER_READ_ONLY_MESSAGE } from '../utils/permanent-transfer-policy';
 import { sanitizeMultipartInput } from '../middlewares/sanitize.middleware.js';
+import { boundedMulterLimits } from '../utils/upload-security.js';
 
 const router = Router();
-const evidenceUpload = multer({ storage: multer.memoryStorage(),
-    limits: { fileSize: 10 * 1024 * 1024, files: 1, fields: 2 },
+const EVIDENCE_ALLOWED_MIMES = new Set(['application/pdf', 'image/jpeg', 'image/png']);
+const evidenceUpload = multer({
+    storage: multer.memoryStorage(),
+    limits: boundedMulterLimits({ fileSize: 10 * 1024 * 1024, files: 1, fields: 2, fieldSize: 4 * 1024 }),
+    fileFilter: (_req, file, cb) => {
+        if (!EVIDENCE_ALLOWED_MIMES.has(file.mimetype)) {
+            cb(null, false);
+            return;
+        }
+        cb(null, true);
+    },
 });
 
 router.use(authMiddleware);
@@ -52,18 +67,23 @@ function dispositionActor(req: AuthRequest): DispositionActor | undefined {
 // ==================== PRINT TEMPLATES ====================
 
 // GET /api/penyusutan/print/daftar-arsip-aktif - Formulir 4
-router.get('/print/daftar-arsip-aktif', async (req: AuthRequest, res, next) => {
+router.get('/print/daftar-arsip-aktif', exportLimiter, permissionMiddleware('arsip', 'export'), async (req: AuthRequest, res, next) => {
     try {
         const unitKerjaId = requireConcreteUnitScope(req, res);
-        const { tahun } = req.query;
+        const rawTahun = req.query.tahun;
+        const tahun = rawTahun !== undefined && rawTahun !== '' ? Number(rawTahun) : undefined;
+        if (tahun !== undefined && (!Number.isInteger(tahun) || tahun < 1900 || tahun > 2100)) {
+            return res.status(400).json({ error: 'Parameter tahun tidak valid.' });
+        }
         if (!unitKerjaId) return;
         const pdf = await printTemplateService.generateDaftarArsipAktif(
             unitKerjaId,
-            tahun ? Number(tahun) : undefined,
+            tahun,
             allowedSecurityClassifications(req.user),
         );
+        await auditExport(req, { source: 'penyusutan', type: 'arsip', format: 'pdf', formulirType: 'formulir4', filters: { unitKerjaId, tahun } });
         res.setHeader('Content-Type', 'application/pdf');
-        res.setHeader('Content-Disposition', `inline; filename=daftar-arsip-aktif-${unitKerjaId}.pdf`);
+        res.setHeader('Content-Disposition', contentDisposition('inline', `daftar-arsip-aktif-${unitKerjaId}.pdf`, 'daftar-arsip-aktif.pdf'));
         res.send(pdf);
     } catch (error) {
         next(error);
@@ -71,18 +91,23 @@ router.get('/print/daftar-arsip-aktif', async (req: AuthRequest, res, next) => {
 });
 
 // GET /api/penyusutan/print/daftar-arsip-inaktif - Formulir 6
-router.get('/print/daftar-arsip-inaktif', async (req: AuthRequest, res, next) => {
+router.get('/print/daftar-arsip-inaktif', exportLimiter, permissionMiddleware('arsip', 'export'), async (req: AuthRequest, res, next) => {
     try {
         const unitKerjaId = requireConcreteUnitScope(req, res);
-        const { tahun } = req.query;
+        const rawTahun = req.query.tahun;
+        const tahun = rawTahun !== undefined && rawTahun !== '' ? Number(rawTahun) : undefined;
+        if (tahun !== undefined && (!Number.isInteger(tahun) || tahun < 1900 || tahun > 2100)) {
+            return res.status(400).json({ error: 'Parameter tahun tidak valid.' });
+        }
         if (!unitKerjaId) return;
         const pdf = await printTemplateService.generateDaftarArsipInaktif(
             unitKerjaId,
-            tahun ? Number(tahun) : undefined,
+            tahun,
             allowedSecurityClassifications(req.user),
         );
+        await auditExport(req, { source: 'penyusutan', type: 'arsip', format: 'pdf', formulirType: 'formulir6', filters: { unitKerjaId, tahun } });
         res.setHeader('Content-Type', 'application/pdf');
-        res.setHeader('Content-Disposition', `inline; filename=daftar-arsip-inaktif-${unitKerjaId}.pdf`);
+        res.setHeader('Content-Disposition', contentDisposition('inline', `daftar-arsip-inaktif-${unitKerjaId}.pdf`, 'daftar-arsip-inaktif.pdf'));
         res.send(pdf);
     } catch (error) {
         next(error);
@@ -114,7 +139,7 @@ router.get('/candidates', async (req: AuthRequest, res, next) => {
 // ==================== BATCH CRUD ====================
 
 // GET /api/penyusutan - List batches
-router.get('/', async (req: AuthRequest, res, next) => {
+router.get('/', validateQuery(daftarQuerySchema), async (req: AuthRequest, res, next) => {
     try {
         const unitKerjaId = requireConcreteUnitScope(req, res);
         const { jenisPenyusutan, status, page, limit } = req.query;
@@ -155,7 +180,7 @@ router.get('/:id', async (req: AuthRequest, res, next) => {
 // POST /api/penyusutan - Create new batch
 router.post('/', canWriteMiddleware(), sensitiveLimiter, validateBody(createPenyusutanSchema), async (req: AuthRequest, res, next) => {
     try {
-        const { jenisPenyusutan, nomorBA, keterangan, arsipIds } = req.body;
+        const { jenisPenyusutan, keterangan, arsipIds } = req.body;
         if (jenisPenyusutan === 'penyerahan') {
             return res.status(409).json({ error: LEGACY_PERMANENT_TRANSFER_READ_ONLY_MESSAGE });
         }
@@ -178,7 +203,6 @@ router.post('/', canWriteMiddleware(), sensitiveLimiter, validateBody(createPeny
         const result = await penyusutanService.create({
             unitKerjaId,
             jenisPenyusutan,
-            nomorBA,
             keterangan,
             arsipIds,
             createdBy: req.user?.id,
@@ -235,18 +259,67 @@ router.post('/:id/evidence', canWriteMiddleware(), uploadLimiter, (req: AuthRequ
         if (!unitKerjaId || !req.user) return;
         const archiveId = z.string().uuid().safeParse(req.body.arsipId);
         const file = req.file;
-        const validPdf = file?.mimetype === 'application/pdf' && file.buffer.subarray(0, 4).toString('latin1') === '%PDF';
-        const validJpeg = file?.mimetype === 'image/jpeg' && file.buffer.subarray(0, 3).equals(Buffer.from([0xff, 0xd8, 0xff]));
-        const validPng = file?.mimetype === 'image/png' && file.buffer.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
-        if (!archiveId.success || !file || !(validPdf || validJpeg || validPng)) {
+        if (!archiveId.success || !file) {
+            return res.status(400).json({ error: 'Pilih arsip dan unggah bukti PDF, JPEG, atau PNG yang valid (maksimal 10 MB).' });
+        }
+        try {
+            assertExecutionEvidenceUpload(file.originalname, file.mimetype, file.buffer.length, file.buffer);
+        } catch {
             return res.status(400).json({ error: 'Pilih arsip dan unggah bukti PDF, JPEG, atau PNG yang valid (maksimal 10 MB).' });
         }
         const attachment = await penyusutanService.uploadExecutionEvidence(String(req.params.id), archiveId.data, file, {
             ...req.user, unitKerjaId: req.user.unitKerjaId || '', ipAddress: req.ip,
         }, unitKerjaId, allowedSecurityClassifications(req.user));
+        scheduleMalwareScanWake();
         res.status(201).json({ success: true, data: { id: attachment.id, fileName: attachment.fileName,
             malwareScanStatus: attachment.malwareScanStatus, integrityStatus: attachment.integrityStatus },
             message: 'Bukti masuk karantina dan dapat dipilih setelah pemeriksaan malware serta integritas selesai.' });
+    } catch (error) {
+        next(error);
+    }
+});
+
+const evidenceBlobSchema = z.object({
+    arsipId: z.string().uuid(),
+    blobUrl: z.string().trim().url().max(2048),
+    fileName: z.string()
+        .trim()
+        .min(1)
+        .max(200)
+        .regex(/\.(?:pdf|jpe?g|png)$/i, 'Bukti harus berformat PDF, JPEG, atau PNG.')
+        .refine(
+            (value) => !value.includes('..') && !/[\\/\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/.test(value),
+            'Nama berkas bukti tidak valid.',
+        ),
+}).strict();
+
+router.post('/:id/evidence-blob', canWriteMiddleware(), uploadLimiter, (req: AuthRequest, res, next) => {
+    if (req.user?.role !== 'super_admin') return res.status(403).json({ error: 'Akses pencatat pelaksanaan diperlukan.' });
+    next();
+}, validateBody(evidenceBlobSchema), async (req: AuthRequest, res, next) => {
+    try {
+        const unitKerjaId = requireConcreteUnitScope(req, res);
+        if (!unitKerjaId || !req.user) return;
+        const { arsipId, blobUrl, fileName } = req.body;
+        const attachment = await penyusutanService.uploadExecutionEvidenceFromBlob(
+            String(req.params.id),
+            arsipId,
+            { blobUrl, fileName },
+            { ...req.user, unitKerjaId: req.user.unitKerjaId || '', ipAddress: req.ip },
+            unitKerjaId,
+            allowedSecurityClassifications(req.user),
+        );
+        scheduleMalwareScanWake();
+        res.status(201).json({
+            success: true,
+            data: {
+                id: attachment.id,
+                fileName: attachment.fileName,
+                malwareScanStatus: attachment.malwareScanStatus,
+                integrityStatus: attachment.integrityStatus,
+            },
+            message: 'Bukti masuk karantina dan dapat dipilih setelah pemeriksaan malware serta integritas selesai.',
+        });
     } catch (error) {
         next(error);
     }
@@ -267,7 +340,7 @@ router.post('/:id/recover-transfer', canWriteMiddleware(), sensitiveLimiter, val
     });
 
 // POST /api/penyusutan/:id/items - Add items to batch
-router.post('/:id/items', canWriteMiddleware(), async (req: AuthRequest, res, next) => {
+router.post('/:id/items', canWriteMiddleware(), sensitiveLimiter, validateBody(removePenyusutanItemsSchema), async (req: AuthRequest, res, next) => {
     try {
         const { arsipIds } = req.body;
         if (!arsipIds || !Array.isArray(arsipIds)) {
@@ -304,6 +377,7 @@ router.delete('/:id/items', canWriteMiddleware(), sensitiveLimiter, validateBody
             unitKerjaId,
             allowedSecurityClassifications(req.user),
             { userId: req.user?.id, userEmail: req.user?.email, ipAddress: req.ip },
+            dispositionActor(req),
         );
         res.json({ success: true, ...result });
     } catch (error) {
@@ -321,6 +395,7 @@ router.delete('/:id', canWriteMiddleware(), sensitiveLimiter, async (req: AuthRe
             unitKerjaId,
             allowedSecurityClassifications(req.user),
             { userId: req.user?.id, userEmail: req.user?.email, ipAddress: req.ip },
+            dispositionActor(req),
         );
         res.json({ success: true, ...result });
     } catch (error) {
@@ -330,12 +405,32 @@ router.delete('/:id', canWriteMiddleware(), sensitiveLimiter, async (req: AuthRe
 
 // ==================== BATCH PRINT TEMPLATES ====================
 
-router.use('/:id/print', (req: AuthRequest, res, next) => {
+router.use('/:id/print', exportLimiter, permissionMiddleware('arsip', 'export'), (req: AuthRequest, res, next) => {
     const unitKerjaId = requireConcreteUnitScope(req, res);
     if (!unitKerjaId) return;
     res.locals.unitKerjaId = unitKerjaId;
     next();
 });
+
+async function sendBatchPrintPdf(
+    req: AuthRequest,
+    res: Response,
+    formulirType: string,
+    fileName: string,
+    fallbackName: string,
+    pdf: Buffer,
+) {
+    await auditExport(req, {
+        source: 'penyusutan',
+        type: 'arsip',
+        format: 'pdf',
+        formulirType,
+        filters: { batchId: String(req.params.id), unitKerjaId: res.locals.unitKerjaId },
+    });
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', contentDisposition('inline', fileName, fallbackName));
+    res.send(pdf);
+}
 
 // GET /api/penyusutan/:id/print/usul-musnah - Formulir 16
 router.get('/:id/print/usul-musnah', async (req: AuthRequest, res, next) => {
@@ -346,9 +441,7 @@ router.get('/:id/print/usul-musnah', async (req: AuthRequest, res, next) => {
             res.locals.unitKerjaId,
             allowedSecurityClassifications(req.user),
         );
-        res.setHeader('Content-Type', 'application/pdf');
-        res.setHeader('Content-Disposition', `inline; filename=usul-musnah-${id}.pdf`);
-        res.send(pdf);
+        await sendBatchPrintPdf(req, res, 'usul-musnah', `usul-musnah-${id}.pdf`, 'usul-musnah.pdf', pdf);
     } catch (error) {
         next(error);
     }
@@ -363,9 +456,7 @@ router.get('/:id/print/usul-pindah', async (req: AuthRequest, res, next) => {
             res.locals.unitKerjaId,
             allowedSecurityClassifications(req.user),
         );
-        res.setHeader('Content-Type', 'application/pdf');
-        res.setHeader('Content-Disposition', `inline; filename=usul-pindah-${id}.pdf`);
-        res.send(pdf);
+        await sendBatchPrintPdf(req, res, 'usul-pindah', `usul-pindah-${id}.pdf`, 'usul-pindah.pdf', pdf);
     } catch (error) {
         next(error);
     }
@@ -380,9 +471,7 @@ router.get('/:id/print/usul-serah', async (req: AuthRequest, res, next) => {
             res.locals.unitKerjaId,
             allowedSecurityClassifications(req.user),
         );
-        res.setHeader('Content-Type', 'application/pdf');
-        res.setHeader('Content-Disposition', `inline; filename=usul-serah-${id}.pdf`);
-        res.send(pdf);
+        await sendBatchPrintPdf(req, res, 'usul-serah', `usul-serah-${id}.pdf`, 'usul-serah.pdf', pdf);
     } catch (error) {
         next(error);
     }
@@ -397,9 +486,7 @@ router.get('/:id/print/berita-acara', async (req: AuthRequest, res, next) => {
             res.locals.unitKerjaId,
             allowedSecurityClassifications(req.user),
         );
-        res.setHeader('Content-Type', 'application/pdf');
-        res.setHeader('Content-Disposition', `inline; filename=berita-acara-${id}.pdf`);
-        res.send(pdf);
+        await sendBatchPrintPdf(req, res, 'berita-acara', `berita-acara-${id}.pdf`, 'berita-acara.pdf', pdf);
     } catch (error) {
         next(error);
     }
@@ -414,9 +501,7 @@ router.get('/:id/print/berita-acara-pemindahan', async (req: AuthRequest, res, n
             res.locals.unitKerjaId,
             allowedSecurityClassifications(req.user),
         );
-        res.setHeader('Content-Type', 'application/pdf');
-        res.setHeader('Content-Disposition', `inline; filename=ba-pemindahan-${id}.pdf`);
-        res.send(pdf);
+        await sendBatchPrintPdf(req, res, 'berita-acara-pemindahan', `ba-pemindahan-${id}.pdf`, 'ba-pemindahan.pdf', pdf);
     } catch (error) {
         next(error);
     }
@@ -431,9 +516,7 @@ router.get('/:id/print/berita-acara-pemusnahan', async (req: AuthRequest, res, n
             res.locals.unitKerjaId,
             allowedSecurityClassifications(req.user),
         );
-        res.setHeader('Content-Type', 'application/pdf');
-        res.setHeader('Content-Disposition', `inline; filename=ba-pemusnahan-${id}.pdf`);
-        res.send(pdf);
+        await sendBatchPrintPdf(req, res, 'berita-acara-pemusnahan', `ba-pemusnahan-${id}.pdf`, 'ba-pemusnahan.pdf', pdf);
     } catch (error) {
         next(error);
     }
@@ -448,9 +531,7 @@ router.get('/:id/print/berita-acara-alih-media', async (req: AuthRequest, res, n
             res.locals.unitKerjaId,
             allowedSecurityClassifications(req.user),
         );
-        res.setHeader('Content-Type', 'application/pdf');
-        res.setHeader('Content-Disposition', `inline; filename=ba-alih-media-${id}.pdf`);
-        res.send(pdf);
+        await sendBatchPrintPdf(req, res, 'berita-acara-alih-media', `ba-alih-media-${id}.pdf`, 'ba-alih-media.pdf', pdf);
     } catch (error) {
         next(error);
     }
@@ -465,9 +546,7 @@ router.get('/:id/print/berita-acara-penyerahan', async (req: AuthRequest, res, n
             res.locals.unitKerjaId,
             allowedSecurityClassifications(req.user),
         );
-        res.setHeader('Content-Type', 'application/pdf');
-        res.setHeader('Content-Disposition', `inline; filename=ba-penyerahan-${id}.pdf`);
-        res.send(pdf);
+        await sendBatchPrintPdf(req, res, 'berita-acara-penyerahan', `ba-penyerahan-${id}.pdf`, 'ba-penyerahan.pdf', pdf);
     } catch (error) {
         next(error);
     }
@@ -482,9 +561,7 @@ router.get('/:id/print/surat-permohonan-penyerahan', async (req: AuthRequest, re
             res.locals.unitKerjaId,
             allowedSecurityClassifications(req.user),
         );
-        res.setHeader('Content-Type', 'application/pdf');
-        res.setHeader('Content-Disposition', `inline; filename=surat-permohonan-${id}.pdf`);
-        res.send(pdf);
+        await sendBatchPrintPdf(req, res, 'surat-permohonan-penyerahan', `surat-permohonan-${id}.pdf`, 'surat-permohonan.pdf', pdf);
     } catch (error) {
         next(error);
     }

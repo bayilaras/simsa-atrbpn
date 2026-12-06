@@ -1,6 +1,9 @@
 import { useCallback, useState } from 'react';
 import { usePaginatedResource } from '@/hooks/use-paginated-resource';
+import { useDebouncedValue } from '@/hooks/use-debounced-value';
+import { GagalMuatDaftar } from '@/components/GagalMuatDaftar';
 import { ResourcePagination } from '@/components/ResourcePagination';
+import { TableSkeleton } from '@/components/skeletons';
 import { CloudCog, RefreshCw, RotateCcw, Send } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -38,7 +41,11 @@ const STATUS = {
 };
 
 function formatDate(value) {
-    return value ? new Date(value).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' }) : '—';
+    if (!value) return '—';
+    const parsed = new Date(value);
+    return Number.isNaN(parsed.getTime())
+        ? '—'
+        : parsed.toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' });
 }
 
 export default function SrikandiIntegration() {
@@ -48,22 +55,24 @@ export default function SrikandiIntegration() {
     const [workingId, setWorkingId] = useState(null);
     const [statusFilter, setStatusFilter] = useState('all');
     const [unitKerjaId, setUnitKerjaId] = useState(resolveEffectiveUnitKerjaId(user));
+    const debouncedUnitKerjaId = useDebouncedValue(unitKerjaId, 350);
     const [retryItem, setRetryItem] = useState(null);
     const [retryReason, setRetryReason] = useState('');
 
     const fetchPage = useCallback(async ({ page, limit }) => {
         const params = { page, limit };
         if (statusFilter !== 'all') params.status = statusFilter;
-        if (unitKerjaId) params.unitKerjaId = unitKerjaId;
+        if (debouncedUnitKerjaId) params.unitKerjaId = debouncedUnitKerjaId;
         const [statusResponse, outboxResponse] = await Promise.all([
             srikandiService.status(),
             srikandiService.list(params),
         ]);
         return { ...outboxResponse, configuration: statusResponse.data };
-    }, [statusFilter, unitKerjaId]);
-    const outbox = usePaginatedResource(fetchPage, { queryKey: JSON.stringify([user?.id, statusFilter, unitKerjaId]) });
+    }, [statusFilter, debouncedUnitKerjaId]);
+    const outbox = usePaginatedResource(fetchPage, { queryKey: JSON.stringify([user?.id, statusFilter, debouncedUnitKerjaId]) });
     const { rows, loading, reload: load } = outbox;
     const configuration = outbox.response?.configuration;
+    const configUnavailable = Boolean(outbox.error) && !configuration;
 
     const dispatch = async (item) => {
         try {
@@ -129,7 +138,7 @@ export default function SrikandiIntegration() {
                     <h1 className="flex items-center gap-2 text-2xl font-bold"><CloudCog className="h-6 w-6 text-primary" /> Integrasi SRIKANDI</h1>
                     <p className="mt-1 text-muted-foreground">Outbox, retry, dead-letter, dan bukti pengakuan resmi.</p>
                 </div>
-                <div className="flex gap-2">
+                <div className="flex flex-wrap gap-2">
                     <Button variant="outline" onClick={load} disabled={loading}><RefreshCw className="mr-2 h-4 w-4" /> Muat ulang</Button>
                     <Button onClick={dispatchDue} disabled={!configuration?.ready || workingId === 'bulk'}><Send className="mr-2 h-4 w-4" /> Proses 1 pesan</Button>
                 </div>
@@ -152,7 +161,9 @@ export default function SrikandiIntegration() {
                     ].map(([label, value]) => (
                         <div key={label} className="rounded-lg border p-3">
                             <div className="text-sm text-muted-foreground">{label}</div>
-                            <Badge className={value ? 'mt-2 bg-emerald-100 text-emerald-800' : 'mt-2 bg-slate-100 text-slate-700'}>{value ? 'Ya' : 'Belum'}</Badge>
+                            <Badge variant={configUnavailable ? 'outline' : value ? 'success' : 'muted'} className="mt-2">
+                                {configUnavailable ? 'Tidak diketahui' : value ? 'Ya' : 'Belum'}
+                            </Badge>
                         </div>
                     ))}
                 </CardContent>
@@ -163,7 +174,7 @@ export default function SrikandiIntegration() {
                     <CardTitle>Outbox sinkronisasi</CardTitle>
                     <CardDescription>HTTP 2xx tidak ditampilkan sebagai sukses tanpa ACK dan ID resmi sesuai kontrak.</CardDescription>
                     <div className="flex flex-col gap-3 pt-3 sm:flex-row">
-                        {isSuperAdmin && <Input aria-label="Unit kerja outbox" value={unitKerjaId} onChange={(event) => setUnitKerjaId(event.target.value.trim())} placeholder="Filter/unit kerja untuk bulk dispatch" className="sm:max-w-xs" />}
+                        {isSuperAdmin && <Input aria-label="Unit kerja outbox" value={unitKerjaId} maxLength={50} onChange={(event) => setUnitKerjaId(event.target.value.trim())} placeholder="Filter/unit kerja untuk bulk dispatch" className="sm:max-w-xs" />}
                         <Select value={statusFilter} onValueChange={setStatusFilter}>
                             <SelectTrigger aria-label="Status outbox" className="sm:w-56"><SelectValue /></SelectTrigger>
                             <SelectContent>
@@ -174,44 +185,50 @@ export default function SrikandiIntegration() {
                     </div>
                 </CardHeader>
                 <CardContent>
-                    {!rows.length ? (
-                        <div className="py-10 text-center text-sm text-muted-foreground">{loading ? 'Memuat outbox…' : outbox.error ? '' : 'Belum ada pesan pada cakupan ini.'}</div>
+                    {loading && !rows.length ? (
+                        <TableSkeleton rows={4} columns={6} />
+                    ) : outbox.error && !rows.length ? (
+                        <GagalMuatDaftar judul="Outbox SRIKANDI gagal dimuat" onCobaLagi={load} />
+                    ) : !rows.length ? (
+                        <div className="py-10 text-center text-sm text-muted-foreground">Belum ada pesan pada cakupan ini.</div>
                     ) : (
-                        <div className="overflow-x-auto">
-                            <Table>
-                                <TableHeader><TableRow><TableHead>Waktu / unit</TableHead><TableHead>Peristiwa</TableHead><TableHead>Status</TableHead><TableHead>Percobaan</TableHead><TableHead>Respons</TableHead><TableHead className="text-right">Tindakan</TableHead></TableRow></TableHeader>
-                                <TableBody>
-                                    {rows.map((item) => {
-                                        const status = STATUS[item.status] || [item.status, ''];
-                                        return (
-                                            <TableRow key={item.id}>
-                                                <TableCell><div>{formatDate(item.createdAt)}</div><div className="text-xs text-muted-foreground">{item.unitKerjaId}</div></TableCell>
-                                                <TableCell><div className="font-medium">{item.eventType}</div><div className="max-w-56 truncate font-mono text-xs text-muted-foreground" title={item.sourceEntityId}>{item.sourceEntityType}:{item.sourceEntityId}</div></TableCell>
-                                                <TableCell><Badge className={status[1]}>{status[0]}</Badge><div className="mt-1 text-xs text-muted-foreground">Berikutnya: {formatDate(item.nextAttemptAt)}</div></TableCell>
-                                                <TableCell>{item.attemptCount}/{item.maxAttempts}</TableCell>
-                                                <TableCell className="max-w-64"><div className="truncate text-sm" title={item.lastError || item.remoteId || ''}>{item.remoteId ? `ID: ${item.remoteId}` : item.lastError || 'Belum ada respons resmi'}</div></TableCell>
-                                                <TableCell className="text-right">
-                                                    <div className="flex justify-end gap-2">
-                                                        {['pending', 'retry_scheduled'].includes(item.status) && <Button size="sm" variant="outline" disabled={!configuration?.ready || workingId === item.id} onClick={() => dispatch(item)}><Send className="mr-1 h-3.5 w-3.5" /> Kirim</Button>}
-                                                        {item.status === 'dead_letter' && <Button size="sm" variant="outline" disabled={workingId === item.id} onClick={() => setRetryItem(item)}><RotateCcw className="mr-1 h-3.5 w-3.5" /> Kirim Ulang</Button>}
-                                                    </div>
-                                                </TableCell>
-                                            </TableRow>
-                                        );
-                                    })}
-                                </TableBody>
-                            </Table>
-                        </div>
+                        <Table responsive>
+                            <TableHeader><TableRow><TableHead>Waktu / unit</TableHead><TableHead>Peristiwa</TableHead><TableHead>Status</TableHead><TableHead>Percobaan</TableHead><TableHead>Respons</TableHead><TableHead className="text-right">Tindakan</TableHead></TableRow></TableHeader>
+                            <TableBody>
+                                {rows.map((item) => {
+                                    const status = STATUS[item.status] || [item.status, ''];
+                                    return (
+                                        <TableRow key={item.id}>
+                                            <TableCell data-label="Waktu / unit"><div>{formatDate(item.createdAt)}</div><div className="text-xs text-muted-foreground">{item.unitKerjaId}</div></TableCell>
+                                            <TableCell data-label="Peristiwa"><div className="font-medium">{item.eventType}</div><div className="max-w-56 truncate font-mono text-xs text-muted-foreground" title={item.sourceEntityId}>{item.sourceEntityType}:{item.sourceEntityId}</div></TableCell>
+                                            <TableCell data-label="Status"><Badge className={status[1]}>{status[0]}</Badge><div className="mt-1 text-xs text-muted-foreground">Berikutnya: {formatDate(item.nextAttemptAt)}</div></TableCell>
+                                            <TableCell data-label="Percobaan">{item.attemptCount}/{item.maxAttempts}</TableCell>
+                                            <TableCell data-label="Respons" className="max-w-64"><div className="truncate text-sm" title={item.lastError || item.remoteId || ''}>{item.remoteId ? `ID: ${item.remoteId}` : item.lastError || 'Belum ada respons resmi'}</div></TableCell>
+                                            <TableCell data-label="Tindakan" className="text-right">
+                                                <div className="flex flex-wrap justify-end gap-2">
+                                                    {['pending', 'retry_scheduled'].includes(item.status) && <Button size="sm" variant="outline" disabled={!configuration?.ready || workingId === item.id} onClick={() => dispatch(item)}><Send className="mr-1 h-3.5 w-3.5" /> Kirim</Button>}
+                                                    {item.status === 'dead_letter' && <Button size="sm" variant="outline" disabled={workingId === item.id} onClick={() => { setRetryReason(''); setRetryItem(item); }}><RotateCcw className="mr-1 h-3.5 w-3.5" /> Kirim Ulang</Button>}
+                                                </div>
+                                            </TableCell>
+                                        </TableRow>
+                                    );
+                                })}
+                            </TableBody>
+                        </Table>
                     )}
-                    <ResourcePagination resource={outbox} label="outbox SRIKANDI" />
+                    <ResourcePagination
+                        resource={outbox}
+                        label="outbox SRIKANDI"
+                        hideErrorAlert={Boolean(outbox.error && !rows.length)}
+                    />
                 </CardContent>
             </Card>
 
-            <Dialog open={Boolean(retryItem)} onOpenChange={(open) => !open && setRetryItem(null)}>
+            <Dialog open={Boolean(retryItem)} onOpenChange={(open) => { if (!workingId && !open) { setRetryItem(null); setRetryReason(''); } }}>
                 <DialogContent>
                     <DialogHeader><DialogTitle>Jadwalkan ulang pesan</DialogTitle><DialogDescription>Alasan operasional disimpan pada audit append-only. Pengiriman ulang belum berarti tersinkron.</DialogDescription></DialogHeader>
-                    <div className="space-y-2"><Label htmlFor="srikandi-alasan-retry">Alasan retry</Label><Textarea id="srikandi-alasan-retry" rows={4} value={retryReason} onChange={(event) => setRetryReason(event.target.value)} placeholder="Minimal 10 karakter." /></div>
-                    <DialogFooter><Button variant="outline" onClick={() => setRetryItem(null)}>Batal</Button><Button disabled={retryReason.trim().length < 10 || Boolean(workingId)} onClick={retry}>Jadwalkan retry</Button></DialogFooter>
+                    <div className="space-y-2"><Label htmlFor="srikandi-alasan-retry">Alasan retry</Label><Textarea id="srikandi-alasan-retry" rows={4} maxLength={1000} value={retryReason} onChange={(event) => setRetryReason(event.target.value)} placeholder="Minimal 10 karakter." /></div>
+                    <DialogFooter><Button variant="outline" disabled={Boolean(workingId)} onClick={() => { setRetryItem(null); setRetryReason(''); }}>Batal</Button><Button disabled={retryReason.trim().length < 10 || Boolean(workingId)} onClick={retry}>Jadwalkan retry</Button></DialogFooter>
                 </DialogContent>
             </Dialog>
         </div>

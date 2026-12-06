@@ -32,11 +32,17 @@ import { denganRetryDeadlock } from '../utils/deadlock-retry.js';
 import { pastikanBelumBerubah } from '../utils/versi-rekaman.js';
 import type { TindakLanjutInput } from '../validators/schemas.js';
 import { afterSuratKeluarChanged, afterSuratKeluarInsert } from './rangkaian/tindak-lanjut.hook.js';
-import type { RecordUser } from './record-access.service.js';
+import {
+    guardSuratKeluarMutation,
+    identitasSuratKeluarDikunciBerkas,
+    recordSuratKeluarMutationAudit,
+} from './rangkaian/surat-keluar-mutation.guard.js';
+import { ALASAN_NOMOR_PINDAH_TAHUN, kunciTemplatBilaPindahTahun, pindahUrutanTahun, tentukanNomorUrut } from './surat-nomor-urut.js';
+import recordAccessService, { readRefKey, type RecordUser } from './record-access.service.js';
 import { resolveKonteksBaca, visibleSql, type KonteksBaca } from './access/visibility-spec.js';
+import { ARSIP_KOLOM_DAFTAR, SURAT_KELUAR_KOLOM_DAFTAR } from './access/kolom-rekaman.js';
 import { urutanDaftarSuratSql } from './urutan-daftar-surat.js';
 import type { UrutanDaftarSurat } from './urutan-daftar-surat.constants.js';
-import { kunciTemplatBilaPindahTahun, pindahUrutanTahun, tentukanNomorUrut } from './surat-nomor-urut.js';
 
 export interface SuratKeluarFilters {
     unitKerjaId?: string | null;
@@ -44,6 +50,7 @@ export interface SuratKeluarFilters {
     tanggalDari?: string;
     tanggalSampai?: string;
     naskahDinas?: string;
+    status?: 'draft' | 'dikirim' | 'arsip';
     klasifikasiFasilitatif?: string;
     klasifikasiSubstantif?: string;
     search?: string;
@@ -67,12 +74,19 @@ function kolomBacaSuratKeluar() {
     return kolom;
 }
 
+function kolomDaftarSuratKeluar() {
+    return {
+        ...SURAT_KELUAR_KOLOM_DAFTAR,
+        hasFile: sql<boolean>`(${suratKeluar.filePath} IS NOT NULL AND btrim(${suratKeluar.filePath}) <> '')`,
+    };
+}
+
 // UUID surat masuk sumber hanya untuk pembaca surat itu, sama dengan detail.
 // isBalasan menjaga badge "Balasan" di daftar tanpa membuka UUID.
 function kolomDaftarPembaca(ctx: KonteksBaca) {
     const sumberTerbaca = visibleSql(ctx, { type: 'surat_masuk', alias: 'bsm' }, 'read');
     return {
-        ...kolomBacaSuratKeluar(),
+        ...kolomDaftarSuratKeluar(),
         balasanUntuk: sql<string | null>`CASE WHEN EXISTS (
             SELECT 1 FROM surat_masuk bsm WHERE bsm.id = ${suratKeluar.balasanUntuk} AND ${sumberTerbaca}
         ) THEN ${suratKeluar.balasanUntuk} END`,
@@ -90,13 +104,14 @@ type CreateSuratKeluarInput = Omit<NewSuratKeluar, 'noUrut' | 'tahun'> & {
 };
 
 export type UpdateSuratKeluarInput = Partial<SuratKeluar> & {
+    alasan?: string;
     /** updatedAt the edit form loaded; a different stored value is a 409. */
     expectedUpdatedAt?: Date;
 };
 
 export class SuratKeluarService {
     async findAll(filters: SuratKeluarFilters) {
-        const { unitKerjaId, tahun, tanggalDari, tanggalSampai, naskahDinas, klasifikasiFasilitatif, klasifikasiSubstantif, search, persetujuan, urutan, page = 1, limit = 20, securityClassifications, pembaca } = filters;
+        const { unitKerjaId, tahun, tanggalDari, tanggalSampai, naskahDinas, status, klasifikasiFasilitatif, klasifikasiSubstantif, search, persetujuan, urutan, page = 1, limit = 20, securityClassifications, pembaca } = filters;
         const offset = (page - 1) * limit;
 
         const conditions = [
@@ -128,6 +143,19 @@ export class SuratKeluarService {
         }
         if (naskahDinas) {
             conditions.push(eq(suratKeluar.naskahDinas, naskahDinas));
+        }
+        if (status === 'arsip') {
+            conditions.push(eq(suratKeluar.isArchived, true));
+        } else if (status === 'dikirim') {
+            conditions.push(
+                eq(suratKeluar.approvalStatus, 'approved'),
+                sql`${suratKeluar.isArchived} IS NOT TRUE`,
+            );
+        } else if (status === 'draft') {
+            conditions.push(
+                sql`coalesce(${suratKeluar.approvalStatus}, 'draft') in ('draft', 'pending', 'rejected')`,
+                sql`${suratKeluar.isArchived} IS NOT TRUE`,
+            );
         }
         if (klasifikasiFasilitatif) {
             conditions.push(memuatTeks(suratKeluar.klasifikasiFasilitatif, klasifikasiFasilitatif, { pekaHuruf: true }));
@@ -164,16 +192,19 @@ export class SuratKeluarService {
             }
         }
 
-        // Get total count - safely handle empty result
-        const countResult = await db
-            .select({ count: sql<number>`count(*)::int` })
-            .from(suratKeluar)
-            .where(and(...conditions));
+        const whereClause = and(...conditions);
+        const [countResult, konteksBaca] = await Promise.all([
+            db
+                .select({ count: sql<number>`count(*)::int` })
+                .from(suratKeluar)
+                .where(whereClause),
+            pembaca ? resolveKonteksBaca(pembaca, db) : Promise.resolve(null),
+        ]);
 
         const count = countResult?.[0]?.count ?? 0;
 
         const kolom = {
-            ...(pembaca ? kolomDaftarPembaca(await resolveKonteksBaca(pembaca, db)) : kolomBacaSuratKeluar()),
+            ...(konteksBaca ? kolomDaftarPembaca(konteksBaca) : kolomDaftarSuratKeluar()),
             // Nama unit pemilik untuk kolom Unit Kerja pada tampilan semua unit.
             // Rujukan baris luar ditulis lengkap: kolom di sql pilihan satu tabel ditulis Drizzle tanpa nama tabel.
             unitKerjaNama: sql<string | null>`(SELECT uk.name FROM unit_kerja uk WHERE uk.id = surat_keluar.unit_kerja_id)`,
@@ -181,7 +212,7 @@ export class SuratKeluarService {
         const data = await db
             .select(kolom)
             .from(suratKeluar)
-            .where(and(...conditions))
+            .where(whereClause)
             .orderBy(...urutanDaftarSuratSql(suratKeluar, urutan))
             .limit(limit)
             .offset(offset);
@@ -195,6 +226,30 @@ export class SuratKeluarService {
                 totalPages: Math.ceil(count / limit) || 1,
             },
         };
+    }
+
+    /**
+     * Ambil kolom 'isi' `linkDokumen` hanya bagi baris surat keluar yang lolos
+     * pemeriksaan akses baca per-rekaman (`checkMany`).
+     */
+    async tautanDokumenTerbaca(ids: string[], pembaca?: RecordUser): Promise<Map<string, string>> {
+        const hasil = new Map<string, string>();
+        if (!pembaca || ids.length === 0) return hasil;
+        const akses = await recordAccessService.checkMany(
+            pembaca,
+            ids.map((id) => ({ type: 'surat_keluar' as const, id })),
+            db,
+        );
+        const diizinkan = ids.filter((id) => akses.get(readRefKey({ type: 'surat_keluar', id }))?.allowed === true);
+        if (diizinkan.length === 0) return hasil;
+        const rows = await db
+            .select({ id: suratKeluar.id, linkDokumen: suratKeluar.linkDokumen })
+            .from(suratKeluar)
+            .where(and(inArray(suratKeluar.id, diizinkan), sql`${suratKeluar.isDeleted} IS NOT TRUE`));
+        for (const row of rows) {
+            if (row.linkDokumen) hasil.set(row.id, row.linkDokumen);
+        }
+        return hasil;
     }
 
     async findById(id: string, unitScope: RecordUnitScope) {
@@ -457,7 +512,7 @@ export class SuratKeluarService {
             })
             : undefined;
         return denganRetryDeadlock(() => db.transaction(async (tx) => {
-            const { expectedUpdatedAt, ...patch } = data;
+            const { alasan, expectedUpdatedAt, ...patch } = data;
             // Tanggal ke tahun lain memindahkan surat ke urutan tahun itu; kunci
             // templat unit lebih dulu, urutan kunci yang sama dengan create().
             const templatTerkunci = await kunciTemplatBilaPindahTahun(tx, 'keluar', and(...conditions)!, patch.tanggalSurat);
@@ -470,6 +525,19 @@ export class SuratKeluarService {
             const ruleSelection = await prepareSuratRuleSelection(tx, 'keluar', patch, current);
             // Pindah tahun: No. Urut berikutnya di tahun baru; nomor surat buatan template ikut dibuat ulang.
             const pindah = current ? await pindahUrutanTahun(tx, 'keluar', current, patch, templatTerkunci) : null;
+            if (pindah?.sesudah.nomorSurat && await identitasSuratKeluarDikunciBerkas(tx, id)) {
+                delete pindah.sesudah.nomorSurat;
+                delete pindah.sebelum.nomorSurat;
+            }
+            const guard = await guardSuratKeluarMutation(tx, {
+                suratKeluarId: id,
+                perubahan: patch,
+                alasan,
+                audit: auditContext,
+                ...(pindah?.sesudah.nomorSurat
+                    ? { perubahanOtomatis: { nomorSurat: pindah.sesudah.nomorSurat }, alasanOtomatis: ALASAN_NOMOR_PINDAH_TAHUN }
+                    : {}),
+            });
             const [result] = await tx
                 .update(suratKeluar)
                 .set({ ...patch, ...ruleSelection, ...pindah?.sesudah, updatedAt: new Date() })
@@ -518,7 +586,10 @@ export class SuratKeluarService {
                     },
                 }, tx);
             }
-            if (result) await afterSuratKeluarChanged(tx, id, auditContext);
+            if (result) {
+                await recordSuratKeluarMutationAudit(tx, guard, id, auditContext);
+                await afterSuratKeluarChanged(tx, id, auditContext);
+            }
             return result ? (await hydrateSuratRuleSelections(tx, [result], 'keluar'))[0] : result;
         }));
     }
@@ -543,6 +614,12 @@ export class SuratKeluarService {
             inArray(suratKeluar.approvalStatus, ['draft', 'rejected']),
         ];
         return denganRetryDeadlock(() => db.transaction(async (tx) => {
+            const guard = await guardSuratKeluarMutation(tx, {
+                suratKeluarId: id,
+                perubahan: 'hapus',
+                alasan: options.alasan,
+                audit: auditContext,
+            });
             const [result] = await tx
                 .update(suratKeluar)
                 .set({
@@ -566,7 +643,10 @@ export class SuratKeluarService {
                     },
                 }, tx);
             }
-            if (result) await afterSuratKeluarChanged(tx, id, auditContext);
+            if (result) {
+                await recordSuratKeluarMutationAudit(tx, guard, id, auditContext);
+                await afterSuratKeluarChanged(tx, id, auditContext);
+            }
             return result;
         }));
     }
@@ -663,26 +743,34 @@ export class SuratKeluarService {
         const surat = await this.findById(id, unitScope);
         if (!surat) return null;
 
-        const sourceSuratMasuk = surat.balasanUntuk
-            ? await this.getSourceSuratMasuk(id, unitScope)
-            : null;
-
-        // Check if this surat is archived
         const { arsip } = await import('../db/schema');
-        const [arsipEntry] = await db
-            .select()
-            .from(arsip)
-            .where(and(
-                eq(arsip.sourceSuratId, id),
-                eq(arsip.jenisArsip, 'keluar'),
-                eq(arsip.unitKerjaId, surat.unitKerjaId),
-            ))
-            .limit(1);
+        const [sourceRows, arsipRows] = await Promise.all([
+            surat.balasanUntuk
+                ? db
+                    .select()
+                    .from(suratMasuk)
+                    .where(and(
+                        eq(suratMasuk.id, surat.balasanUntuk),
+                        eq(suratMasuk.unitKerjaId, surat.unitKerjaId),
+                        or(eq(suratMasuk.isDeleted, false), isNull(suratMasuk.isDeleted)),
+                    ))
+                    .limit(1)
+                : Promise.resolve([]),
+            db
+                .select(ARSIP_KOLOM_DAFTAR)
+                .from(arsip)
+                .where(and(
+                    eq(arsip.sourceSuratId, id),
+                    eq(arsip.jenisArsip, 'keluar'),
+                    eq(arsip.unitKerjaId, surat.unitKerjaId),
+                ))
+                .limit(1),
+        ]);
 
         return {
             ...surat,
-            sourceSuratMasuk,
-            arsipEntry: arsipEntry || null,
+            sourceSuratMasuk: sourceRows[0] || null,
+            arsipEntry: arsipRows[0] || null,
         };
     }
 

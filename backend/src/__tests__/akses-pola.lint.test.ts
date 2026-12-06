@@ -52,7 +52,7 @@ describe('pola akses kelas keamanan', () => {
             'services/global-search.service.ts': 2,
             'services/layanan-arsip.service.ts': 1,
             'services/notification.service.ts': 3,
-            'services/penyusutan.service.ts': 1,
+            'services/penyusutan/penyusutan-policy.ts': 1,
             'services/report.service.ts': 1,
             'services/retention-governance.service.ts': 2,
             // Hitungan isi lokasi simpan memakai ekspresi yang sama dengan
@@ -83,7 +83,7 @@ describe('pola akses kelas keamanan', () => {
             // Proyeksi detail, dipakai setelah check().
             'services/arsip.service.ts': 1,
             // Kunci baris SELECT ... FOR UPDATE pada jalur tulis; baris tidak dikirim ke klien.
-            'services/penyusutan.service.ts': 3,
+            'services/penyusutan.service.ts': 2,
         };
         expect(countPerFile((line) => /getTableColumns\(\s*arsip\s*\)/.test(line))).toEqual(tercatat);
     });
@@ -109,7 +109,7 @@ describe('pola akses kelas keamanan', () => {
                 'services/ocr-process.service.ts': 'skema hasil OCR',
                 'services/ocr.service.ts': 'pemrosesan OCR',
                 'validators/pesan-zod.ts': 'nama isian pada pesan validasi',
-                'validators/schemas.ts': 'validasi teks kiriman peramban untuk isian formulir',
+                'validators/schemas/surat.schemas.ts': 'validasi teks kiriman peramban untuk isian formulir',
             },
             linkDokumen: {
                 'services/export.service.ts': 'kolom ekspor surat keluar',
@@ -119,7 +119,7 @@ describe('pola akses kelas keamanan', () => {
                 'services/surat-import-identity.ts': 'impor sinkron',
                 'services/surat-keluar.service.ts': 'impor sinkron',
                 'validators/pesan-zod.ts': 'nama isian pada pesan validasi',
-                'validators/schemas.ts': 'validasi masukan',
+                'validators/schemas/surat.schemas.ts': 'validasi masukan',
             },
             fileOriginalName: {
                 'routes/file-access.routes.ts': 'unduhan berkas setelah pemeriksaan akses',
@@ -128,7 +128,7 @@ describe('pola akses kelas keamanan', () => {
                 'services/surat-keluar.service.ts': 'lampiran',
                 'services/surat-masuk.service.ts': 'lampiran',
                 'validators/pesan-zod.ts': 'nama isian pada pesan validasi',
-                'validators/schemas.ts': 'validasi masukan',
+                'validators/schemas/surat.schemas.ts': 'validasi masukan',
             },
         };
         const registri = { ...KOLOM_ARSIP, ...KOLOM_SURAT_MASUK, ...KOLOM_SURAT_KELUAR } as Record<string, string>;

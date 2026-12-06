@@ -12,10 +12,12 @@ import { auditLogService, type CriticalAuditContext } from './audit-log.service.
 import { Readable } from 'node:stream';
 import { requireImmutableObjectGeneration } from '../storage/locator.js';
 import { loadPdfKit } from '../utils/lazy-libraries.js';
+import { jedaTiapBaris } from './export-pdf-tabel.js';
 import {
     durableFinalObjectService,
     type FinalObjectWrite,
 } from './durable-final-object.service.js';
+import recordAccessService, { readRefKey, type RecordUser } from './record-access.service.js';
 
 function withoutPrivateLocator<T extends Record<string, any>>(record: T) {
     const {
@@ -30,25 +32,27 @@ function withoutPrivateLocator<T extends Record<string, any>>(record: T) {
 
 export class AutentikasiService {
     async findParentArsipIds(itemArsipIds: string[]): Promise<string[]> {
-        const rows = await db.selectDistinct({ arsipId: arsipElektronik.arsipId })
+        const rows = await db.select({ arsipId: arsipElektronik.arsipId })
             .from(arsipElektronik)
             .where(inArray(arsipElektronik.id, itemArsipIds));
-        return rows.map((row: { arsipId: string }) => row.arsipId);
+        return [...new Set(rows.map((row: { arsipId: string }) => row.arsipId))];
     }
 
     async create(
         data: CreateAutentikasi & { userId: string },
         auditContext: CriticalAuditContext,
     ) {
-        let finalWrite: FinalObjectWrite | null = null;
-        try {
-            return await db.transaction(async (tx: any) => {
-                const uniqueItemIds = [...new Set(data.itemArsipIds)];
-                if (uniqueItemIds.length !== data.itemArsipIds.length) {
-                    throw new ValidationError('Item arsip autentikasi tidak boleh duplikat');
-                }
+        const uniqueItemIds = [...new Set(data.itemArsipIds)];
+        if (uniqueItemIds.length !== data.itemArsipIds.length) {
+            throw new ValidationError('Item arsip autentikasi tidak boleh duplikat');
+        }
 
-                const [newAutentikasi] = await tx.insert(autentikasi).values({
+        let finalWrite: FinalObjectWrite | null = null;
+        let claimedAutentikasiId: string | null = null;
+        let finalized = false;
+        try {
+            const newAutentikasi = await db.transaction(async (tx: any) => {
+                const [inserted] = await tx.insert(autentikasi).values({
                     nomorBeritaAcara: data.nomorBeritaAcara,
                     tanggalAutentikasi: data.tanggalAutentikasi,
                     kegiatan: data.kegiatan,
@@ -57,7 +61,7 @@ export class AutentikasiService {
                     tempatDilakukan: data.tempatDilakukan,
                     jumlahArsip: uniqueItemIds.length,
                 }).returning();
-                if (!newAutentikasi) throw new Error('Autentikasi gagal dibuat');
+                if (!inserted) throw new Error('Autentikasi gagal dibuat');
 
                 const eligibleItems = await tx.select({ id: arsipElektronik.id })
                     .from(arsipElektronik)
@@ -79,7 +83,7 @@ export class AutentikasiService {
                 }
 
                 const linkedItems = await tx.update(arsipElektronik)
-                    .set({ autentikasiId: newAutentikasi.id, updatedAt: new Date() })
+                    .set({ autentikasiId: inserted.id, updatedAt: new Date() })
                     .where(and(
                         inArray(arsipElektronik.id, uniqueItemIds),
                         isNull(arsipElektronik.autentikasiId),
@@ -90,21 +94,25 @@ export class AutentikasiService {
                 if (linkedItems.length !== uniqueItemIds.length) {
                     throw new ConflictError('Sebagian item arsip tidak ditemukan atau sudah diautentikasi');
                 }
+                return inserted;
+            });
+            claimedAutentikasiId = newAutentikasi.id;
 
-                const pdfBuffer = await this.generateBeritaAcaraPdfBuffer(newAutentikasi.id, tx);
-                const fileName = this.pdfFileName(newAutentikasi.nomorBeritaAcara);
-                finalWrite = await durableFinalObjectService.upload(newAutentikasi.id, {
-                    fileName,
-                    mimeType: 'application/pdf',
-                    buffer: pdfBuffer,
-                    folder: 'autentikasi',
-                });
-                const stored = finalWrite.stored;
-                const uploadedObjectGeneration = requireImmutableObjectGeneration(
-                    stored.url,
-                    stored.generation,
-                );
+            const pdfBuffer = await this.generateBeritaAcaraPdfBuffer(newAutentikasi.id, db);
+            const fileName = this.pdfFileName(newAutentikasi.nomorBeritaAcara);
+            finalWrite = await durableFinalObjectService.upload(newAutentikasi.id, {
+                fileName,
+                mimeType: 'application/pdf',
+                buffer: pdfBuffer,
+                folder: 'autentikasi',
+            });
+            const stored = finalWrite.stored;
+            const uploadedObjectGeneration = requireImmutableObjectGeneration(
+                stored.url,
+                stored.generation,
+            );
 
+            return await db.transaction(async (tx: any) => {
                 const [updated] = await tx.update(autentikasi)
                     .set({
                         fileLampiran: stored.url,
@@ -126,10 +134,18 @@ export class AutentikasiService {
                     changes: { after: safeResult },
                 }, tx);
 
+                finalized = true;
                 return safeResult;
             });
         } catch (error) {
             await durableFinalObjectService.compensate(finalWrite, error);
+            if (claimedAutentikasiId && !finalized && typeof (db as { execute?: unknown }).execute === 'function') {
+                const orphanId = claimedAutentikasiId;
+                await db.transaction(async (tx: any) => {
+                    await tx.execute(sql`UPDATE arsip_elektronik SET autentikasi_id = NULL, updated_at = now() WHERE autentikasi_id = ${orphanId}`);
+                    await tx.execute(sql`DELETE FROM autentikasi WHERE id = ${orphanId} AND file_lampiran IS NULL`);
+                }).catch(() => undefined);
+            }
             throw error;
         }
     }
@@ -144,26 +160,27 @@ export class AutentikasiService {
             tanggalSampai ? lte(autentikasi.tanggalAutentikasi, tanggalSampai) : undefined,
         );
 
-        const data = await db.query.autentikasi.findMany({
-            where: whereClause,
-            with: {
-                petugas: {
-                    columns: {
-                        id: true,
-                        name: true,
-                        nip: true,
-                        jabatan: true,
+        const [data, [countResult]] = await Promise.all([
+            db.query.autentikasi.findMany({
+                where: whereClause,
+                with: {
+                    petugas: {
+                        columns: {
+                            id: true,
+                            name: true,
+                            nip: true,
+                            jabatan: true,
+                        }
                     }
-                }
-            },
-            limit,
-            offset,
-            orderBy: [desc(autentikasi.createdAt)],
-        });
-
-        const [countResult] = await db.select({ count: sql<number>`count(*)` })
-            .from(autentikasi)
-            .where(whereClause);
+                },
+                limit,
+                offset,
+                orderBy: [desc(autentikasi.createdAt)],
+            }),
+            db.select({ count: sql<number>`count(*)` })
+                .from(autentikasi)
+                .where(whereClause),
+        ]);
 
         return {
             data: data.map(item => withoutPrivateLocator(item)),
@@ -173,7 +190,34 @@ export class AutentikasiService {
         };
     }
 
-    async findById(id: string) {
+    private async checkParentIdsReadable(parentIds: string[], user: RecordUser): Promise<boolean> {
+        if (parentIds.length === 0) return true;
+        if (typeof recordAccessService.checkOwnerBatch === 'function') {
+            const accessMap = await recordAccessService.checkOwnerBatch(
+                user,
+                parentIds.map((arsipId) => ({ entityType: 'arsip' as const, entityId: arsipId })),
+                db,
+            );
+            return parentIds.every((arsipId) => accessMap.get(`arsip:${arsipId.toLowerCase()}`)?.allowed === true);
+        }
+        for (const arsipId of parentIds) {
+            const access = await recordAccessService.check(user, 'arsip', arsipId, db);
+            if (!access.allowed) return false;
+        }
+        return true;
+    }
+
+    private async allParentArchivesReadable(id: string, user?: RecordUser): Promise<boolean> {
+        if (!user) return true;
+        const rows = await db.select({ arsipId: arsipElektronik.arsipId })
+            .from(arsipElektronik)
+            .where(eq(arsipElektronik.autentikasiId, id));
+        if (rows.length === 0) return true;
+        const parentIds = [...new Set(rows.map((row) => row.arsipId))];
+        return this.checkParentIdsReadable(parentIds, user);
+    }
+
+    async findById(id: string, user?: RecordUser) {
         const result = await db.query.autentikasi.findFirst({
             where: eq(autentikasi.id, id),
             with: {
@@ -192,10 +236,18 @@ export class AutentikasiService {
                 }
             }
         });
-        return result ? withoutPrivateLocator(result) : null;
+        if (!result) return null;
+        if (user) {
+            const parentIds = [...new Set((result.itemArsip || []).map((item: any) => item.arsipId).filter(Boolean))] as string[];
+            if (!(await this.checkParentIdsReadable(parentIds, user))) {
+                return null;
+            }
+        }
+        return withoutPrivateLocator(result);
     }
 
-    async getPdfStream(id: string, auditContext: CriticalAuditContext) {
+    async getPdfStream(id: string, auditContext: CriticalAuditContext, user?: RecordUser) {
+        if (user && !(await this.allParentArchivesReadable(id, user))) return null;
         const [record] = await db.select({
             locator: autentikasi.fileLampiran,
             objectGeneration: autentikasi.fileLampiranObjectGeneration,
@@ -208,48 +260,65 @@ export class AutentikasiService {
             .limit(1);
         if (!record?.locator || !record.expectedSha256 || !record.expectedSizeBytes) return null;
 
+        const MAX_AUTENTIKASI_PDF_BYTES = 10 * 1024 * 1024;
+        if (record.expectedSizeBytes <= 0 || record.expectedSizeBytes > MAX_AUTENTIKASI_PDF_BYTES) {
+            throw new Error('Stored autentikasi PDF size exceeds allowed limit');
+        }
         const objectGeneration = requireImmutableObjectGeneration(
             record.locator,
             record.objectGeneration,
         );
-        const download = await blobStorageService.downloadFile(record.locator, {
-            generation: objectGeneration || undefined,
-        });
-        if (!download) return null;
-        if (download.mimeType !== 'application/pdf') {
-            throw new Error('Stored autentikasi object is not a PDF');
-        }
-        const chunks: Buffer[] = [];
-        let total = 0;
-        for await (const chunk of download.stream) {
-            const bytes = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
-            total += bytes.length;
-            if (total > record.expectedSizeBytes) {
-                throw new Error('Stored autentikasi PDF size mismatch');
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(new Error('Stored autentikasi PDF download timed out')), 30_000);
+        timer.unref?.();
+        let stream: NodeJS.ReadableStream | undefined;
+        try {
+            const download = await blobStorageService.downloadFile(record.locator, {
+                generation: objectGeneration || undefined,
+                abortSignal: controller.signal,
+            });
+            if (!download) return null;
+            stream = download.stream;
+            if (download.mimeType !== 'application/pdf') {
+                throw new Error('Stored autentikasi object is not a PDF');
             }
-            chunks.push(bytes);
-        }
-        const buffer = Buffer.concat(chunks);
-        const actualSha256 = crypto.createHash('sha256').update(buffer).digest('hex');
-        if (buffer.length !== record.expectedSizeBytes || actualSha256 !== record.expectedSha256) {
-            throw new Error('Stored autentikasi PDF integrity mismatch');
-        }
+            const chunks: Buffer[] = [];
+            let total = 0;
+            for await (const chunk of download.stream) {
+                const bytes = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+                total += bytes.length;
+                if (total > record.expectedSizeBytes || total > MAX_AUTENTIKASI_PDF_BYTES) {
+                    throw new Error('Stored autentikasi PDF size mismatch');
+                }
+                chunks.push(bytes);
+            }
+            const buffer = Buffer.concat(chunks);
+            const actualSha256 = crypto.createHash('sha256').update(buffer).digest('hex');
+            if (buffer.length !== record.expectedSizeBytes || actualSha256 !== record.expectedSha256) {
+                throw new Error('Stored autentikasi PDF integrity mismatch');
+            }
 
-        await auditLogService.logActionOrThrow({
-            ...auditContext,
-            action: 'download',
-            entityType: 'autentikasi',
-            entityId: id,
-            changes: {
-                sha256: actualSha256,
-                sizeBytes: buffer.length,
-            },
-        });
-        return {
-            stream: Readable.from([buffer]),
-            mimeType: 'application/pdf',
-            fileName: this.pdfFileName(record.nomorBeritaAcara),
-        };
+            await auditLogService.logActionOrThrow({
+                ...auditContext,
+                action: 'download',
+                entityType: 'autentikasi',
+                entityId: id,
+                changes: {
+                    sha256: actualSha256,
+                    sizeBytes: buffer.length,
+                },
+            });
+            return {
+                stream: Readable.from([buffer]),
+                mimeType: 'application/pdf',
+                fileName: this.pdfFileName(record.nomorBeritaAcara),
+            };
+        } finally {
+            clearTimeout(timer);
+            if (stream && typeof (stream as any).destroy === 'function' && !(stream as any).readableEnded) {
+                (stream as any).destroy();
+            }
+        }
     }
 
     async generateBeritaAcaraPdfBuffer(id: string, tx: any = db): Promise<Buffer> {
@@ -349,7 +418,8 @@ export class AutentikasiService {
         doc.lineWidth(1).moveTo(50, tableTop + 15).lineTo(545, tableTop + 15).stroke();
 
         let y = tableTop + 20;
-        data.itemArsip.forEach((item: any, index: number) => {
+        for (const [index, item] of data.itemArsip.entries()) {
+            await jedaTiapBaris(index);
             if (y > 750) {
                 doc.addPage();
                 y = 50;
@@ -363,7 +433,7 @@ export class AutentikasiService {
             doc.text(`${arsip?.tahun || '-'}`, 450, y);
 
             y += 20;
-        });
+        }
 
         doc.end();
         return completed;

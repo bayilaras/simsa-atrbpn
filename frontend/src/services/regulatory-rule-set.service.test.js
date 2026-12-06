@@ -12,7 +12,6 @@ import regulatoryRuleSetService from './regulatory-rule-set.service';
 describe('regulatoryRuleSetService', () => {
     beforeEach(() => {
         vi.clearAllMocks();
-        vi.stubGlobal('fetch', vi.fn());
     });
 
     it('lists rule sets using optional filters', () => {
@@ -62,6 +61,7 @@ describe('regulatoryRuleSetService', () => {
         expect(apiMock.post).toHaveBeenCalledWith(
             '/api/regulatory-rule-sets/draft-id/items/import',
             { items },
+            { timeoutMs: 120_000 },
         );
     });
 

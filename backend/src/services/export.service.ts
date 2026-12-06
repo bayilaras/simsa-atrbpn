@@ -1,5 +1,5 @@
 import type ExcelJS from 'exceljs';
-import { EXPORT_ROW_LIMIT, requireCompleteExport } from './export-completeness.js';
+import { EXPORT_ROW_LIMIT, ExportCompletenessError, requireCompleteExport } from './export-completeness.js';
 import { suratMasukService, SuratMasukFilters } from './surat-masuk.service';
 import { suratKeluarService, SuratKeluarFilters } from './surat-keluar.service';
 import { arsipService, ArsipFilters } from './arsip.service';
@@ -13,6 +13,7 @@ import { loadExcelJS, loadPdfKit } from '../utils/lazy-libraries.js';
 import { tanggalCetakWib, waktuWib } from '../utils/jakarta-date.js';
 import { batasBawahPdf, CATATAN_TEKS_DIPOTONG, isiPdf, jedaTiapBaris, lebarPenuh, tulisBarisPdf, ukurBarisPdf } from './export-pdf-tabel.js';
 import { klasifikasiSuratKeluar, labelKelasKeamanan, labelSifatSuratMasuk, labelStatusSuratMasuk } from './export-label.js';
+import { requiresExplicitAccessGrant } from './record-access.service.js';
 import { CENTER_ALIGN, DATA_FONT, HEADER_FILL, HEADER_FONT, LEBAR_TABEL_PDF, LEFT_ALIGN, SUBTITLE_FONT, THIN_BORDER, TITLE_FONT } from './export-gaya.js';
 
 export const PESAN_FORMULIR6_KOSONG = 'Belum ada arsip inaktif untuk filter ini. Arsip masuk Formulir 6 setelah masa aktifnya berakhir menurut JRA dan pemicu retensi yang terverifikasi, atau setelah pemindahannya dicatat di SIMSA melalui modul Penyusutan. Pemindahan yang dilakukan di luar SIMSA tidak mengubah daftar ini.';
@@ -163,7 +164,7 @@ export class ExportService {
         }
 
         const buffer = await workbook.xlsx.writeBuffer();
-        return Buffer.from(buffer);
+        return Buffer.isBuffer(buffer) ? buffer : Buffer.from(buffer);
     }
 
     /**
@@ -179,6 +180,9 @@ export class ExportService {
             limit: EXPORT_ROW_LIMIT,
         });
         const data = requireCompleteExport(result);
+        const tautanTerbaca = filters.pembaca && typeof (suratKeluarService as { tautanDokumenTerbaca?: unknown }).tautanDokumenTerbaca === 'function'
+            ? await suratKeluarService.tautanDokumenTerbaca(data.map((row: any) => row.id).filter(Boolean), filters.pembaca)
+            : null;
         const balasanLabels = await resolveBalasanLabels(data, filters.securityClassifications);
         const unitPengolah = await namaUnitPengolah(filters.unitKerjaId);
         const namaUnit = await namaUnitPerBaris(filters.unitKerjaId, data);
@@ -234,6 +238,12 @@ export class ExportService {
             const rowNum = headerRow + 1 + index;
             const klasifikasi = klasifikasiSuratKeluar(item);
 
+            const linkDokumenAman = tautanTerbaca
+                ? (tautanTerbaca.get(item.id) || '')
+                : ('klasifikasiKeamanan' in item && requiresExplicitAccessGrant((item as any).klasifikasiKeamanan ?? 'terbatas')
+                    ? ''
+                    : ((item as any).linkDokumen || ''));
+
             const rowData = [
                 item.id || '',
                 item.noUrut,
@@ -242,7 +252,7 @@ export class ExportService {
                 item.tanggalSurat || '',
                 item.perihal || '',
                 item.kepada || '',
-                item.linkDokumen || '',
+                linkDokumenAman,
                 waktuWib(item.createdAt),
                 balasanLabels.get(item.id) || '',
                 ASAL_NASKAH_LABEL[item.asalNaskah ?? ''] || '',
@@ -263,7 +273,7 @@ export class ExportService {
         }
 
         const buffer = await workbook.xlsx.writeBuffer();
-        return Buffer.from(buffer);
+        return Buffer.isBuffer(buffer) ? buffer : Buffer.from(buffer);
     }
 
     /**
@@ -309,7 +319,11 @@ export class ExportService {
         const itemPerArsip = idBerinci.length > 0
             ? await arsipService.itemPerArsip(idBerinci)
             : new Map();
-        return barisFormulirArsip(data, itemPerArsip);
+        const baris = barisFormulirArsip(data, itemPerArsip);
+        if (baris.length > EXPORT_ROW_LIMIT) {
+            throw new ExportCompletenessError('EXPORT_LIMIT_EXCEEDED', baris.length);
+        }
+        return baris;
     }
 
     private async arsipFormulir(filters: ArsipFilters, formulirType?: string) {
@@ -448,7 +462,8 @@ export class ExportService {
         // Kolom berkas (1-5, 12, 13) digabung menurun untuk berkas yang punya
         // lebih dari satu item; kolom 6-11 diisi per item.
         const kolomBerkas = [1, 2, 3, 4, 5, 12, 13, ...(namaUnit ? [14] : [])];
-        data.forEach((baris, index) => {
+        for (const [index, baris] of data.entries()) {
+            await jedaTiapBaris(index);
             const rowNum = startRow + index;
             const item = baris.berkas;
             const rowData = [
@@ -480,7 +495,7 @@ export class ExportService {
                 const barisPertama = rowNum - baris.itemKe;
                 kolomBerkas.forEach((col) => worksheet.mergeCells(barisPertama, col, rowNum, col));
             }
-        });
+        }
 
         // Signature block
         const sigRow = startRow + data.length + 2;
@@ -512,7 +527,7 @@ export class ExportService {
         }
 
         const buffer = await workbook.xlsx.writeBuffer();
-        return Buffer.from(buffer);
+        return Buffer.isBuffer(buffer) ? buffer : Buffer.from(buffer);
     }
 
     /**
@@ -588,7 +603,8 @@ export class ExportService {
 
         // Data rows
         const startRow = numRow + 1;
-        data.forEach((baris, index) => {
+        for (const [index, baris] of data.entries()) {
+            await jedaTiapBaris(index);
             const rowNum = startRow + index;
             const item = baris.berkas;
             const rowData = [
@@ -613,7 +629,7 @@ export class ExportService {
                 cell.border = THIN_BORDER;
                 cell.alignment = i === 2 || i === 8 || i === 11 ? LEFT_ALIGN : CENTER_ALIGN;
             });
-        });
+        }
 
         // Signature block
         const sigRow = startRow + data.length + 2;
@@ -656,7 +672,7 @@ export class ExportService {
         worksheet.getCell(labelRow, 8).alignment = { horizontal: 'right' };
 
         const buffer = await workbook.xlsx.writeBuffer();
-        return Buffer.from(buffer);
+        return Buffer.isBuffer(buffer) ? buffer : Buffer.from(buffer);
     }
 
     // ============== PDF EXPORTS ==============
@@ -701,7 +717,8 @@ export class ExportService {
         let adaDipotong = false;
         doc.font('Helvetica').fontSize(7).fillColor('black');
 
-        data.forEach((item, index) => {
+        for (const [index, item] of data.entries()) {
+            await jedaTiapBaris(index);
             const rowData = [
                 String(index + 1),
                 String(item.noUrut),
@@ -725,7 +742,7 @@ export class ExportService {
             doc.fillColor('black');
             adaDipotong = tulisBarisPdf(doc, rowData, colWidths, 30, yPos, tata, tinggi, tinggiSel) || adaDipotong;
             yPos += tinggi;
-        });
+        }
 
         if (yPos + 45 > batasBawah) {
             doc.addPage();
@@ -775,7 +792,8 @@ export class ExportService {
         let adaDipotong = false;
         doc.font('Helvetica').fontSize(7).fillColor('black');
 
-        data.forEach((item, index) => {
+        for (const [index, item] of data.entries()) {
+            await jedaTiapBaris(index);
             const rowData = [
                 String(index + 1),
                 String(item.noUrut),
@@ -799,7 +817,7 @@ export class ExportService {
             doc.fillColor('black');
             adaDipotong = tulisBarisPdf(doc, rowData, colWidths, 30, yPos, tata, tinggi, tinggiSel) || adaDipotong;
             yPos += tinggi;
-        });
+        }
 
         if (yPos + 45 > batasBawah) {
             doc.addPage();

@@ -29,33 +29,16 @@ import { pesanGalat } from '@/lib/pesan-galat'
 import { useKonfirmasi } from '@/hooks/use-konfirmasi'
 import { TimelineItem } from '@/components/surat/TimelineItem'
 import { TambahSuratDosirDialog } from '@/components/dosir/TambahSuratDosirDialog'
-import { format, parseISO, formatDistanceToNow } from 'date-fns'
-import { id as idLocale } from 'date-fns/locale'
+import { formatJarakWaktuAman, formatTanggalSingkat, parseTanggalAman } from '@/lib/format-tanggal'
 import { dataSudahBerubah, PESAN_DATA_SUDAH_BERUBAH, versiDimuat } from '@/lib/data-sudah-berubah'
 
 const STATUS_OPTIONS = [
-    { value: 'open', label: 'Aktif', color: 'bg-emerald-100 dark:bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 border-emerald-200' },
-    { value: 'closed', label: 'Selesai', color: 'bg-blue-100 dark:bg-blue-500/15 text-blue-800 dark:text-blue-300 border-blue-200' },
-    { value: 'archived', label: 'Diarsipkan', color: 'bg-stone-100 text-stone-800 border-stone-200' },
+    { value: 'open', label: 'Aktif', color: 'bg-emerald-100 dark:bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 border-emerald-200 dark:border-emerald-500/30' },
+    { value: 'closed', label: 'Selesai', color: 'bg-blue-100 dark:bg-blue-500/15 text-blue-800 dark:text-blue-300 border-blue-200 dark:border-blue-500/30' },
+    { value: 'archived', label: 'Diarsipkan', color: 'bg-stone-100 dark:bg-stone-500/15 text-stone-800 dark:text-stone-300 border-stone-200 dark:border-stone-500/30' },
 ]
 
 // ─── Sub-components ─────────────────────────────────────────────────────────
-
-function StatCard({ icon: Icon, label, value, color }) {
-    return (
-        <Card className="shadow-sm border-l-4" style={{ borderLeftColor: color }}>
-            <CardContent className="p-4 flex items-center justify-between">
-                <div>
-                    <p className="text-sm font-medium text-muted-foreground">{label}</p>
-                    <p className="text-2xl font-bold mt-1">{value}</p>
-                </div>
-                <div className={`p-2 rounded-lg bg-opacity-10`} style={{ backgroundColor: color }}>
-                    <Icon className="h-5 w-5" style={{ color: color }} />
-                </div>
-            </CardContent>
-        </Card>
-    )
-}
 
 function EmptyState({ icon: Icon, title, description, action }) {
     return (
@@ -127,7 +110,10 @@ export default function DosirDetail() {
     }, [id])
 
     useEffect(() => {
-        fetchData()
+        async function loadInitial() {
+            await fetchData()
+        }
+        void loadInitial()
     }, [fetchData])
 
     // Handlers
@@ -230,10 +216,11 @@ export default function DosirDetail() {
     }
 
     const statusConf = STATUS_OPTIONS.find(s => s.value === dosir.status) || STATUS_OPTIONS[0]
-    const canAddSurat = canWrite(dosir.unitKerjaId)
+    const canEditDosir = canWrite(dosir.unitKerjaId)
+    const canAddSurat = canEditDosir && (!dosir.status || dosir.status === 'open')
 
     // Sort timeline descending by date
-    const sortedTimeline = [...timeline].sort((a, b) => new Date(b.tanggal) - new Date(a.tanggal));
+    const sortedTimeline = [...timeline].sort((a, b) => (parseTanggalAman(b.tanggal)?.getTime() ?? 0) - (parseTanggalAman(a.tanggal)?.getTime() ?? 0));
 
     return (
         <div className="space-y-8 animate-in fade-in duration-500">
@@ -250,7 +237,7 @@ export default function DosirDetail() {
                     <div className="flex flex-col md:flex-row gap-6 md:gap-0 justify-between items-start md:items-center mb-6">
                         <Button
                             variant="ghost"
-                            className="text-white/80 hover:text-white hover:bg-card/10 -ml-2"
+                            className="text-white/80 hover:text-white hover:bg-white/10 -ml-2"
                             onClick={() => navigate('/dosir')}
                         >
                             <ArrowLeft className="mr-2 h-4 w-4" />
@@ -258,7 +245,7 @@ export default function DosirDetail() {
                         </Button>
 
                         <div className="flex flex-wrap gap-2">
-                            <Badge className="bg-card/20 hover:bg-card/30 text-white border-0 backdrop-blur-md px-3 py-1">
+                            <Badge className="bg-white/20 hover:bg-white/30 text-white border-0 backdrop-blur-md px-3 py-1">
                                 {dosir.kategori || 'Umum'}
                             </Badge>
                             <Badge className={`border-0 backdrop-blur-md px-3 py-1 ${dosir.status === 'open' ? 'bg-emerald-500/80 text-white' :
@@ -271,7 +258,7 @@ export default function DosirDetail() {
                     </div>
 
                     <div className="flex flex-col md:flex-row gap-6 items-start">
-                        <div className="bg-card/20 p-4 rounded-2xl backdrop-blur-sm shadow-inner shrink-0 hidden md:block">
+                        <div className="bg-white/20 p-4 rounded-2xl backdrop-blur-sm shadow-inner shrink-0 hidden md:block">
                             <FolderOpen className="h-10 w-10 text-white" />
                         </div>
 
@@ -283,7 +270,7 @@ export default function DosirDetail() {
                                 <span className="text-white/60 text-sm">•</span>
                                 <span className="text-white/80 text-sm flex items-center gap-1">
                                     <Calendar className="h-3.5 w-3.5" />
-                                    Dibuat {format(parseISO(dosir.createdAt), 'dd MMM yyyy', { locale: idLocale })}
+                                    Dibuat {formatTanggalSingkat(dosir.createdAt)}
                                 </span>
                             </div>
 
@@ -299,10 +286,10 @@ export default function DosirDetail() {
                         </div>
 
                         <div className="flex flex-row md:flex-col gap-3 w-full md:w-auto shrink-0">
-                            {canAddSurat && (
+                            {canEditDosir && (
                             <Dialog open={editing} onOpenChange={open => { setEditing(open); setSaveError('') }}>
                                 <DialogTrigger asChild>
-                                    <Button className="bg-card text-indigo-700 dark:text-indigo-300 hover:bg-emerald-50 dark:hover:bg-emerald-500/15 w-full md:w-auto shadow-lg hover:shadow-xl transition-all">
+                                    <Button className="bg-white text-indigo-700 hover:bg-white/90 w-full md:w-auto shadow-lg hover:shadow-xl transition-all">
                                         <Edit2 className="mr-2 h-4 w-4" />
                                         Edit Dosir
                                     </Button>
@@ -389,7 +376,7 @@ export default function DosirDetail() {
                                     {saveError && <p role="alert" className="text-sm text-destructive">{saveError}</p>}
                                     <DialogFooter>
                                         <Button variant="outline" onClick={() => setEditing(false)}>Batal</Button>
-                                        <Button onClick={handleSave} disabled={saveLoading || invalidDateRange || !editForm.judul?.trim()} className="bg-indigo-600 hover:bg-indigo-700">
+                                        <Button onClick={handleSave} disabled={saveLoading || invalidDateRange || !editForm.judul?.trim()}>
                                             {saveLoading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                                             Simpan Perubahan
                                         </Button>
@@ -417,7 +404,7 @@ export default function DosirDetail() {
                         <Clock className="h-4 w-4 text-amber-300" />
                         <span className="text-white/70">Terakhir Diperbarui:</span>
                         <span className="font-semibold text-white">
-                            {formatDistanceToNow(parseISO(dosir.updatedAt), { addSuffix: true, locale: idLocale })}
+                            {formatJarakWaktuAman(dosir.updatedAt)}
                         </span>
                     </div>
                 </div>
@@ -447,7 +434,7 @@ export default function DosirDetail() {
                                 </TabsTrigger>
                             </TabsList>
                             {canAddSurat && (
-                                <Button className="shrink-0 bg-indigo-600 hover:bg-indigo-700" onClick={() => openAddSurat(activeTab === 'keluar' ? 'keluar' : 'masuk')}>
+                                <Button className="shrink-0" onClick={() => openAddSurat(activeTab === 'keluar' ? 'keluar' : 'masuk')}>
                                     <Plus className="mr-2 h-4 w-4" />
                                     Tambah Surat
                                 </Button>
@@ -492,10 +479,10 @@ export default function DosirDetail() {
                                 <CardContent className="space-y-4">
                                     {dosir.suratMasuk?.length > 0 ? (
                                         dosir.suratMasuk.map(sm => (
-                                            <div key={sm.id} className="flex items-start justify-between p-4 bg-muted/50 rounded-xl border border-border hover:border-emerald-200 transition-colors">
-                                                <div>
-                                                    <p className="font-semibold text-foreground">{sm.perihal}</p>
-                                                    <p className="text-sm text-muted-foreground mt-1">
+                                            <div key={sm.id} className="flex items-start justify-between gap-3 p-4 bg-muted/50 rounded-xl border border-border hover:border-emerald-200 transition-colors">
+                                                <div className="min-w-0 flex-1">
+                                                    <p className="font-semibold text-foreground break-words">{sm.perihal}</p>
+                                                    <p className="text-sm text-muted-foreground mt-1 break-words">
                                                         No: {sm.nomorSurat} • Dari: {sm.dari}
                                                     </p>
                                                     {sm.notes && (
@@ -504,16 +491,16 @@ export default function DosirDetail() {
                                                         </p>
                                                     )}
                                                     <p className="text-xs text-muted-foreground mt-2">
-                                                        {format(parseISO(sm.createdAt), 'dd MMM yyyy', { locale: idLocale })}
+                                                        {formatTanggalSingkat(sm.createdAt)}
                                                     </p>
                                                 </div>
-                                                <div className="flex flex-wrap gap-2">
-                                                    <Button size="icon" variant="ghost" className="h-8 w-8 text-muted-foreground hover:text-emerald-600" onClick={() => navigate(`/surat/masuk/${sm.id}`)}>
-                                                        <ExternalLink className="h-4 w-4" />
+                                                <div className="flex shrink-0 flex-wrap gap-2">
+                                                    <Button size="icon" variant="ghost" aria-label="Lihat surat masuk" title="Lihat surat masuk" className="h-8 w-8 text-muted-foreground hover:text-emerald-600 dark:hover:text-emerald-400" onClick={() => navigate(`/surat/masuk/${sm.id}`)}>
+                                                        <ExternalLink className="h-4 w-4" aria-hidden="true" />
                                                     </Button>
                                                     {canAddSurat && (
                                                     <Button size="icon" variant="ghost" aria-label="Lepas dari dosir" title="Lepas dari dosir" className="h-8 w-8 text-muted-foreground hover:text-red-600 dark:hover:text-red-400" onClick={() => handleRemoveSurat('masuk', sm)}>
-                                                        <Trash2 className="h-4 w-4" />
+                                                        <Trash2 className="h-4 w-4" aria-hidden="true" />
                                                     </Button>
                                                     )}
                                                 </div>
@@ -537,10 +524,10 @@ export default function DosirDetail() {
                                 <CardContent className="space-y-4">
                                     {dosir.suratKeluar?.length > 0 ? (
                                         dosir.suratKeluar.map(sk => (
-                                            <div key={sk.id} className="flex items-start justify-between p-4 bg-muted/50 rounded-xl border border-border hover:border-blue-200 transition-colors">
-                                                <div>
-                                                    <p className="font-semibold text-foreground">{sk.perihal}</p>
-                                                    <p className="text-sm text-muted-foreground mt-1">
+                                            <div key={sk.id} className="flex items-start justify-between gap-3 p-4 bg-muted/50 rounded-xl border border-border hover:border-blue-200 transition-colors">
+                                                <div className="min-w-0 flex-1">
+                                                    <p className="font-semibold text-foreground break-words">{sk.perihal}</p>
+                                                    <p className="text-sm text-muted-foreground mt-1 break-words">
                                                         No: {sk.nomorSurat} • Kepada: {sk.kepada}
                                                     </p>
                                                     {sk.notes && (
@@ -549,16 +536,16 @@ export default function DosirDetail() {
                                                         </p>
                                                     )}
                                                     <p className="text-xs text-muted-foreground mt-2">
-                                                        {format(parseISO(sk.createdAt), 'dd MMM yyyy', { locale: idLocale })}
+                                                        {formatTanggalSingkat(sk.createdAt)}
                                                     </p>
                                                 </div>
-                                                <div className="flex flex-wrap gap-2">
-                                                    <Button size="icon" variant="ghost" className="h-8 w-8 text-muted-foreground hover:text-blue-600" onClick={() => navigate(`/surat/keluar/${sk.id}`)}>
-                                                        <ExternalLink className="h-4 w-4" />
+                                                <div className="flex shrink-0 flex-wrap gap-2">
+                                                    <Button size="icon" variant="ghost" aria-label="Lihat surat keluar" title="Lihat surat keluar" className="h-8 w-8 text-muted-foreground hover:text-blue-600 dark:hover:text-blue-400" onClick={() => navigate(`/surat/keluar/${sk.id}`)}>
+                                                        <ExternalLink className="h-4 w-4" aria-hidden="true" />
                                                     </Button>
                                                     {canAddSurat && (
                                                     <Button size="icon" variant="ghost" aria-label="Lepas dari dosir" title="Lepas dari dosir" className="h-8 w-8 text-muted-foreground hover:text-red-600 dark:hover:text-red-400" onClick={() => handleRemoveSurat('keluar', sk)}>
-                                                        <Trash2 className="h-4 w-4" />
+                                                        <Trash2 className="h-4 w-4" aria-hidden="true" />
                                                     </Button>
                                                     )}
                                                 </div>
@@ -597,13 +584,13 @@ export default function DosirDetail() {
                                 <div className="space-y-1">
                                     <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Tanggal Mulai</p>
                                     <p className="text-sm font-medium">
-                                        {dosir.tanggalMulai ? format(parseISO(dosir.tanggalMulai), 'dd MMM yyyy', { locale: idLocale }) : '-'}
+                                        {dosir.tanggalMulai ? formatTanggalSingkat(dosir.tanggalMulai) : '-'}
                                     </p>
                                 </div>
                                 <div className="space-y-1">
                                     <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Tanggal Selesai</p>
                                     <p className="text-sm font-medium">
-                                        {dosir.tanggalSelesai ? format(parseISO(dosir.tanggalSelesai), 'dd MMM yyyy', { locale: idLocale }) : '-'}
+                                        {dosir.tanggalSelesai ? formatTanggalSingkat(dosir.tanggalSelesai) : '-'}
                                     </p>
                                 </div>
                             </div>
@@ -619,7 +606,7 @@ export default function DosirDetail() {
                         </CardContent>
                     </Card>
 
-                    <Card className="bg-gradient-to-br from-slate-50 to-white border-dashed">
+                    <Card className="bg-muted/30 border-dashed">
                         <CardHeader>
                             <CardTitle className="text-base">Statistik Cepat</CardTitle>
                         </CardHeader>
@@ -630,7 +617,7 @@ export default function DosirDetail() {
                             </div>
                             <div className="bg-card p-3 rounded-xl border shadow-sm text-center">
                                 <p className="text-2xl font-bold text-foreground">
-                                    {dosir.suratMasuk?.length + dosir.suratKeluar?.length}
+                                    {(dosir.suratMasuk?.length ?? 0) + (dosir.suratKeluar?.length ?? 0)}
                                 </p>
                                 <p className="text-xs text-muted-foreground">Total Surat</p>
                             </div>

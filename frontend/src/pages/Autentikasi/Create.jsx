@@ -1,13 +1,17 @@
 import { useCallback, useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { FileCheck, ArrowLeft, Loader2, Save } from 'lucide-react';
+import { ArrowLeft, Loader2, Save } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Checkbox } from '@/components/ui/checkbox';
+import { GagalMuatDaftar } from '@/components/GagalMuatDaftar';
+import { TableSkeleton } from '@/components/skeletons';
 import { useToast } from "@/hooks/use-toast";
+import { useKunciSimpan } from '@/hooks/use-kunci-simpan';
 import { useUnsavedChanges } from '@/hooks/useUnsavedChanges';
+import { tanggalHariIniJakarta } from '@/lib/format-tanggal';
 import { pesanGalat } from '@/lib/pesan-galat';
 import { autentikasiService } from '@/services/autentikasi.service';
 import { arsipElektronikService } from '@/services/arsip-elektronik.service';
@@ -23,10 +27,11 @@ import {
 export default function AutentikasiCreate() {
     const navigate = useNavigate();
     const { toast } = useToast();
-    const [loading, setLoading] = useState(false);
+    const [loading, jalankanSimpan] = useKunciSimpan();
     const [archives, setArchives] = useState([]);
     const [selectedArchives, setSelectedArchives] = useState([]);
     const [loadingArchives, setLoadingArchives] = useState(true);
+    const [archiveError, setArchiveError] = useState(false);
     const { isDirty, setDirty, resetDirty, dialogTinggalkan } = useUnsavedChanges();
     // Pindah halaman setelah simpan menunggu isDirty benar-benar false agar
     // penghalang navigasi tidak menahan berita acara yang sudah tersimpan.
@@ -41,16 +46,17 @@ export default function AutentikasiCreate() {
         setDirty();
     };
 
-    const [formData, setFormData] = useState({
+    const [formData, setFormData] = useState(() => ({
         nomorBeritaAcara: '',
-        tanggalAutentikasi: new Date().toISOString().split('T')[0],
+        tanggalAutentikasi: tanggalHariIniJakarta(),
         kegiatan: '',
         tempatDilakukan: 'Kantor Pertanahan',
         jabatanPenandaTangan: 'Kepala Kantor',
-    });
+    }));
 
     const fetchEligibleArchives = useCallback(async () => {
         setLoadingArchives(true);
+        setArchiveError(false);
         try {
             // Autentikasi links arsip_elektronik rows, not their parent arsip IDs.
             // The server mirrors the create-time CAS gates so the picker cannot
@@ -62,6 +68,7 @@ export default function AutentikasiCreate() {
             setArchives(result.data || []);
         } catch (error) {
             console.error(error);
+            setArchiveError(true);
             toast({
                 title: "Gagal",
                 description: "Gagal memuat daftar arsip",
@@ -73,7 +80,10 @@ export default function AutentikasiCreate() {
     }, [toast]);
 
     useEffect(() => {
-        fetchEligibleArchives();
+        async function loadInitial() {
+            await fetchEligibleArchives();
+        }
+        void loadInitial();
     }, [fetchEligibleArchives]);
 
     const handleSelectArchive = (id, checked) => {
@@ -108,39 +118,51 @@ export default function AutentikasiCreate() {
             return;
         }
 
-        setLoading(true);
-        try {
-            await autentikasiService.create({
-                ...formData,
-                itemArsipIds: selectedArchives
-            });
-
+        if (!formData.nomorBeritaAcara.trim() || !formData.kegiatan.trim()) {
             toast({
-                title: "Sukses",
-                description: "Berita Acara Autentikasi berhasil dibuat",
-                variant: "default"
-            });
-
-            resetDirty();
-            setTersimpan(true);
-        } catch (error) {
-            console.error(error);
-            toast({
-                title: "Gagal",
-                // Pesan server menyebut isian yang ditolak; teks umum hanya cadangan.
-                description: pesanGalat(error, "Gagal membuat autentikasi"),
+                title: "Peringatan",
+                description: "Nomor Berita Acara dan Kegiatan wajib diisi.",
                 variant: "destructive"
             });
-        } finally {
-            setLoading(false);
+            return;
         }
+
+        await jalankanSimpan(async () => {
+            try {
+                await autentikasiService.create({
+                    ...formData,
+                    nomorBeritaAcara: formData.nomorBeritaAcara.trim(),
+                    kegiatan: formData.kegiatan.trim(),
+                    tempatDilakukan: formData.tempatDilakukan.trim(),
+                    jabatanPenandaTangan: formData.jabatanPenandaTangan.trim(),
+                    itemArsipIds: selectedArchives
+                });
+
+                toast({
+                    title: "Sukses",
+                    description: "Berita Acara Autentikasi berhasil dibuat",
+                    variant: "default"
+                });
+
+                resetDirty();
+                setTersimpan(true);
+            } catch (error) {
+                console.error(error);
+                toast({
+                    title: "Gagal",
+                    // Pesan server menyebut isian yang ditolak; teks umum hanya cadangan.
+                    description: pesanGalat(error, "Gagal membuat autentikasi"),
+                    variant: "destructive"
+                });
+            }
+        });
     };
 
     return (
         <div className="space-y-6 max-w-5xl mx-auto">
-            <div className="flex items-center gap-4">
-                <Button variant="ghost" onClick={() => navigate('/autentikasi')}>
-                    <ArrowLeft className="h-4 w-4 mr-2" />
+            <div className="flex flex-wrap items-center gap-4">
+                <Button variant="ghost" disabled={loading} onClick={() => navigate('/autentikasi')}>
+                    <ArrowLeft className="h-4 w-4 mr-2" aria-hidden="true" />
                     Kembali
                 </Button>
                 <div>
@@ -218,9 +240,9 @@ export default function AutentikasiCreate() {
                     </CardHeader>
                     <CardContent>
                         {loadingArchives ? (
-                            <div className="flex justify-center p-8">
-                                <Loader2 className="h-8 w-8 animate-spin" />
-                            </div>
+                            <TableSkeleton columns={5} rows={4} />
+                        ) : archiveError ? (
+                            <GagalMuatDaftar judul="Daftar arsip gagal dimuat" onCobaLagi={fetchEligibleArchives} />
                         ) : (
                             <div className="rounded-md border">
                                 <Table responsive>
@@ -249,7 +271,7 @@ export default function AutentikasiCreate() {
                                         ) : (
                                             archives.map(archive => (
                                                 <TableRow key={archive.id}>
-                                                    <TableCell>
+                                                    <TableCell data-label="Pilih">
                                                         <Checkbox
                                                             aria-label={`Pilih arsip ${archive.registrationCode || archive.id}`}
                                                             checked={selectedArchives.includes(archive.id)}
@@ -274,12 +296,14 @@ export default function AutentikasiCreate() {
                     </CardContent>
                 </Card>
 
-                <div className="flex justify-end gap-4">
-                    <Button type="button" variant="outline" onClick={() => navigate('/autentikasi')}>
+                <div className="flex flex-wrap justify-end gap-3">
+                    <Button type="button" variant="outline" disabled={loading} onClick={() => navigate('/autentikasi')}>
                         Batal
                     </Button>
                     <Button type="submit" disabled={loading || selectedArchives.length === 0}>
-                        {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                        {loading
+                            ? <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />
+                            : <Save className="mr-2 h-4 w-4" aria-hidden="true" />}
                         Simpan & Generate Berita Acara
                     </Button>
                 </div>

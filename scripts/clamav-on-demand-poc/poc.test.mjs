@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseDebData, assertPinnedSignature, assessScan, makePdf, assertFreshManifest, runMeasured } from './core.mjs';
+import { parseDebData, assertPinnedSignature, assertPgpKeyNotExpiringSoon, readPgpKeyExpiration, assessScan, makePdf, assertFreshManifest, runMeasured } from './core.mjs';
+import { NATIVE_CLAMAV_ASSETS_BUDGET_BYTES } from './build.mjs';
 import handler, { createPocHandler } from './api/index.mjs';
-import { mkdtemp, writeFile, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { readCvdArtifact, assertCvdVerification } from './core.mjs';
@@ -12,6 +13,17 @@ test('requires the pinned primary signer and a successful signature, not a GOOD 
   assertPinnedSignature(`[GNUPG:] VALIDSIG ${fingerprint} 2026-08-07 1786100000 0 4 0 1 10 00 ${fingerprint}`);
   assert.throws(()=>assertPinnedSignature('[GNUPG:] GOODSIG 123 Unknown'));
   assert.throws(()=>assertPinnedSignature(`[GNUPG:] VALIDSIG ${'A'.repeat(40)} 2026 1 0 4 0 1 10 00 ${'A'.repeat(40)}`));
+});
+test('pinned Talos PGP key has valid expiration metadata with >60 days remaining and budget stays under Vercel 250 MB', async () => {
+  const armored = await readFile(new URL('./talos.asc', import.meta.url), 'utf8');
+  const { createdAtMs, expiresAtMs } = readPgpKeyExpiration(armored);
+  assert.ok(Number.isFinite(createdAtMs) && Number.isFinite(expiresAtMs) && expiresAtMs > createdAtMs);
+  assertPgpKeyNotExpiringSoon(armored, { minRemainingDays: 60 });
+  assert.throws(
+    () => assertPgpKeyNotExpiringSoon(armored, { now: expiresAtMs - 30 * 86_400_000, minRemainingDays: 60 }),
+    /expires on/,
+  );
+  assert.ok(NATIVE_CLAMAV_ASSETS_BUDGET_BYTES <= 225_000_000);
 });
 test('malware verdict requires actual exit code, expected file count and full completion',()=>{
   const clean={code:0,signal:null,timedOut:false,memoryExceeded:false,stdout:'sample.pdf: OK\nScanned files: 1\nInfected files: 0\n',stderr:''};

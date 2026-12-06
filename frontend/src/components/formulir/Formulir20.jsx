@@ -5,7 +5,7 @@ const Formulir20 = () => {
         <div className="form-container bg-white p-8 max-w-[210mm] mx-auto">
             {/* Kop Surat Placeholder */}
             <div className="text-center mb-4 border-b-2 border-black pb-2">
-                <h2 className="text-lg font-bold">KOP SURAT</h2>
+                <p className="text-lg font-bold">KOP SURAT</p>
                 <p className="text-sm italic text-gray-500">(Sesuaikan dengan Unit Kerja)</p>
             </div>
 
@@ -42,7 +42,7 @@ const Formulir20 = () => {
             </div>
 
             <div className="mt-8">
-                <h3 className="font-bold mb-4">Saksi-saksi:</h3>
+                <h2 className="font-bold mb-4">Saksi-saksi:</h2>
                 <table className="w-full ml-4">
                     <tbody>
                         <tr>

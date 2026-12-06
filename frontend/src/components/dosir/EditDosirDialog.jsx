@@ -7,6 +7,8 @@ import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { useToast } from '@/hooks/use-toast'
+import { useKunciSimpan } from '@/hooks/use-kunci-simpan'
+import { dataSudahBerubah, PESAN_DATA_SUDAH_BERUBAH, versiDimuat } from '@/lib/data-sudah-berubah'
 import { pesanGalat } from '@/lib/pesan-galat'
 import dosirService from '@/services/dosir.service'
 
@@ -23,7 +25,7 @@ const tanggalInput = (nilai) => (nilai ? String(nilai).slice(0, 10) : '')
  * mulai dari data dosir yang dipilih.
  */
 export function EditDosirDialog({ open, onOpenChange, dosir, kategoriOptions = [], onBerhasil }) {
-    const [menyimpan, setMenyimpan] = useState(false)
+    const [menyimpan, jalankanSimpan] = useKunciSimpan()
     return (
         <Dialog open={open && Boolean(dosir)} onOpenChange={(value) => !menyimpan && onOpenChange(value)}>
             <DialogContent className="sm:max-w-[500px]">
@@ -35,7 +37,7 @@ export function EditDosirDialog({ open, onOpenChange, dosir, kategoriOptions = [
                 </DialogHeader>
                 {dosir && (
                     <EditDosirIsi
-                        dosir={dosir} kategoriOptions={kategoriOptions} menyimpan={menyimpan} setMenyimpan={setMenyimpan}
+                        dosir={dosir} kategoriOptions={kategoriOptions} menyimpan={menyimpan} jalankanSimpan={jalankanSimpan}
                         onOpenChange={onOpenChange} onBerhasil={onBerhasil}
                     />
                 )}
@@ -44,7 +46,7 @@ export function EditDosirDialog({ open, onOpenChange, dosir, kategoriOptions = [
     )
 }
 
-function EditDosirIsi({ dosir, kategoriOptions, menyimpan, setMenyimpan, onOpenChange, onBerhasil }) {
+function EditDosirIsi({ dosir, kategoriOptions, menyimpan, jalankanSimpan, onOpenChange, onBerhasil }) {
     const { toast } = useToast()
     const [form, setForm] = useState(() => ({
         judul: dosir.judul || '',
@@ -60,21 +62,26 @@ function EditDosirIsi({ dosir, kategoriOptions, menyimpan, setMenyimpan, onOpenC
 
     const simpan = async () => {
         if (menyimpan || !form.judul.trim()) return
-        setMenyimpan(true)
-        try {
-            await dosirService.update(dosir.id, { ...form, judul: form.judul.trim() })
-            setMenyimpan(false)
-            toast({ title: 'Dosir diperbarui', description: `Perubahan pada dosir ${dosir.kode} telah disimpan.` })
-            onOpenChange(false)
-            onBerhasil?.()
-        } catch (error) {
-            setMenyimpan(false)
-            toast({
-                title: 'Dosir gagal diperbarui',
-                description: pesanGalat(error, 'Perubahan dosir belum tersimpan. Silakan coba lagi.'),
-                variant: 'destructive',
-            })
-        }
+        await jalankanSimpan(async () => {
+            try {
+                await dosirService.update(dosir.id, {
+                    ...form,
+                    judul: form.judul.trim(),
+                    ...versiDimuat(dosir.updatedAt),
+                })
+                toast({ title: 'Dosir diperbarui', description: `Perubahan pada dosir ${dosir.kode} telah disimpan.` })
+                onOpenChange(false)
+                onBerhasil?.()
+            } catch (error) {
+                toast({
+                    title: 'Dosir gagal diperbarui',
+                    description: dataSudahBerubah(error)
+                        ? PESAN_DATA_SUDAH_BERUBAH
+                        : pesanGalat(error, 'Perubahan dosir belum tersimpan. Silakan coba lagi.'),
+                    variant: 'destructive',
+                })
+            }
+        })
     }
 
     return (
@@ -129,7 +136,7 @@ function EditDosirIsi({ dosir, kategoriOptions, menyimpan, setMenyimpan, onOpenC
                 <Button variant="outline" onClick={() => onOpenChange(false)} disabled={menyimpan}>
                     Batal
                 </Button>
-                <Button onClick={simpan} disabled={menyimpan || !form.judul.trim()} className="bg-indigo-600 hover:bg-indigo-700">
+                <Button onClick={simpan} disabled={menyimpan || !form.judul.trim()}>
                     {menyimpan && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
                     Simpan Perubahan
                 </Button>

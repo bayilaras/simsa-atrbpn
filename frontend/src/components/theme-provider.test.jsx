@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { act, renderHook } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useTheme } from '@/context/theme-context';
 import { ThemeProvider } from './theme-provider';
 
@@ -14,6 +14,11 @@ describe('ThemeProvider', () => {
             removeItem: vi.fn((key) => values.delete(key)),
             clear: vi.fn(() => values.clear()),
         });
+        document.documentElement.className = '';
+    });
+
+    afterEach(() => {
+        vi.unstubAllGlobals();
         document.documentElement.className = '';
     });
 

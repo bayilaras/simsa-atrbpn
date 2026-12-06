@@ -129,6 +129,20 @@ describe('dosir surat link responses', () => {
         expect(response.body).toEqual({ success: false, error: 'Surat ini sudah ada di dosir.' });
     });
 
+    it('returns 409 when linking or unlinking a surat on a closed or archived dosir', async () => {
+        const msg = 'Dosir yang sudah ditutup atau diarsipkan tidak dapat ditambah surat.';
+        mocks.addSuratMasuk.mockRejectedValueOnce(new ConflictError(msg));
+        const linkRes = await request(app).post(`/api/dosir/${dosirId}/surat`).send({ type: 'masuk', suratId });
+        expect(linkRes.status).toBe(409);
+        expect(linkRes.body).toMatchObject({ success: false, message: msg, code: 'CONFLICT' });
+
+        const unlinkMsg = 'Dosir yang sudah ditutup atau diarsipkan tidak dapat dilepas suratnya.';
+        mocks.removeSuratMasuk.mockRejectedValueOnce(new ConflictError(unlinkMsg));
+        const unlinkRes = await request(app).delete(`/api/dosir/${dosirId}/surat/masuk/${suratId}`);
+        expect(unlinkRes.status).toBe(409);
+        expect(unlinkRes.body).toMatchObject({ success: false, message: unlinkMsg, code: 'CONFLICT' });
+    });
+
     it('returns an Indonesian message without internal details on unexpected failures', async () => {
         const privateMarker = 'SYNTHETIC_PRIVATE_LINK_FAILURE';
         mocks.addSuratMasuk.mockRejectedValue(new Error(privateMarker));
