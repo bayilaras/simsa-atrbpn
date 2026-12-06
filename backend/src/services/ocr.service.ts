@@ -201,6 +201,7 @@ export class OCRService {
             loadingTask = pdf.getDocument({
                 data: pdfData,
                 isEvalSupported: false,
+                useWorkerFetch: false,
                 stopAtErrors: true,
                 useSystemFonts: true,
                 maxImageSize: OCR_LIMITS.maxPagePixels,
@@ -293,6 +294,7 @@ export class OCRService {
             loadingTask = pdf.getDocument({
                 data: new Uint8Array(buffer),
                 isEvalSupported: false,
+                useWorkerFetch: false,
                 stopAtErrors: true,
                 useSystemFonts: true,
                 maxImageSize: OCR_LIMITS.maxPagePixels,
@@ -409,9 +411,15 @@ export class OCRService {
     ): Promise<Awaited<ReturnType<typeof Tesseract.createWorker>>> {
         throwIfAborted(signal);
         const configuredLangPath = process.env.OCR_TESSDATA_PATH?.trim();
-        if (process.env.NODE_ENV === 'production' && !configuredLangPath) {
+        const deployedRuntime = process.env.NODE_ENV === 'production' || Boolean(process.env.VERCEL);
+        if (deployedRuntime && !configuredLangPath) {
             throw new OCRProcessingError(
                 'Data bahasa OCR belum dikonfigurasi pada server',
+            );
+        }
+        if (configuredLangPath && (/^http:\/\//i.test(configuredLangPath) || (deployedRuntime && /^https:\/\//i.test(configuredLangPath)))) {
+            throw new OCRProcessingError(
+                'Konfigurasi data bahasa OCR harus menggunakan direktori lokal yang aman',
             );
         }
         const cachePath = process.env.OCR_CACHE_PATH?.trim() || tmpdir();

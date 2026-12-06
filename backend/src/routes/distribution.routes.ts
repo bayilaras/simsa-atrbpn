@@ -82,11 +82,15 @@ router.get('/inbox', validateQuery(daftarQuerySchema), async (req: AuthRequest, 
         const { status, page, limit } = req.query;
 
         if (!unitKerjaId) return;
+        const normalizedStatus = typeof status === 'string' && status.trim() !== '' ? status.trim() : undefined;
+        if (normalizedStatus && !['sent', 'received', 'processed', 'rejected'].includes(normalizedStatus)) {
+            return res.status(400).json({ success: false, error: 'Status disposisi tidak valid.' });
+        }
 
         const result = await distributionService.findInbox(unitKerjaId as string, {
-            status: status as string,
-            page: page ? parseInt(page as string) : 1,
-            limit: limit ? parseInt(limit as string) : 20,
+            status: normalizedStatus,
+            page: page ? parseInt(page as string, 10) : 1,
+            limit: limit ? parseInt(limit as string, 10) : 20,
             lewatBatas: req.query.lewatBatas === 'true',
         }, req.user);
 
@@ -107,14 +111,21 @@ router.get('/outbox', validateQuery(daftarQuerySchema), async (req: AuthRequest,
         const { status, page, limit } = req.query;
 
         if (!unitKerjaId) return;
+        const normalizedStatus = typeof status === 'string' && status.trim() !== '' ? status.trim() : undefined;
+        if (normalizedStatus && !['sent', 'received', 'processed', 'rejected'].includes(normalizedStatus)) {
+            return res.status(400).json({ success: false, error: 'Status disposisi tidak valid.' });
+        }
 
         const result = await distributionService.findOutbox(unitKerjaId as string, {
-            status: status as string,
-            page: page ? parseInt(page as string) : 1,
-            limit: limit ? parseInt(limit as string) : 20,
+            status: normalizedStatus,
+            page: page ? parseInt(page as string, 10) : 1,
+            limit: limit ? parseInt(limit as string, 10) : 20,
         }, allowedSecurityClassifications(req.user));
+        const safeData = typeof (distributionService as { samarkanOutboxUntukPembaca?: unknown }).samarkanOutboxUntukPembaca === 'function'
+            ? await distributionService.samarkanOutboxUntukPembaca(result.data, req.user)
+            : result.data;
 
-        res.json({ success: true, ...result });
+        res.json({ success: true, ...result, data: safeData });
     } catch (error) {
         next(error);
     }
@@ -209,6 +220,25 @@ router.get('/surat/:suratId', validateIdParam('suratId'), async (req: AuthReques
         if (history.length === 0) {
             return res.status(404).json({ error: 'Distribution history not found', message: 'Riwayat disposisi tidak ditemukan.' });
         }
+        if (sourceAccess.via !== 'owner') {
+            await auditLogService.logActionOrThrow({
+                userId: req.user?.id,
+                userEmail: req.user?.email,
+                ipAddress: req.ip,
+                action: 'view_via_rangkaian',
+                entityType: 'surat_masuk',
+                entityId: suratId,
+                changes: {
+                    via: sourceAccess.via,
+                    rangkaianId: sourceAccess.rangkaianId,
+                    grantId: sourceAccess.grantId,
+                    jalur: 'riwayat_disposisi',
+                },
+            });
+            if (sourceAccess.grantId && typeof recordAccessService.markGrantUsed === 'function') {
+                await recordAccessService.markGrantUsed(sourceAccess.grantId);
+            }
+        }
         res.json({ success: true, data: history });
     } catch (error) {
         next(error);
@@ -257,6 +287,9 @@ router.get('/:id', async (req: AuthRequest, res, next) => {
                 entityId: result.surat.id,
                 changes: { via: baca.via, rangkaianId: baca.rangkaianId, grantId: baca.grantId, distribusiId: id },
             });
+            if (baca.grantId && typeof recordAccessService.markGrantUsed === 'function') {
+                await recordAccessService.markGrantUsed(baca.grantId);
+            }
         }
 
         res.json({

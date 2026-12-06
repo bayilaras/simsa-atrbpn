@@ -15,8 +15,29 @@ import { eksporPeminjamanService, STATUS_PEMINJAMAN } from '../services/export-p
 import { AKHIRAN_BERKAS, berkasDariTabel, JENIS_KONTEN, pilihanSaringan, SaringanEksporTidakSah, tanggalSaringan } from '../services/export-tabel';
 import { validateQuery } from '../middlewares/validate.middleware.js';
 import { daftarQuerySchema } from '../validators/daftar-query.schemas.js';
+import { publicErrorResponse, publicErrorStatus } from '../utils/public-error.js';
 
 const log = createLogger('ReportRoutes');
+
+function tanggalIsoOpsional(value: unknown): string | null | undefined {
+    if (value === undefined || value === '') return undefined;
+    if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)) {
+        const parsed = Date.parse(`${value}T00:00:00Z`);
+        if (!Number.isNaN(parsed) && new Date(parsed).toISOString().slice(0, 10) === value) return value;
+    }
+    return null;
+}
+
+function tahunLaporanOpsional(value: unknown): number | undefined | null {
+    if (value === undefined || value === '') return undefined;
+    if (typeof value !== 'string' || !/^\d{4}$/.test(value.trim())) return null;
+    const parsed = Number(value.trim());
+    return parsed >= 1900 && parsed <= 2100 ? parsed : null;
+}
+
+const REPORT_PERIODS = new Set(['daily', 'weekly', 'monthly', 'yearly']);
+const ARSIP_REPORT_TYPES = new Set(['all', 'expiring', 'permanent', 'destroyed']);
+const LENDING_REPORT_STATUSES = new Set(['all', 'borrowed', 'returned', 'overdue']);
 
 const router = Router();
 
@@ -24,7 +45,7 @@ router.use(authMiddleware);
 
 // ==================== SURAT MASUK REPORTS ====================
 
-router.get('/surat-masuk', validateQuery(daftarQuerySchema), async (req: AuthRequest, res: Response) => {
+router.get('/surat-masuk', permissionMiddleware('reports', 'read'), validateQuery(daftarQuerySchema), async (req: AuthRequest, res: Response) => {
     try {
         // Enforce unit-kerja isolation: staff/admin roles are forced to their own unit;
         // only super_admin/auditor may target another unit via query param.
@@ -36,15 +57,25 @@ router.get('/surat-masuk', validateQuery(daftarQuerySchema), async (req: AuthReq
             return;
         }
 
+        const parsedYear = tahunLaporanOpsional(year);
+        const parsedDari = tanggalIsoOpsional(tanggalDari);
+        const parsedSampai = tanggalIsoOpsional(tanggalSampai);
+        const parsedMonth = month !== undefined && month !== '' ? Number(month) : undefined;
+        const validPeriod = period === undefined || period === '' || (typeof period === 'string' && REPORT_PERIODS.has(period));
+        if (parsedYear === null || parsedDari === null || parsedSampai === null || !validPeriod || (parsedMonth !== undefined && (!Number.isInteger(parsedMonth) || parsedMonth < 1 || parsedMonth > 12))) {
+            res.status(400).json({ error: 'Parameter tanggal, tahun, bulan, atau periode laporan tidak valid.' });
+            return;
+        }
+
         const filters: ReportFilters = {
             unitKerjaId: unitKerjaId as string,
-            year: year ? parseInt(year as string) : undefined,
-            month: month ? parseInt(month as string) : undefined,
-            tanggalDari: tanggalDari as string | undefined,
-            tanggalSampai: tanggalSampai as string | undefined,
-            period: period as 'daily' | 'weekly' | 'monthly' | 'yearly' | undefined,
-            page: page ? parseInt(page as string) : 1,
-            limit: limit ? parseInt(limit as string) : 50,
+            year: parsedYear,
+            month: parsedMonth,
+            tanggalDari: parsedDari,
+            tanggalSampai: parsedSampai,
+            period: (period as 'daily' | 'weekly' | 'monthly' | 'yearly') || undefined,
+            page: page ? parseInt(page as string, 10) : 1,
+            limit: limit ? parseInt(limit as string, 10) : 50,
             securityClassifications: allowedSecurityClassifications(req.user),
         };
 
@@ -58,7 +89,7 @@ router.get('/surat-masuk', validateQuery(daftarQuerySchema), async (req: AuthReq
 
 // ==================== SURAT KELUAR REPORTS ====================
 
-router.get('/surat-keluar', validateQuery(daftarQuerySchema), async (req: AuthRequest, res: Response) => {
+router.get('/surat-keluar', permissionMiddleware('reports', 'read'), validateQuery(daftarQuerySchema), async (req: AuthRequest, res: Response) => {
     try {
         // Enforce unit-kerja isolation: staff/admin roles are forced to their own unit;
         // only super_admin/auditor may target another unit via query param.
@@ -70,14 +101,23 @@ router.get('/surat-keluar', validateQuery(daftarQuerySchema), async (req: AuthRe
             return;
         }
 
+        const parsedYear = tahunLaporanOpsional(year);
+        const parsedDari = tanggalIsoOpsional(tanggalDari);
+        const parsedSampai = tanggalIsoOpsional(tanggalSampai);
+        const validPeriod = period === undefined || period === '' || (typeof period === 'string' && REPORT_PERIODS.has(period));
+        if (parsedYear === null || parsedDari === null || parsedSampai === null || !validPeriod) {
+            res.status(400).json({ error: 'Parameter tanggal, tahun, atau periode laporan tidak valid.' });
+            return;
+        }
+
         const filters: ReportFilters = {
             unitKerjaId: unitKerjaId as string,
-            year: year ? parseInt(year as string) : undefined,
-            tanggalDari: tanggalDari as string | undefined,
-            tanggalSampai: tanggalSampai as string | undefined,
-            period: period as 'daily' | 'weekly' | 'monthly' | 'yearly' | undefined,
-            page: page ? parseInt(page as string) : 1,
-            limit: limit ? parseInt(limit as string) : 50,
+            year: parsedYear,
+            tanggalDari: parsedDari,
+            tanggalSampai: parsedSampai,
+            period: (period as 'daily' | 'weekly' | 'monthly' | 'yearly') || undefined,
+            page: page ? parseInt(page as string, 10) : 1,
+            limit: limit ? parseInt(limit as string, 10) : 50,
             securityClassifications: allowedSecurityClassifications(req.user),
         };
 
@@ -91,7 +131,7 @@ router.get('/surat-keluar', validateQuery(daftarQuerySchema), async (req: AuthRe
 
 // ==================== ARSIP REPORTS ====================
 
-router.get('/arsip', validateQuery(daftarQuerySchema), async (req: AuthRequest, res: Response) => {
+router.get('/arsip', permissionMiddleware('reports', 'read'), validateQuery(daftarQuerySchema), async (req: AuthRequest, res: Response) => {
     try {
         // Enforce unit-kerja isolation: staff/admin roles are forced to their own unit;
         // only super_admin/auditor may target another unit via query param.
@@ -103,14 +143,22 @@ router.get('/arsip', validateQuery(daftarQuerySchema), async (req: AuthRequest, 
             return;
         }
 
+        const parsedYear = tahunLaporanOpsional(year);
+        const parsedType = type === undefined || type === '' ? 'all' : String(type);
+        const parsedDaysAhead = daysAhead !== undefined && daysAhead !== '' ? Number(daysAhead) : 30;
+        if (parsedYear === null || !ARSIP_REPORT_TYPES.has(parsedType) || !Number.isInteger(parsedDaysAhead) || parsedDaysAhead < 1 || parsedDaysAhead > 3650) {
+            res.status(400).json({ error: 'Parameter laporan arsip tidak valid.' });
+            return;
+        }
+
         const filters: ArsipReportFilters = {
             unitKerjaId: unitKerjaId as string,
-            type: (type as 'expiring' | 'permanent' | 'destroyed' | 'all') || 'all',
+            type: parsedType as 'expiring' | 'permanent' | 'destroyed' | 'all',
             mediaType: mediaType as string | undefined,
-            daysAhead: daysAhead ? parseInt(daysAhead as string) : 30,
-            year: year ? parseInt(year as string) : undefined,
-            page: page ? parseInt(page as string) : 1,
-            limit: limit ? parseInt(limit as string) : 50,
+            daysAhead: parsedDaysAhead,
+            year: parsedYear,
+            page: page ? parseInt(page as string, 10) : 1,
+            limit: limit ? parseInt(limit as string, 10) : 50,
             securityClassifications: allowedSecurityClassifications(req.user),
         };
 
@@ -124,7 +172,7 @@ router.get('/arsip', validateQuery(daftarQuerySchema), async (req: AuthRequest, 
 
 // ==================== LENDING REPORTS ====================
 
-router.get('/lending', validateQuery(daftarQuerySchema), async (req: AuthRequest, res: Response) => {
+router.get('/lending', permissionMiddleware('reports', 'read'), validateQuery(daftarQuerySchema), async (req: AuthRequest, res: Response) => {
     try {
         // Enforce unit-kerja isolation: staff/admin roles are forced to their own unit;
         // only super_admin/auditor may target another unit via query param.
@@ -136,13 +184,21 @@ router.get('/lending', validateQuery(daftarQuerySchema), async (req: AuthRequest
             return;
         }
 
+        const parsedDari = tanggalIsoOpsional(tanggalDari);
+        const parsedSampai = tanggalIsoOpsional(tanggalSampai);
+        const parsedStatus = status === undefined || status === '' ? 'all' : String(status);
+        if (parsedDari === null || parsedSampai === null || !LENDING_REPORT_STATUSES.has(parsedStatus)) {
+            res.status(400).json({ error: 'Parameter tanggal atau status peminjaman tidak valid.' });
+            return;
+        }
+
         const filters: LendingReportFilters = {
             unitKerjaId,
-            status: (status as 'borrowed' | 'returned' | 'overdue' | 'all') || 'all',
-            tanggalDari: tanggalDari as string | undefined,
-            tanggalSampai: tanggalSampai as string | undefined,
-            page: page ? parseInt(page as string) : 1,
-            limit: limit ? parseInt(limit as string) : 50,
+            status: parsedStatus as 'borrowed' | 'returned' | 'overdue' | 'all',
+            tanggalDari: parsedDari,
+            tanggalSampai: parsedSampai,
+            page: page ? parseInt(page as string, 10) : 1,
+            limit: limit ? parseInt(limit as string, 10) : 50,
             securityClassifications: allowedSecurityClassifications(req.user),
         };
 
@@ -156,7 +212,7 @@ router.get('/lending', validateQuery(daftarQuerySchema), async (req: AuthRequest
 
 // ==================== SUMMARY REPORTS ====================
 
-router.get('/summary', async (req: AuthRequest, res: Response) => {
+router.get('/summary', permissionMiddleware('reports', 'read'), async (req: AuthRequest, res: Response) => {
     try {
         // Enforce unit-kerja isolation: staff/admin roles are forced to their own unit;
         // only super_admin/auditor may target another unit via query param.
@@ -168,9 +224,15 @@ router.get('/summary', async (req: AuthRequest, res: Response) => {
             return;
         }
 
+        const parsedYear = tahunLaporanOpsional(year);
+        if (parsedYear === null) {
+            res.status(400).json({ error: 'Tahun laporan tidak valid.' });
+            return;
+        }
+
         const report = await reportService.getSummaryReport(
             unitKerjaId as string,
-            year ? parseInt(year as string) : undefined,
+            parsedYear,
             allowedSecurityClassifications(req.user),
         );
         res.json(report);
@@ -219,7 +281,13 @@ router.get('/export/peminjaman/:format', exportLimiter, permissionMiddleware('re
             return;
         }
         log.error({ err: error }, 'Error exporting lending report:');
-        res.status(500).json({ error: 'Gagal mengekspor laporan. Silakan coba lagi.' });
+        if (!res.headersSent) {
+            if (publicErrorStatus(error) === 503) {
+                res.status(503).json(publicErrorResponse(error, res.locals?.requestId));
+                return;
+            }
+            res.status(500).json({ error: 'Gagal mengekspor laporan. Silakan coba lagi.' });
+        }
     }
 });
 
@@ -256,10 +324,28 @@ router.get('/export/:type/:format', exportLimiter, permissionMiddleware('reports
 
         // Periode dihitung dengan fungsi yang sama dengan tabel laporan, supaya
         // isi berkas sama dengan yang tampil di layar.
+        let parsedYear: number | undefined;
+        if (year !== undefined && year !== '') {
+            if (typeof year !== 'string' || !/^\d{4}$/.test(year.trim())) {
+                res.status(400).json({ error: 'Tahun laporan tidak valid.' });
+                return;
+            }
+            parsedYear = Number(year.trim());
+            if (parsedYear < 1900 || parsedYear > 2100) {
+                res.status(400).json({ error: 'Tahun laporan tidak valid.' });
+                return;
+            }
+        }
+        const dariAman = type === 'arsip' ? undefined : tanggalSaringan(tanggalDari, 'tanggal dari');
+        const sampaiAman = type === 'arsip' ? undefined : tanggalSaringan(tanggalSampai, 'tanggal sampai');
+        if (dariAman && sampaiAman && dariAman > sampaiAman) {
+            res.status(400).json({ error: 'Rentang tanggal tidak valid: tanggal dari melebihi tanggal sampai.' });
+            return;
+        }
         const pilihan = {
-            year: year ? parseInt(year as string) : undefined,
-            tanggalDari: tanggalDari as string | undefined,
-            tanggalSampai: tanggalSampai as string | undefined,
+            year: parsedYear,
+            tanggalDari: dariAman,
+            tanggalSampai: sampaiAman,
         };
         const periode = type === 'arsip' ? periodeLaporanArsip(pilihan) : periodeLaporanSurat(pilihan);
         const filters: any = {
@@ -281,11 +367,11 @@ router.get('/export/:type/:format', exportLimiter, permissionMiddleware('reports
             }
         } else if (type === 'surat-keluar') {
             if (format === 'excel') {
-                buffer = await exportService.generateExcelSuratKeluar(filters, opsi);
+                buffer = await exportService.generateExcelSuratKeluar({ ...filters, pembaca: req.user }, opsi);
                 res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
                 res.setHeader('Content-Disposition', `attachment; filename="${filename}.xlsx"`);
             } else {
-                buffer = await exportService.generatePdfSuratKeluar(filters, opsi);
+                buffer = await exportService.generatePdfSuratKeluar({ ...filters, pembaca: req.user }, opsi);
                 res.setHeader('Content-Type', 'application/pdf');
                 res.setHeader('Content-Disposition', `attachment; filename="${filename}.pdf"`);
             }
@@ -307,14 +393,26 @@ router.get('/export/:type/:format', exportLimiter, permissionMiddleware('reports
         await auditExport(req, { source: 'laporan', type: type as 'surat-masuk' | 'surat-keluar' | 'arsip', format: format as 'excel' | 'pdf', filters });
         res.send(buffer);
     } catch (error) {
-        res.removeHeader('Content-Type');
-        res.removeHeader('Content-Disposition');
+        if (!res.headersSent) {
+            res.removeHeader('Content-Type');
+            res.removeHeader('Content-Disposition');
+        }
         if (error instanceof ExportCompletenessError) {
             res.status(error.statusCode).json({ error: error.code, message: error.message, limit: error.limit, total: error.total });
             return;
         }
+        if (error instanceof SaringanEksporTidakSah) {
+            res.status(400).json({ error: 'INVALID_EXPORT_FILTER', message: error.message });
+            return;
+        }
         log.error({ err: error }, 'Error exporting report:');
-        res.status(500).json({ error: 'Gagal mengekspor laporan. Silakan coba lagi.' });
+        if (!res.headersSent) {
+            if (publicErrorStatus(error) === 503) {
+                res.status(503).json(publicErrorResponse(error, res.locals?.requestId));
+                return;
+            }
+            res.status(500).json({ error: 'Gagal mengekspor laporan. Silakan coba lagi.' });
+        }
     }
 });
 

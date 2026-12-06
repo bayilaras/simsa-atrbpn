@@ -16,13 +16,20 @@ export function buildGoogleOAuthConfig(source: NodeJS.ProcessEnv = process.env) 
         validationErrors.push('GOOGLE_OAUTH_ENABLED=false requires the internal profile');
     }
 
-    const hasClientId = Boolean(source.GOOGLE_CLIENT_ID?.trim());
-    const hasClientSecret = Boolean(source.GOOGLE_CLIENT_SECRET?.trim());
+    const clientId = source.GOOGLE_CLIENT_ID?.trim() || '';
+    const clientSecret = source.GOOGLE_CLIENT_SECRET?.trim() || '';
+    const hasClientId = Boolean(clientId);
+    const hasClientSecret = Boolean(clientSecret);
     if (hasClientId !== hasClientSecret) {
         validationErrors.push('GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET must be configured together or both omitted');
     } else if (enabled && !hasClientId
         && (source.NODE_ENV === 'production' || source.VERCEL)) {
         validationErrors.push('Missing Google OAuth credentials in production: GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET');
+    } else if (enabled && hasClientId && (
+        /^your-google-client-id\b/i.test(clientId)
+        || /^your-google-client-secret\b/i.test(clientSecret)
+    )) {
+        validationErrors.push('GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET must not use example placeholder values');
     }
     return {
         enabled,

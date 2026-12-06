@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 // ─── Chainable DB Mock (same pattern as settings.service.test.ts) ───
 const resultQueue: any[] = [];
+const insertedValues: any[] = [];
 let transactionCommits = 0;
 let transactionRollbacks = 0;
 function enqueue(...results: any[]) { resultQueue.push(...results); }
@@ -13,6 +14,12 @@ const mockChain: any = new Proxy({}, {
         if (prop === 'then') {
             const val = resultQueue.shift() ?? [];
             return (resolve: any) => resolve(val);
+        }
+        if (prop === 'values') {
+            return (vals: any) => {
+                insertedValues.push(vals);
+                return mockChain;
+            };
         }
         return (..._args: any[]) => mockChain;
     },
@@ -51,6 +58,7 @@ describe('StorageLocationService', () => {
     beforeEach(() => {
         service = new StorageLocationService();
         resultQueue.length = 0;
+        insertedValues.length = 0;
         transactionCommits = 0;
         transactionRollbacks = 0;
         auditMocks.logActionOrThrow.mockReset();
@@ -154,7 +162,13 @@ describe('StorageLocationService', () => {
             const result = await service.create({
                 unitKerjaId: 'u1', level: 'gedung', name: 'Gedung D',
             } as any, 'u1');
-            expect(result).toBeDefined();
+            expect(result).toEqual({ id: 'new-2', code: 'G4', level: 'gedung' });
+            expect(insertedValues).toContainEqual(expect.objectContaining({
+                unitKerjaId: 'u1',
+                level: 'gedung',
+                name: 'Gedung D',
+                code: 'G4',
+            }));
         });
 
         it('rejects a parent that is not in the authoritative unit', async () => {

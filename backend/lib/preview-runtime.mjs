@@ -135,8 +135,15 @@ function validateInteger(environment, name, minimum, maximum, errors) {
 
 function validateOptionalPreviewEnvironment(environment, errors) {
     const rateLimitSecret = environment.PREVIEW_RATE_LIMIT_KEY_SECRET;
-    if (rateLimitSecret && (rateLimitSecret.length < 32 || rateLimitSecret !== rateLimitSecret.trim() || /[\r\n]/.test(rateLimitSecret))) {
-        errors.push('PREVIEW_RATE_LIMIT_KEY_SECRET must be at least 32 characters without surrounding whitespace or line breaks');
+    if (rateLimitSecret && (
+        rateLimitSecret.length < 32
+        || rateLimitSecret !== rateLimitSecret.trim()
+        || /[\r\n]/.test(rateLimitSecret)
+        || rateLimitSecret === 'your-secret-key-min-32-chars-here'
+        || rateLimitSecret === 'dev-only-insecure-secret-do-not-use-in-production'
+        || rateLimitSecret === 'change-me-in-production-min-32-chars'
+    )) {
+        errors.push('PREVIEW_RATE_LIMIT_KEY_SECRET must be at least 32 characters without surrounding whitespace, line breaks, or placeholder values');
     }
     validateInteger(environment, 'PREVIEW_SMTP_PORT', 1, 65_535, errors);
     validateInteger(environment, 'PREVIEW_SMTP_TIMEOUT_MS', 1_000, 30_000, errors);
@@ -213,15 +220,27 @@ function validatePreviewEnvironment(environment, missing, compareInheritedProduc
 
     const blobToken = environment.PREVIEW_BLOB_READ_WRITE_TOKEN || '';
     if (!isMissing('PREVIEW_BLOB_READ_WRITE_TOKEN')
-        && (blobToken.length < 16 || /[\r\n]/.test(blobToken))) {
+        && (blobToken.length < 16 || /[\r\n]/.test(blobToken) || /^your-/i.test(blobToken.trim()))) {
         errors.push('PREVIEW_BLOB_READ_WRITE_TOKEN has an invalid format');
     }
+    if (String(environment.NODE_TLS_REJECT_UNAUTHORIZED || '').trim() === '0') {
+        errors.push('NODE_TLS_REJECT_UNAUTHORIZED=0 is forbidden on Vercel Preview');
+    }
+    const previewSecret = (environment.PREVIEW_BETTER_AUTH_SECRET || '').trim();
     if (!isMissing('PREVIEW_BETTER_AUTH_SECRET')
-        && (environment.PREVIEW_BETTER_AUTH_SECRET || '').length < 32) {
-        errors.push('PREVIEW_BETTER_AUTH_SECRET must be at least 32 characters');
+        && (previewSecret.length < 32
+            || previewSecret === 'your-secret-key-min-32-chars-here'
+            || previewSecret === 'dev-only-insecure-secret-do-not-use-in-production'
+            || previewSecret === 'change-me-in-production-min-32-chars')) {
+        errors.push('PREVIEW_BETTER_AUTH_SECRET must be at least 32 characters and not a placeholder');
+    }
+    if (!isMissing('PREVIEW_GOOGLE_CLIENT_ID')
+        && /^your-google-client-id\b/i.test((environment.PREVIEW_GOOGLE_CLIENT_ID || '').trim())) {
+        errors.push('PREVIEW_GOOGLE_CLIENT_ID must not use example placeholder values');
     }
     if (!isMissing('PREVIEW_GOOGLE_CLIENT_SECRET')
-        && (environment.PREVIEW_GOOGLE_CLIENT_SECRET || '').length < 16) {
+        && ((environment.PREVIEW_GOOGLE_CLIENT_SECRET || '').length < 16
+            || /^your-google-client-secret\b/i.test((environment.PREVIEW_GOOGLE_CLIENT_SECRET || '').trim()))) {
         errors.push('PREVIEW_GOOGLE_CLIENT_SECRET has an invalid format');
     }
 

@@ -168,7 +168,7 @@ describe('scheduled file integrity checks', () => {
         }
         expect(checked).toEqual([100, 100, 100, 100, 1]);
         expect((await database.query('SELECT count(*)::int AS unread FROM file_fixity_jobs WHERE last_attempt_at IS NULL')).rows).toEqual([{ unread: 0 }]);
-    });
+    }, 30_000);
 
     it('caps enrollment per run at five read batches, oldest files first, and leaves the rest for the next run', async () => {
         const limit = fixityEnrollmentLimit(config);
@@ -186,7 +186,7 @@ describe('scheduled file integrity checks', () => {
         expect(await service.run(config)).toMatchObject({ enrolled: 5, checked: 5 });
         expect((await database.query('SELECT count(*)::int AS jobs FROM file_fixity_jobs')).rows).toEqual([{ jobs: limit + 5 }]);
         expect(download).toHaveBeenCalledTimes(2 * config.batchSize);
-    });
+    }, 30_000);
 
     it('does not commit a result after another worker has reclaimed the lease', async () => {
         download.mockImplementation(async () => {

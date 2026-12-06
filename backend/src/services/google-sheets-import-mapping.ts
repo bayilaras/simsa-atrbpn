@@ -47,7 +47,17 @@ const columns: Record<GoogleSheetsImportType, Record<string, Column>> = {
 };
 
 export function isWebAddress(value: string | undefined): boolean {
-    return /^https?:\/\/\S+$/i.test(value?.trim() || '');
+    const trimmed = value?.trim() || '';
+    if (!trimmed || trimmed.length > 2048 || /\s|[\u0000-\u001f\u007f]/.test(trimmed)) return false;
+    try {
+        const parsed = new URL(trimmed);
+        return (parsed.protocol === 'https:' || parsed.protocol === 'http:')
+            && parsed.username === ''
+            && parsed.password === ''
+            && Boolean(parsed.hostname);
+    } catch {
+        return false;
+    }
 }
 
 // Punctuation separates words: "No. Surat" is "no surat", never "nomor urut".

@@ -29,6 +29,7 @@ export const DATABASE_SCHEMA_READINESS_SQL = `
             ('users', 'identity_provider'),
             ('users', 'auth_migrated_at'),
             ('surat_keluar', 'klasifikasi_keamanan'),
+            ('surat_keluar', 'sifat_surat'),
             ('accounts', 'account_id'),
             ('accounts', 'provider_id'),
             ('accounts', 'password'),
@@ -219,7 +220,9 @@ export const DATABASE_SCHEMA_READINESS_SQL = `
                 ('rangkaian_relasi', 'rangkaian_relasi_closed_guard'),
                 ('surat_distributions', 'surat_distributions_closed_guard'),
                 ('rangkaian_surat', 'rangkaian_surat_status_guard'),
-                ('rangkaian_koreksi_berkas', 'rangkaian_koreksi_lifecycle_guard')
+                ('rangkaian_koreksi_berkas', 'rangkaian_koreksi_lifecycle_guard'),
+                ('penyusutan_items', 'penyusutan_items_executed_immutable'),
+                ('autentikasi', 'autentikasi_finalized_immutable')
             ) AS required(table_name, trigger_name)
             WHERE NOT EXISTS (
                 SELECT 1 FROM pg_catalog.pg_trigger AS trigger_record
@@ -236,16 +239,23 @@ export const DATABASE_SCHEMA_READINESS_SQL = `
     -- adalah bagian dari kontrak skema P1, sama seperti kolom/constraint/trigger
     -- di atas — bukan hanya diperiksa manual lewat runbook.
     index_state AS (
-        SELECT EXISTS (
-            SELECT 1
-            FROM pg_catalog.pg_class AS index_relation
-            JOIN pg_catalog.pg_namespace AS namespace
-                ON namespace.oid = index_relation.relnamespace
-            JOIN pg_catalog.pg_index AS index_record
-                ON index_record.indexrelid = index_relation.oid
-            WHERE namespace.nspname = 'public'
-              AND index_relation.relname = 'surat_distributions_active_target_uidx'
-              AND index_record.indisvalid
+        SELECT NOT EXISTS (
+            SELECT 1 FROM (VALUES
+                ('surat_distributions_active_target_uidx'),
+                ('idx_audit_log_created_id'),
+                ('idx_file_attachments_scan_work_queue')
+            ) AS required(index_name)
+            WHERE NOT EXISTS (
+                SELECT 1
+                FROM pg_catalog.pg_class AS index_relation
+                JOIN pg_catalog.pg_namespace AS namespace
+                    ON namespace.oid = index_relation.relnamespace
+                JOIN pg_catalog.pg_index AS index_record
+                    ON index_record.indexrelid = index_relation.oid
+                WHERE namespace.nspname = 'public'
+                  AND index_relation.relname = required.index_name
+                  AND index_record.indisvalid
+            )
         ) AS ready
     ),
     runtime_membership_closure(role_name) AS (
@@ -416,9 +426,9 @@ const defaultDependencies: ReadinessDependencies = {
     async probeBlob(signal) {
         await blobStorageService.probeConnectivity({ abortSignal: signal });
     },
-    async probeEmbeddedScanner() {
+    async probeEmbeddedScanner(signal) {
         const { malwareScanWorker } = await import('./malware-scan.worker.js');
-        await malwareScanWorker.healthCheck();
+        await malwareScanWorker.healthCheck(signal);
     },
     async readHeartbeats(signal) {
         return withAbortableDatabaseClient(signal, async (client) => {
@@ -653,9 +663,26 @@ export async function collectReadiness(
 // on Vercel Hobby. Served readiness (monitoring page every 60 s, scanner wake,
 // hourly monitor) reuses a passed probe for ten minutes; a failure never is.
 const BLOB_PROBE_REUSE_MS = 10 * 60_000;
+const SCHEMA_PROBE_REUSE_MS = 10 * 60_000;
 let blobProbeReusableUntil = 0;
+let schemaProbeReusableUntil = 0;
 const servingDependencies: ReadinessDependencies = {
     ...defaultDependencies,
+    async probeDatabase(signal) {
+        if (Date.now() < schemaProbeReusableUntil) {
+            try {
+                await withAbortableDatabaseClient(signal, async (client) => {
+                    await client.query('SELECT 1');
+                });
+                return;
+            } catch (error) {
+                schemaProbeReusableUntil = 0;
+                throw error;
+            }
+        }
+        await defaultDependencies.probeDatabase(signal);
+        if (!signal.aborted) schemaProbeReusableUntil = Date.now() + SCHEMA_PROBE_REUSE_MS;
+    },
     async probeBlob(signal) {
         if (Date.now() < blobProbeReusableUntil) return;
         await defaultDependencies.probeBlob(signal);

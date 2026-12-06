@@ -8,8 +8,12 @@ import {
     scopedRecordByIdWhere,
     type RecordUnitScope,
 } from '../utils/record-unit-scope';
-import { NotFoundError } from '../utils/errors';
+import { NotFoundError, ForbiddenError } from '../utils/errors';
 import auditLogService, { type CriticalAuditContext } from './audit-log.service.js';
+import { recordAccessGrants } from '../db/schema/record-access-grants';
+import { gt } from 'drizzle-orm';
+import { klasifikasiInSql, klasifikasiNormSql, normalizeSecurityClassification } from './access/visibility-spec.js';
+import { requiresExplicitAccessGrant } from './record-access.service';
 
 interface LayananArsipFilters {
     page?: number;
@@ -17,6 +21,7 @@ interface LayananArsipFilters {
     status?: string;
     jenisLayanan?: string;
     userId?: string; // Filter by requester
+    callerUserId?: string; // Authenticated reader for controlled-archive grant binding
 }
 
 export interface LayananArsipAccess {
@@ -39,11 +44,31 @@ export class LayananArsipService {
     private accessibleArsipCondition(
         unitScope: RecordUnitScope,
         securityClassifications?: string[] | null,
+        callerUserId?: string,
     ) {
         const archiveConditions = [];
         if (unitScope !== null) archiveConditions.push(eq(arsip.unitKerjaId, unitScope));
-        const securityCondition = archiveSecurityCondition(securityClassifications);
-        if (securityCondition) archiveConditions.push(securityCondition);
+        if (callerUserId) {
+            const ordinaryAllowed = !securityClassifications || securityClassifications.includes('biasa');
+            const isBiasa = klasifikasiInSql(arsip.klasifikasiKeamanan, ['biasa']) || sql`false`;
+            const normKelas = klasifikasiNormSql(arsip.klasifikasiKeamanan);
+            archiveConditions.push(sql`(
+                (${ordinaryAllowed ? sql`true` : sql`false`} AND ${isBiasa})
+                OR EXISTS (
+                    SELECT 1 FROM record_access_grants rag
+                    WHERE rag.entity_type = 'arsip'
+                      AND rag.entity_id = ${arsip.id}
+                      AND rag.unit_kerja_id = ${arsip.unitKerjaId}
+                      AND rag.required_classification = ${normKelas}
+                      AND rag.target_user_id = ${callerUserId}
+                      AND rag.status = 'approved'
+                      AND rag.expires_at > now()
+                )
+            )`);
+        } else {
+            const securityCondition = archiveSecurityCondition(securityClassifications);
+            if (securityCondition) archiveConditions.push(securityCondition);
+        }
         if (archiveConditions.length === 0) return undefined;
 
         return inArray(
@@ -59,6 +84,7 @@ export class LayananArsipService {
         const archiveAccess = this.accessibleArsipCondition(
             access.unitScope,
             access.securityClassifications,
+            access.requesterId,
         );
         if (archiveAccess) conditions.push(archiveAccess);
         if (!access.canReviewUnit) {
@@ -74,19 +100,42 @@ export class LayananArsipService {
         auditContext?: CriticalAuditContext,
     ) {
         return await db.transaction(async (tx) => {
-            const archiveConditions = [scopedRecordByIdWhere(
-                arsip.id,
-                data.arsipId,
-                arsip.unitKerjaId,
-                unitScope,
-            )];
-            const securityCondition = archiveSecurityCondition(securityClassifications);
-            if (securityCondition) archiveConditions.push(securityCondition);
-            const [accessibleArsip] = await tx.select({ id: arsip.id })
+            const arsipQuery = tx.select({
+                id: arsip.id,
+                unitKerjaId: arsip.unitKerjaId,
+                klasifikasiKeamanan: arsip.klasifikasiKeamanan,
+            })
                 .from(arsip)
-                .where(and(...archiveConditions))
+                .where(scopedRecordByIdWhere(
+                    arsip.id,
+                    data.arsipId,
+                    arsip.unitKerjaId,
+                    unitScope,
+                ))
                 .limit(1);
+            const [accessibleArsip] = await (typeof (arsipQuery as any).for === 'function' ? arsipQuery.for('share') : arsipQuery);
             if (!accessibleArsip) throw new NotFoundError('Arsip');
+            const normalizedClass = normalizeSecurityClassification(accessibleArsip.klasifikasiKeamanan);
+            if (requiresExplicitAccessGrant(normalizedClass)) {
+                const callerId = data.diajukanOleh || auditContext?.userId;
+                if (!callerId) throw new NotFoundError('Arsip');
+                const grantQuery = tx.select({ id: recordAccessGrants.id })
+                    .from(recordAccessGrants)
+                    .where(and(
+                        eq(recordAccessGrants.entityType, 'arsip'),
+                        eq(recordAccessGrants.entityId, accessibleArsip.id),
+                        eq(recordAccessGrants.unitKerjaId, accessibleArsip.unitKerjaId),
+                        eq(recordAccessGrants.targetUserId, callerId),
+                        eq(recordAccessGrants.requiredClassification, normalizedClass),
+                        eq(recordAccessGrants.status, 'approved'),
+                        gt(recordAccessGrants.expiresAt, new Date()),
+                    ))
+                    .limit(1);
+                const [grant] = await (typeof (grantQuery as any).for === 'function' ? grantQuery.for('share') : grantQuery);
+                if (!grant) throw new NotFoundError('Arsip');
+            } else if (securityClassifications && !securityClassifications.includes(normalizedClass)) {
+                throw new NotFoundError('Arsip');
+            }
 
             const [result] = await tx.insert(layananArsip).values({
                 ...data,
@@ -116,14 +165,14 @@ export class LayananArsipService {
         unitScope: RecordUnitScope = NO_RECORD_UNIT_ACCESS,
         securityClassifications?: string[] | null,
     ) {
-        const { page = 1, limit = 20, status, jenisLayanan, userId } = filters;
+        const { page = 1, limit = 20, status, jenisLayanan, userId, callerUserId } = filters;
         const offset = (page - 1) * limit;
 
         const conditions = [];
         if (status) conditions.push(eq(layananArsip.status, status));
         if (jenisLayanan) conditions.push(eq(layananArsip.jenisLayanan, jenisLayanan));
         if (userId) conditions.push(eq(layananArsip.diajukanOleh, userId));
-        const archiveAccess = this.accessibleArsipCondition(unitScope, securityClassifications);
+        const archiveAccess = this.accessibleArsipCondition(unitScope, securityClassifications, callerUserId);
         if (archiveAccess) conditions.push(archiveAccess);
 
         const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
@@ -208,7 +257,7 @@ export class LayananArsipService {
         }
 
         const conditions = [eq(layananArsip.id, id)];
-        const archiveAccess = this.accessibleArsipCondition(unitScope, securityClassifications);
+        const archiveAccess = this.accessibleArsipCondition(unitScope, securityClassifications, approvedBy || auditContext?.userId);
         if (archiveAccess) conditions.push(archiveAccess);
         if (expectedStatus) conditions.push(eq(layananArsip.status, expectedStatus));
 
@@ -219,6 +268,9 @@ export class LayananArsipService {
                 .returning();
 
             if (!result) throw new NotFoundError('Layanan arsip');
+            if (result.diajukanOleh && approvedBy && result.diajukanOleh === approvedBy) {
+                throw new ForbiddenError('Pemohon tidak boleh memproses permohonan layanannya sendiri.');
+            }
             if (auditContext) {
                 await auditLogService.logActionOrThrow({
                     ...auditContext,

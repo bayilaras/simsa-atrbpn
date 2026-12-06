@@ -9,6 +9,15 @@ let excelJs: Promise<typeof ExcelJS> | undefined;
 let pdfKit: Promise<typeof import('pdfkit')> | undefined;
 let qrCode: Promise<typeof QRCode> | undefined;
 
-export const loadExcelJS = () => (excelJs ??= import('exceljs').then(module => module.default));
-export const loadPdfKit = () => (pdfKit ??= import('pdfkit').then(module => module.default));
-export const loadQRCode = () => (qrCode ??= import('qrcode').then(module => module.default));
+export const loadExcelJS = () => (excelJs ??= import('exceljs').then(module => module.default).catch((error) => {
+    excelJs = undefined;
+    throw error;
+}));
+export const loadPdfKit = () => (pdfKit ??= import('pdfkit').then(module => module.default).catch((error) => {
+    pdfKit = undefined;
+    throw error;
+}));
+export const loadQRCode = () => (qrCode ??= import('qrcode').then(module => module.default).catch((error) => {
+    qrCode = undefined;
+    throw error;
+}));

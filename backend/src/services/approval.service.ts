@@ -1,3 +1,5 @@
+import { waitUntil } from '@vercel/functions';
+import { trackBackgroundTask } from '../utils/shutdown-hooks.js';
 import { and, desc, eq, inArray, or, sql } from 'drizzle-orm';
 import { db } from '../config/database.js';
 import {
@@ -20,7 +22,13 @@ import { lockAuthorizationMandatesShared } from '../utils/authorization-mandate-
 import { denganRetryDeadlock } from '../utils/deadlock-retry.js';
 import { afterSuratKeluarChanged } from './rangkaian/tindak-lanjut.hook.js';
 import auditLogService from './audit-log.service.js';
-import { readRefKey, recordAccessService, type ReadExecutor } from './record-access.service.js';
+import {
+    isAllowedForClassification,
+    readRefKey,
+    recordAccessService,
+    requiresExplicitAccessGrant,
+    type ReadExecutor,
+} from './record-access.service.js';
 
 const log = createLogger('ApprovalService');
 
@@ -167,11 +175,20 @@ function recordScopeForFreshActor(actor: ApprovalActor): RecordUnitScope {
  */
 async function resolvePengajuanAtasNama(
     executor: Pick<typeof db, 'select'>,
-    surat: { id: string; unitKerjaId: string; createdBy: string | null },
+    surat: { id: string; unitKerjaId: string; createdBy: string | null; klasifikasiKeamanan?: string | null },
     actor: ApprovalActor,
     pesanDitolak: string,
 ): Promise<PengajuanAtasNama | null> {
-    if (surat.createdBy === actor.id) return null;
+    if (surat.createdBy === actor.id) {
+        const rawClass = 'klasifikasiKeamanan' in surat && surat.klasifikasiKeamanan !== undefined
+            ? (surat.klasifikasiKeamanan ?? 'terbatas')
+            : 'biasa';
+        if (!isAllowedForClassification(actor, rawClass) || requiresExplicitAccessGrant(rawClass)) {
+            const akses = await recordAccessService.check(actor, 'surat_keluar', surat.id, executor);
+            if (!akses.allowed || !akses.mutable) throw new ForbiddenError(PESAN_PERLU_AKSES_UNTUK_MEMUTUS);
+        }
+        return null;
+    }
     if (!surat.createdBy) throw new ForbiddenError(pesanDitolak);
 
     const [pembuat] = await executor
@@ -247,6 +264,7 @@ export class ApprovalService {
                 unitKerjaId: suratKeluar.unitKerjaId,
                 createdBy: suratKeluar.createdBy,
                 approvalStatus: suratKeluar.approvalStatus,
+                klasifikasiKeamanan: suratKeluar.klasifikasiKeamanan,
             })
             .from(suratKeluar)
             .where(and(
@@ -349,7 +367,8 @@ export class ApprovalService {
                 sql`${suratKeluar.isDeleted} IS NOT TRUE`,
                 eq(suratKeluar.isSigned, false),
             ))
-            .orderBy(desc(approvalSteps.createdAt));
+            .orderBy(desc(approvalSteps.createdAt))
+            .limit(200);
 
         // A designated approver still sees that a letter waits for them, but
         // its number and subject only when they may read it: the same test
@@ -377,7 +396,7 @@ export class ApprovalService {
             throw new ValidationError('Pembuat surat tidak boleh menjadi penyetuju suratnya sendiri.');
         }
 
-        const outcome = await db.transaction(async (tx) => {
+        const outcome = await denganRetryDeadlock(() => db.transaction(async (tx) => {
             await lockAuthorizationMandatesShared(tx);
             const participants = await lockApprovalParticipants(tx, [actor.id, nextApproverId]);
             const freshActor = requireFreshApprovalActor(participants, actor.id);
@@ -513,15 +532,13 @@ export class ApprovalService {
             }, tx);
 
             return { request, notifyUserId: nextApproverId };
-        });
+        }));
 
         if (options.tanpaEmail) return outcome.request;
 
-        // Await outside the database transaction so serverless runtimes cannot
-        // terminate a fire-and-forget SMTP promise. Delivery remains best
-        // effort: a bounded SMTP failure is logged after the workflow commit.
-        await this.sendNotification(suratId, outcome.notifyUserId, actor.id)
-            .catch((err) => log.error({ err }, 'Failed to send submit notification'));
+        // Dispatch outside the database transaction; on Vercel Fluid Compute
+        // waitUntil keeps the background delivery alive without stalling the HTTP response.
+        await this.dispatchNotification(suratId, outcome.notifyUserId, actor.id);
         return outcome.request;
     }
 
@@ -708,8 +725,7 @@ export class ApprovalService {
         }));
 
         if (outcome.notifyUserId && outcome.requesterId) {
-            await this.sendNotification(suratId, outcome.notifyUserId, outcome.requesterId)
-                .catch((err) => log.error({ err }, 'Failed to send approval notification'));
+            await this.dispatchNotification(suratId, outcome.notifyUserId, outcome.requesterId);
         }
         return { success: true };
     }
@@ -928,26 +944,70 @@ export class ApprovalService {
             .from(approvalHistory)
             .leftJoin(users, eq(approvalHistory.userId, users.id))
             .where(eq(approvalHistory.requestId, request.id))
-            .orderBy(desc(approvalHistory.createdAt));
+            .orderBy(desc(approvalHistory.createdAt))
+            .limit(500);
+    }
+
+    private async dispatchNotification(suratId: string, targetUserId: string, requesterId: string): Promise<void> {
+        const task = this.sendNotification(suratId, targetUserId, requesterId)
+            .catch((err) => log.error({ err }, 'Failed to send approval notification'));
+        if (process.env.NODE_ENV === 'test') {
+            await task;
+            return;
+        }
+        if (process.env.VERCEL) {
+            waitUntil(task);
+        } else {
+            trackBackgroundTask(task);
+        }
     }
 
     private async sendNotification(suratId: string, targetUserId: string, requesterId: string) {
         try {
-            const [surat] = await db.select().from(suratKeluar).where(eq(suratKeluar.id, suratId));
-            const [targetUser] = await db.select().from(users).where(eq(users.id, targetUserId));
-            const [requester] = await db.select().from(users).where(eq(users.id, requesterId));
-            const [preference] = await db
-                .select({ emailNotifications: userPreferences.emailNotifications })
-                .from(userPreferences)
-                .where(eq(userPreferences.userId, targetUserId))
-                .limit(1);
+            const [[surat], [targetUser], [requester], [preference]] = await Promise.all([
+                db.select({
+                    id: suratKeluar.id,
+                    nomorSurat: suratKeluar.nomorSurat,
+                    klasifikasiKeamanan: suratKeluar.klasifikasiKeamanan,
+                }).from(suratKeluar).where(eq(suratKeluar.id, suratId)).limit(1),
+                db.select({
+                    id: users.id,
+                    email: users.email,
+                    role: users.role,
+                    unitKerjaId: users.unitKerjaId,
+                }).from(users).where(eq(users.id, targetUserId)).limit(1),
+                db.select({
+                    id: users.id,
+                    name: users.name,
+                }).from(users).where(eq(users.id, requesterId)).limit(1),
+                db.select({
+                    emailNotifications: userPreferences.emailNotifications,
+                }).from(userPreferences).where(eq(userPreferences.userId, targetUserId)).limit(1),
+            ]);
 
             // Email is explicit opt-in. A missing preference row uses the
             // durable default (false) and must never be treated as consent.
-            if (surat && targetUser && requester && preference?.emailNotifications === true) {
+            if (preference?.emailNotifications !== true) {
+                log.info({ suratId, targetUserId }, 'Approval email skipped by user preference');
+                return;
+            }
+
+            if (surat && targetUser && requester) {
+                const rawClass = 'klasifikasiKeamanan' in surat ? (surat.klasifikasiKeamanan ?? 'terbatas') : 'biasa';
+                let nomorTampil = surat.nomorSurat || 'Draft';
+                if (requiresExplicitAccessGrant(rawClass)) {
+                    const akses = await recordAccessService.checkRead(
+                        { id: targetUser.id, role: targetUser.role, unitKerjaId: targetUser.unitKerjaId },
+                        'surat_keluar',
+                        suratId,
+                    ).catch(() => null);
+                    if (!akses?.allowed || akses.masked) {
+                        nomorTampil = 'Dokumen Terkendali';
+                    }
+                }
                 const delivery = await emailService.sendApprovalNotification(
                     targetUser.email,
-                    surat.nomorSurat || 'Draft',
+                    nomorTampil,
                     requester.name || 'Seorang pengguna',
                     buildApprovalReviewUrl(env.FRONTEND_URL, suratId),
                 );
@@ -958,8 +1018,6 @@ export class ApprovalService {
                         deliveryStatus: delivery.status,
                     }, 'Approval email was not delivered');
                 }
-            } else if (surat && targetUser && requester) {
-                log.info({ suratId, targetUserId }, 'Approval email skipped by user preference');
             }
         } catch (err) {
             log.error({ err }, 'Failed to send notification');

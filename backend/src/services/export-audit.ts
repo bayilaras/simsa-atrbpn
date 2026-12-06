@@ -1,13 +1,13 @@
 import type { AuthRequest } from '../middlewares/auth.middleware';
 import { auditLogService, type LogActionData } from './audit-log.service';
 
-export type ExportSource = 'export' | 'laporan' | 'distribusi' | 'audit-log' | 'arsip-vital';
+export type ExportSource = 'export' | 'laporan' | 'distribusi' | 'audit-log' | 'arsip-vital' | 'arsip-terjaga' | 'penyusutan' | 'retensi';
 export type ExportType = 'surat-masuk' | 'surat-keluar' | 'arsip' | 'peminjaman' | 'disposisi' | 'audit-log';
 
 export interface ExportAuditDetails {
     source: ExportSource;
     type: ExportType;
-    format: 'excel' | 'pdf';
+    format: 'excel' | 'pdf' | 'json';
     filters: Record<string, unknown>;
     formulirType?: string;
 }
@@ -28,7 +28,7 @@ const ENTITAS_EKSPOR: Record<ExportType, LogActionData['entityType']> = {
  */
 export async function auditExport(req: AuthRequest, details: ExportAuditDetails): Promise<void> {
     const filters = Object.fromEntries(Object.entries(details.filters)
-        .filter(([key, value]) => key !== 'securityClassifications' && value !== undefined && value !== null && value !== ''));
+        .filter(([key, value]) => key !== 'securityClassifications' && key !== 'pembaca' && value !== undefined && value !== null && value !== ''));
     await auditLogService.logActionOrThrow({
         userId: req.user?.id,
         userEmail: req.user?.email,

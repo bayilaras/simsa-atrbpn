@@ -13,6 +13,7 @@ export interface SrikandiDispatchServiceLike {
         unitScope: null,
         limit: number,
         actorUserId?: string,
+        signal?: AbortSignal,
     ): Promise<SrikandiDispatchResult[]>;
 }
 
@@ -44,13 +45,15 @@ export class SrikandiWorker {
         private readonly config: SrikandiConfig = srikandiConfig,
     ) {}
 
-    async runOnce(): Promise<SrikandiDispatchResult[]> {
+    async runOnce(signal?: AbortSignal): Promise<SrikandiDispatchResult[]> {
         if (!this.config.enabled || !this.config.ready) {
             throw new SrikandiIntegrationUnavailableError(
                 'Worker SRIKANDI menolak berjalan karena konfigurasi resmi belum lengkap',
             );
         }
-        return this.service.dispatchDue(null, this.config.workerBatchSize);
+        return signal
+            ? this.service.dispatchDue(null, this.config.workerBatchSize, undefined, signal)
+            : this.service.dispatchDue(null, this.config.workerBatchSize);
     }
 
     start(): Promise<void> {
@@ -91,7 +94,7 @@ export class SrikandiWorker {
         while (!signal.aborted) {
             let processed = 0;
             try {
-                const results = await this.runOnce();
+                const results = await this.runOnce(signal);
                 this.lastCycleHealthy = true;
                 this.lastCycleAt = new Date();
                 processed = results.length;

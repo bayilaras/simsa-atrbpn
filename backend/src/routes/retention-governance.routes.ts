@@ -33,10 +33,19 @@ const reviewerMiddleware = roleMiddleware([
     'admin_sesditjen',
 ]);
 
+const governanceReaderMiddleware = roleMiddleware([
+    'super_admin',
+    'admin_unit',
+    'admin_dirjen',
+    'admin_sesditjen',
+    'auditor',
+]);
+
 router.param('id', uuidParamValidator);
 router.param('arsipId', uuidParamValidator);
 router.param('requestId', uuidParamValidator);
 router.use(authMiddleware);
+router.use(governanceReaderMiddleware);
 
 function actorFrom(req: AuthRequest): RetentionGovernanceActor {
     return {
@@ -44,7 +53,7 @@ function actorFrom(req: AuthRequest): RetentionGovernanceActor {
         email: req.user!.email,
         role: req.user!.role,
         unitKerjaId: req.user!.unitKerjaId,
-        ipAddress: (req.ip || req.get('x-forwarded-for') || null) as string | null,
+        ipAddress: (req.ip || null) as string | null,
     };
 }
 

@@ -170,7 +170,9 @@ describe('arsip rule reconciliation routes', () => {
 
         // The strict request schema rejects caller-supplied scope rather than
         // allowing it to influence the archive transaction.
-        expect(response.body).toBeTruthy();
+        expect(response.body).toMatchObject({
+            error: expect.any(String),
+        });
         expect(mocks.arsip.reconcileRules).not.toHaveBeenCalled();
 
         const success = await request(app)

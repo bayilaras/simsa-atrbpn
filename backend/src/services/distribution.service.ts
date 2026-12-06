@@ -6,7 +6,7 @@ import { NO_RECORD_UNIT_ACCESS, type RecordUnitScope } from '../utils/record-uni
 import auditLogService, { type CriticalAuditContext } from './audit-log.service.js';
 import { AppError, ConflictError, ForbiddenError, ValidationError } from '../utils/errors.js';
 import { hasPostgresErrorCode } from '../utils/postgres-errors.js';
-import { normalizeSecurityClassification, requiresExplicitAccessGrant } from './record-access.service.js';
+import { isAllowedForClassification, normalizeSecurityClassification, requiresExplicitAccessGrant } from './record-access.service.js';
 import {
     aktorPenulis,
     denganRetryDeadlock,
@@ -104,6 +104,10 @@ function samarkanDistribusi(distribution: SuratDistribution) {
         catatanPenyelesaian: null,
         rejectionReason: null,
         penyelesaianSuratKeluarId: null,
+        ccUnits: null,
+        sentBy: null,
+        receivedBy: null,
+        processedBy: null,
         surat: { id: null, nomorSurat: null, perihal: null, dari: null, tanggalSurat: null, sifatSurat: null, label: LABEL_DIKECUALIKAN },
         masked: true as const,
     };
@@ -387,37 +391,39 @@ export class DistributionService {
             conditions.push(sql`${suratDistributions.batasWaktu} < ${jakartaDate()}::date AND ${suratDistributions.status} IN ('sent', 'received')`);
         }
 
-        const [{ count }] = await db
-            .select({ count: sql<number>`count(*)::int` })
-            .from(suratDistributions)
-            .innerJoin(suratMasuk, eq(suratDistributions.suratMasukId, suratMasuk.id))
-            .where(and(...conditions));
-
-        const data = await db
-            .select({
-                distribution: suratDistributions,
-                surat: {
-                    id: suratMasuk.id,
-                    nomorSurat: suratMasuk.nomorSurat,
-                    perihal: suratMasuk.perihal,
-                    dari: suratMasuk.dari,
-                    tanggalSurat: suratMasuk.tanggalSurat,
-                    sifatSurat: suratMasuk.sifatSurat,
-                },
-                sourceUnit: {
-                    id: unitKerja.id,
-                    name: unitKerja.name,
-                },
-                rangkaian: { id: rangkaianSurat.id, kode: rangkaianSurat.kode },
-            })
-            .from(suratDistributions)
-            .innerJoin(suratMasuk, eq(suratDistributions.suratMasukId, suratMasuk.id))
-            .innerJoin(unitKerja, eq(suratDistributions.sourceUnitId, unitKerja.id))
-            .leftJoin(rangkaianSurat, eq(rangkaianSurat.id, suratDistributions.rangkaianId))
-            .where(and(...conditions))
-            .orderBy(desc(suratDistributions.sentAt))
-            .limit(limit)
-            .offset(offset) as InboxRow[];
+        const whereClause = and(...conditions);
+        const [[{ count }], data] = await Promise.all([
+            db
+                .select({ count: sql<number>`count(*)::int` })
+                .from(suratDistributions)
+                .innerJoin(suratMasuk, eq(suratDistributions.suratMasukId, suratMasuk.id))
+                .where(whereClause),
+            db
+                .select({
+                    distribution: suratDistributions,
+                    surat: {
+                        id: suratMasuk.id,
+                        nomorSurat: suratMasuk.nomorSurat,
+                        perihal: suratMasuk.perihal,
+                        dari: suratMasuk.dari,
+                        tanggalSurat: suratMasuk.tanggalSurat,
+                        sifatSurat: suratMasuk.sifatSurat,
+                    },
+                    sourceUnit: {
+                        id: unitKerja.id,
+                        name: unitKerja.name,
+                    },
+                    rangkaian: { id: rangkaianSurat.id, kode: rangkaianSurat.kode },
+                })
+                .from(suratDistributions)
+                .innerJoin(suratMasuk, eq(suratDistributions.suratMasukId, suratMasuk.id))
+                .innerJoin(unitKerja, eq(suratDistributions.sourceUnitId, unitKerja.id))
+                .leftJoin(rangkaianSurat, eq(rangkaianSurat.id, suratDistributions.rangkaianId))
+                .where(whereClause)
+                .orderBy(desc(suratDistributions.sentAt))
+                .limit(limit)
+                .offset(offset) as Promise<InboxRow[]>,
+        ]);
 
         const akses = user && data.length > 0
             ? await recordAccessService.checkMany(user, data.map((row) => ({ type: 'surat_masuk' as const, id: row.surat.id })), db)
@@ -455,34 +461,37 @@ export class DistributionService {
         const classificationCondition = incomingSecurityCondition(securityClassifications);
         if (classificationCondition) conditions.push(classificationCondition);
 
-        const [{ count }] = await db
-            .select({ count: sql<number>`count(*)::int` })
-            .from(suratDistributions)
-            .innerJoin(suratMasuk, eq(suratDistributions.suratMasukId, suratMasuk.id))
-            .where(and(...conditions));
-
-        const data = await db
-            .select({
-                distribution: suratDistributions,
-                surat: {
-                    id: suratMasuk.id,
-                    nomorSurat: suratMasuk.nomorSurat,
-                    perihal: suratMasuk.perihal,
-                    dari: suratMasuk.dari,
-                    tanggalSurat: suratMasuk.tanggalSurat,
-                },
-                targetUnit: {
-                    id: unitKerja.id,
-                    name: unitKerja.name,
-                },
-            })
-            .from(suratDistributions)
-            .innerJoin(suratMasuk, eq(suratDistributions.suratMasukId, suratMasuk.id))
-            .innerJoin(unitKerja, eq(suratDistributions.targetUnitId, unitKerja.id))
-            .where(and(...conditions))
-            .orderBy(desc(suratDistributions.sentAt))
-            .limit(limit)
-            .offset(offset);
+        const whereClause = and(...conditions);
+        const [[{ count }], data] = await Promise.all([
+            db
+                .select({ count: sql<number>`count(*)::int` })
+                .from(suratDistributions)
+                .innerJoin(suratMasuk, eq(suratDistributions.suratMasukId, suratMasuk.id))
+                .where(whereClause),
+            db
+                .select({
+                    distribution: suratDistributions,
+                    surat: {
+                        id: suratMasuk.id,
+                        nomorSurat: suratMasuk.nomorSurat,
+                        perihal: suratMasuk.perihal,
+                        dari: suratMasuk.dari,
+                        tanggalSurat: suratMasuk.tanggalSurat,
+                        sifatSurat: suratMasuk.sifatSurat,
+                    },
+                    targetUnit: {
+                        id: unitKerja.id,
+                        name: unitKerja.name,
+                    },
+                })
+                .from(suratDistributions)
+                .innerJoin(suratMasuk, eq(suratDistributions.suratMasukId, suratMasuk.id))
+                .innerJoin(unitKerja, eq(suratDistributions.targetUnitId, unitKerja.id))
+                .where(whereClause)
+                .orderBy(desc(suratDistributions.sentAt))
+                .limit(limit)
+                .offset(offset),
+        ]);
 
         return {
             data: data.map(d => ({
@@ -497,6 +506,40 @@ export class DistributionService {
                 totalPages: Math.ceil(count / limit),
             },
         };
+    }
+
+    /**
+     * Samarkan baris Kotak Keluar untuk surat yang mewajibkan grant eksplisit
+     * di luar plafon daftar biasa/terbatas (mis. rahasia/sangat_rahasia bagi super_admin)
+     * apabila pemanggil belum memegang grant aktif.
+     */
+    async samarkanOutboxUntukPembaca<T extends { id?: string; suratMasukId?: string | null; surat?: { id?: string | null; sifatSurat?: string | null } | null; targetUnit?: unknown }>(
+        rows: T[],
+        user?: RecordUser,
+    ): Promise<Array<T | ReturnType<typeof samarkanDistribusi> & { targetUnit?: unknown }>> {
+        if (!user || rows.length === 0) return rows;
+        const butuhGrantOutbox = (kelas: string) =>
+            ['rahasia', 'sangat_rahasia'].includes(kelas) || !isAllowedForClassification(user, kelas);
+        const perluGrant = rows.filter((row) => {
+            const kelas = normalizeSecurityClassification(row.surat?.sifatSurat ?? null);
+            return butuhGrantOutbox(kelas) && Boolean(row.surat?.id || row.suratMasukId);
+        });
+        if (perluGrant.length === 0) return rows;
+        const akses = await recordAccessService.checkMany(
+            user,
+            perluGrant.map((row) => ({ type: 'surat_masuk' as const, id: String(row.surat?.id || row.suratMasukId) })),
+            db,
+        );
+        return rows.map((row) => {
+            const kelas = normalizeSecurityClassification(row.surat?.sifatSurat ?? null);
+            if (!butuhGrantOutbox(kelas)) return row;
+            const suratId = String(row.surat?.id || row.suratMasukId || '');
+            if (akses.get(readRefKey({ type: 'surat_masuk', id: suratId }))?.allowed === true) return row;
+            return {
+                ...samarkanDistribusi(row as unknown as SuratDistribution),
+                targetUnit: row.targetUnit,
+            };
+        });
     }
 
     /**
@@ -960,34 +1003,35 @@ export class DistributionService {
         // difference between a count and its list never reveals hidden rows.
         const suratAktif = sql`${suratMasuk.isDeleted} IS NOT TRUE`;
 
-        // Inbox stats (as target)
-        const inboxStats = await db
-            .select({
-                total: sql<number>`count(*)::int`,
-                pending: sql<number>`count(*) filter (where ${suratDistributions.status} = 'sent')::int`,
-                received: sql<number>`count(*) filter (where ${suratDistributions.status} = 'received')::int`,
-                processed: sql<number>`count(*) filter (where ${suratDistributions.status} = 'processed')::int`,
-                rejected: sql<number>`count(*) filter (where ${suratDistributions.status} = 'rejected')::int`,
-            })
-            .from(suratDistributions)
-            .innerJoin(suratMasuk, eq(suratDistributions.suratMasukId, suratMasuk.id))
-            .where(and(eq(suratDistributions.targetUnitId, unitKerjaId), suratAktif));
-
-        // Outbox stats (as source)
-        const outboxStats = await db
-            .select({
-                total: sql<number>`count(*)::int`,
-                pending: sql<number>`count(*) filter (where ${suratDistributions.status} = 'sent')::int`,
-                processed: sql<number>`count(*) filter (where ${suratDistributions.status} = 'processed')::int`,
-                rejected: sql<number>`count(*) filter (where ${suratDistributions.status} = 'rejected')::int`,
-            })
-            .from(suratDistributions)
-            .innerJoin(suratMasuk, eq(suratDistributions.suratMasukId, suratMasuk.id))
-            .where(and(
-                eq(suratDistributions.sourceUnitId, unitKerjaId),
-                suratAktif,
-                incomingSecurityCondition(securityClassifications),
-            ));
+        const [inboxStats, outboxStats] = await Promise.all([
+            // Inbox stats (as target)
+            db
+                .select({
+                    total: sql<number>`count(*)::int`,
+                    pending: sql<number>`count(*) filter (where ${suratDistributions.status} = 'sent')::int`,
+                    received: sql<number>`count(*) filter (where ${suratDistributions.status} = 'received')::int`,
+                    processed: sql<number>`count(*) filter (where ${suratDistributions.status} = 'processed')::int`,
+                    rejected: sql<number>`count(*) filter (where ${suratDistributions.status} = 'rejected')::int`,
+                })
+                .from(suratDistributions)
+                .innerJoin(suratMasuk, eq(suratDistributions.suratMasukId, suratMasuk.id))
+                .where(and(eq(suratDistributions.targetUnitId, unitKerjaId), suratAktif)),
+            // Outbox stats (as source)
+            db
+                .select({
+                    total: sql<number>`count(*)::int`,
+                    pending: sql<number>`count(*) filter (where ${suratDistributions.status} = 'sent')::int`,
+                    processed: sql<number>`count(*) filter (where ${suratDistributions.status} = 'processed')::int`,
+                    rejected: sql<number>`count(*) filter (where ${suratDistributions.status} = 'rejected')::int`,
+                })
+                .from(suratDistributions)
+                .innerJoin(suratMasuk, eq(suratDistributions.suratMasukId, suratMasuk.id))
+                .where(and(
+                    eq(suratDistributions.sourceUnitId, unitKerjaId),
+                    suratAktif,
+                    incomingSecurityCondition(securityClassifications),
+                )),
+        ]);
 
         return {
             inbox: inboxStats[0],
@@ -1042,7 +1086,8 @@ export class DistributionService {
             .from(suratDistributions)
             .innerJoin(unitKerja, eq(suratDistributions.targetUnitId, unitKerja.id))
             .where(and(...conditions))
-            .orderBy(desc(suratDistributions.sentAt));
+            .orderBy(desc(suratDistributions.sentAt))
+            .limit(500);
     }
 }
 

@@ -3,12 +3,16 @@ import type { Request, Response } from 'express';
 export interface VerifiedRequestIdentity {
     subject: string;
     email?: string;
-    name?: string;
-    // Session snapshot used only for rate-limit keying. authMiddleware keeps
-    // reading role, unit and activation from the database on every request.
+    name?: string | null;
     role: string;
     unitKerjaId: string | null;
     isActive: boolean;
+    /**
+     * True when Better Auth queried PostgreSQL directly on this request
+     * (cookieCache disabled) and returned the full live user row, so
+     * authMiddleware can reuse it without a duplicate SELECT FROM users.
+     */
+    fromLiveDatabase?: boolean;
 }
 
 // One session lookup per request: the rate limiter and authMiddleware share
@@ -30,6 +34,16 @@ async function lookupRequestIdentity(
     if (cookies.length > 0) sessionCookies.set(req, cookies);
     if (!session) return null;
     const { user } = session;
+    const cookieCacheDisabled = (
+        auth as { options?: { session?: { cookieCache?: { enabled?: boolean } } } }
+    ).options?.session?.cookieCache?.enabled === false;
+    const fromLiveDatabase = Boolean(
+        cookieCacheDisabled
+        && typeof user.email === 'string'
+        && 'role' in user
+        && 'unitKerjaId' in user
+        && 'isActive' in user,
+    );
     return {
         subject: user.id,
         email: user.email,
@@ -37,6 +51,7 @@ async function lookupRequestIdentity(
         role: String(user.role || 'user'),
         unitKerjaId: typeof user.unitKerjaId === 'string' ? user.unitKerjaId : null,
         isActive: user.isActive !== false,
+        ...(fromLiveDatabase ? { fromLiveDatabase: true } : {}),
     };
 }
 

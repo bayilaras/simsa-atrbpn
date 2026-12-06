@@ -1,6 +1,6 @@
 import { db } from '../config/database';
 import { users, unitKerja, sessions, accounts, suratKeluar } from '../db/schema';
-import { eq, ilike, or, and, desc, sql } from 'drizzle-orm';
+import { eq, or, and, desc, sql } from 'drizzle-orm';
 import { hashPassword } from 'better-auth/crypto';
 import { hashCredentialPassword } from '../config/password-hashing.js';
 import { newPasswordProblem } from '../config/password-policy.js';
@@ -14,6 +14,9 @@ import {
 import { lockAuthorizationMandatesExclusive } from '../utils/authorization-mandate-lock.js';
 import { ASSIGNABLE_ROLES, KNOWN_ROLES } from '../config/permissions.js';
 import { pastikanBelumBerubah } from '../utils/versi-rekaman.js';
+import { memuatTeks } from '../utils/cari-teks.js';
+import { hasPostgresErrorCode } from '../utils/postgres-errors.js';
+import { rowsOf } from './rangkaian/sql-rows.js';
 
 export interface UserFilters {
     search?: string;
@@ -162,63 +165,70 @@ async function persistCreatedUser(
     passwordHash: string | undefined,
     auditContext: CriticalAuditContext,
 ) {
-    return db.transaction(async (tx) => {
-        // Check authority, unit and duplicate email inside the write
-        // transaction. This closes actor deactivation and unit deletion races.
-        await validateCreatePrerequisites(
-            tx,
-            normalizedEmail,
-            normalizedUnitKerjaId,
-            auditContext,
-        );
+    try {
+        return await db.transaction(async (tx) => {
+            // Check authority, unit and duplicate email inside the write
+            // transaction. This closes actor deactivation and unit deletion races.
+            await validateCreatePrerequisites(
+                tx,
+                normalizedEmail,
+                normalizedUnitKerjaId,
+                auditContext,
+            );
 
-        const [newUser] = await tx
-            .insert(users)
-            .values({
-                email: normalizedEmail,
-                name: data.name,
-                role: data.role,
-                unitKerjaId: normalizedUnitKerjaId,
-                jabatan: data.jabatan || null,
-                nip: data.nip || null,
-                isActive: true,
-                emailVerified: Boolean(passwordHash),
-                identityProvider: 'better_auth',
-            })
-            .returning();
-
-        if (!newUser) throw new Error('Failed to create user');
-
-        if (passwordHash) {
-            await tx.insert(accounts).values({
-                userId: newUser.id,
-                issuer: 'local:credential',
-                accountId: newUser.id,
-                providerId: 'credential',
-                password: passwordHash,
-            });
-        }
-
-        await auditLogService.logActionOrThrow({
-            ...auditContext,
-            action: 'create',
-            entityType: 'user',
-            entityId: newUser.id,
-            changes: {
-                after: {
-                    email: newUser.email,
-                    name: newUser.name,
-                    role: newUser.role,
-                    unitKerjaId: newUser.unitKerjaId,
-                    isActive: newUser.isActive,
+            const [newUser] = await tx
+                .insert(users)
+                .values({
+                    email: normalizedEmail,
+                    name: data.name,
+                    role: data.role,
+                    unitKerjaId: normalizedUnitKerjaId,
+                    jabatan: data.jabatan || null,
+                    nip: data.nip || null,
+                    isActive: true,
+                    emailVerified: Boolean(passwordHash),
                     identityProvider: 'better_auth',
-                },
-            },
-        }, tx);
+                })
+                .returning();
 
-        const [profile] = await selectUserById(tx, newUser.id);
-        return profile || newUser;
-    });
+            if (!newUser) throw new Error('Failed to create user');
+
+            if (passwordHash) {
+                await tx.insert(accounts).values({
+                    userId: newUser.id,
+                    issuer: 'local:credential',
+                    accountId: newUser.id,
+                    providerId: 'credential',
+                    password: passwordHash,
+                });
+            }
+
+            await auditLogService.logActionOrThrow({
+                ...auditContext,
+                action: 'create',
+                entityType: 'user',
+                entityId: newUser.id,
+                changes: {
+                    after: {
+                        email: newUser.email,
+                        name: newUser.name,
+                        role: newUser.role,
+                        unitKerjaId: newUser.unitKerjaId,
+                        isActive: newUser.isActive,
+                        identityProvider: 'better_auth',
+                    },
+                },
+            }, tx);
+
+            const [profile] = await selectUserById(tx, newUser.id);
+            return profile || newUser;
+        });
+    } catch (error) {
+        if (hasPostgresErrorCode(error, '23505')) {
+            throw new ConflictError('Email sudah terdaftar.');
+        }
+        throw error;
+    }
 }
 
 export const userManagementService = {
@@ -262,9 +272,9 @@ export const userManagementService = {
         if (search) {
             conditions.push(
                 or(
-                    ilike(users.name, `%${search}%`),
-                    ilike(users.email, `%${search}%`)
-                )
+                    memuatTeks(users.name, search),
+                    memuatTeks(users.email, search),
+                ),
             );
         }
 
@@ -282,34 +292,34 @@ export const userManagementService = {
 
         const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
 
-        // Get total count
-        const [{ count }] = await db
-            .select({ count: sql<number>`count(*)` })
-            .from(users)
-            .where(whereClause);
-
-        // Get users with unit kerja info
-        const userList = await db
-            .select({
-                id: users.id,
-                email: users.email,
-                name: users.name,
-                image: users.image,
-                role: users.role,
-                unitKerjaId: users.unitKerjaId,
-                unitKerjaName: unitKerja.name,
-                jabatan: users.jabatan,
-                nip: users.nip,
-                isActive: users.isActive,
-                createdAt: users.createdAt,
-                updatedAt: users.updatedAt,
-            })
-            .from(users)
-            .leftJoin(unitKerja, eq(users.unitKerjaId, unitKerja.id))
-            .where(whereClause)
-            .orderBy(desc(users.createdAt))
-            .limit(limit)
-            .offset(offset);
+        // Get total count and user page concurrently
+        const [[{ count }], userList] = await Promise.all([
+            db
+                .select({ count: sql<number>`count(*)` })
+                .from(users)
+                .where(whereClause),
+            db
+                .select({
+                    id: users.id,
+                    email: users.email,
+                    name: users.name,
+                    image: users.image,
+                    role: users.role,
+                    unitKerjaId: users.unitKerjaId,
+                    unitKerjaName: unitKerja.name,
+                    jabatan: users.jabatan,
+                    nip: users.nip,
+                    isActive: users.isActive,
+                    createdAt: users.createdAt,
+                    updatedAt: users.updatedAt,
+                })
+                .from(users)
+                .leftJoin(unitKerja, eq(users.unitKerjaId, unitKerja.id))
+                .where(whereClause)
+                .orderBy(desc(users.createdAt))
+                .limit(limit)
+                .offset(offset),
+        ]);
 
         return {
             data: userList,
@@ -484,6 +494,52 @@ export const userManagementService = {
 
         if (roleChanged || unitChanged || activeStateChanged) {
             await tx.delete(sessions).where(eq(sessions.userId, userId));
+        }
+
+        if (
+            existingUser.role !== 'user'
+            && typeof tx?.execute === 'function'
+            && (roleChanged || unitChanged || (existingUser.isActive && !updatedUser.isActive))
+        ) {
+            const now = new Date();
+            const reason = 'Mandat peran, unit kerja, atau status aktif pengguna berubah.';
+            const revokedGrants = rowsOf<{ id: string; previous_status: string; next_status: string }>(
+                await tx.execute(sql`
+                    WITH target_grants AS (
+                        SELECT id, status AS previous_status
+                          FROM record_access_grants
+                         WHERE target_user_id = ${userId}
+                           AND status IN ('approved', 'pending')
+                         FOR UPDATE
+                    ),
+                    updated AS (
+                        UPDATE record_access_grants g
+                           SET status = CASE WHEN t.previous_status = 'approved' THEN 'revoked' ELSE 'denied' END,
+                               revoked_at = CASE WHEN t.previous_status = 'approved' THEN ${now} ELSE g.revoked_at END,
+                               decided_by = CASE WHEN t.previous_status = 'pending' THEN ${actor.id} ELSE g.decided_by END,
+                               decided_at = CASE WHEN t.previous_status = 'pending' THEN ${now} ELSE g.decided_at END,
+                               decision_reason = ${reason},
+                               updated_at = ${now}
+                          FROM target_grants t
+                         WHERE g.id = t.id
+                         RETURNING g.id, t.previous_status, g.status AS next_status
+                    )
+                    SELECT id, previous_status, next_status FROM updated
+                `),
+            );
+            for (const grant of revokedGrants) {
+                await auditLogService.logActionOrThrow({
+                    ...auditContext,
+                    action: 'status_change',
+                    entityType: 'record_access_grant',
+                    entityId: grant.id,
+                    changes: {
+                        before: { status: grant.previous_status },
+                        after: { status: grant.next_status },
+                        reason,
+                    },
+                }, tx);
+            }
         }
 
         await auditLogService.logActionOrThrow({

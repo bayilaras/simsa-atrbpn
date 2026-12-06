@@ -47,6 +47,7 @@ router.get('/', validateQuery(daftarQuerySchema), async (req: AuthRequest, res, 
             limit: limit ? Number(limit) : 20,
             status: status as string,
             jenisLayanan: jenisLayanan as string,
+            callerUserId: req.user?.id,
         };
 
         // If 'myRequests' is true or user is not admin/archivist, only show their own requests
@@ -123,6 +124,12 @@ router.post(
             resolveLayananAccess(req),
         );
         if (!existing) return res.status(404).json({ error: 'Data tidak ditemukan.' });
+        if (existing.diajukanOleh && existing.diajukanOleh === req.user?.id) {
+            return res.status(403).json({
+                error: 'Forbidden',
+                message: 'Pemohon tidak boleh menyetujui atau memproses permohonan layanannya sendiri.',
+            });
+        }
 
         if (!LAYANAN_STATUS_TRANSITIONS[existing.status]?.includes(status)) {
             return res.status(400).json({

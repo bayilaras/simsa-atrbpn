@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
+    assertStorageAvailable: vi.fn(),
     assertEnvironment: vi.fn(),
     validateTtl: vi.fn(),
     cleanupClient: vi.fn(),
@@ -12,7 +13,9 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('../config/blob-storage.js', () => ({
+    assertObjectStorageAvailable: mocks.assertStorageAvailable,
     assertValidBlobStorageEnvironment: mocks.assertEnvironment,
+    parseReconcileBatchSize: () => 100,
 }));
 vi.mock('../config/database.js', () => ({
     pool: { end: mocks.poolEnd },

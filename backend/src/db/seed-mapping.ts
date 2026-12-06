@@ -1,6 +1,7 @@
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { db } from '../config/database.js';
+import { assertLocalRegulatorySeed } from '../config/regulatory-bootstrap.js';
 import {
     JRA_RULE_SET_2020_ID,
     KLASIFIKASI_RULE_SET_2018_ID,
@@ -67,6 +68,7 @@ const MAPPING_DATA = [
 ];
 
 export async function seedKlasifikasiJraMapping() {
+    assertLocalRegulatorySeed();
     console.log('Seeding klasifikasi-JRA mapping...');
 
     const batchSize = 50;

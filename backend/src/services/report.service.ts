@@ -501,12 +501,18 @@ class ReportService {
             return [canonical];
         });
 
-        const total = disaringEvaluasi
-            ? canonicalRows.length
-            : Number((await db.select({ n: sql<number>`count(*)::int` }).from(arsip).where(and(...conditions)))[0]?.n ?? 0);
+        const [total, stats] = await Promise.all([
+            disaringEvaluasi
+                ? Promise.resolve(canonicalRows.length)
+                : db.select({ n: sql<number>`count(*)::int` }).from(arsip).where(and(...conditions)).then((r) => Number(r[0]?.n ?? 0)),
+            this.getArsipStats(
+                unitKerjaId,
+                year,
+                securityClassifications,
+                type === 'permanent' && (!mediaType || mediaType === 'all') ? canonicalRows.length : undefined,
+            ),
+        ]);
         const filteredData = disaringEvaluasi ? canonicalRows.slice(offset, offset + limit) : canonicalRows;
-
-        const stats = await this.getArsipStats(unitKerjaId, year, securityClassifications);
 
         return {
             data: filteredData,
@@ -524,6 +530,7 @@ class ReportService {
         unitKerjaId: string,
         year?: number,
         securityClassifications?: string[] | null,
+        precomputedPermanentCount?: number,
     ) {
         const conditions = [
             eq(arsip.unitKerjaId, unitKerjaId),
@@ -533,76 +540,77 @@ class ReportService {
             conditions.push(eq(arsip.tahun, year));
         }
 
+        const [stats, retentionRows, byClassification, byMediaType] = await Promise.all([
+            db
+                .select({
+                    total: sql<number>`count(*)::int`,
+                    masuk: sql<number>`count(*) filter (where ${arsip.jenisArsip} = 'masuk')::int`,
+                    keluar: sql<number>`count(*) filter (where ${arsip.jenisArsip} = 'keluar')::int`,
+                })
+                .from(arsip)
+                .where(and(...conditions)),
+            precomputedPermanentCount !== undefined
+                ? Promise.resolve(null)
+                : db
+                    .select({
+                        id: arsip.id,
+                        retentionTriggerDate: arsip.retentionTriggerDate,
+                        ruleProvenanceStatus: arsip.ruleProvenanceStatus,
+                        currentRuleSnapshotId: arsip.currentRuleSnapshotId,
+                        currentRetentionTriggerEventId: arsip.currentRetentionTriggerEventId,
+                        currentAppraisalDecisionId: arsip.currentAppraisalDecisionId,
+                        jraItemId: arsip.jraItemId,
+                        jraRuleSetId: arsip.jraRuleSetId,
+                        retentionDecisionHash: arsip.retentionDecisionHash,
+                        ruleSnapshotId: arsipRuleSnapshots.id,
+                        ruleSnapshotArsipId: arsipRuleSnapshots.arsipId,
+                        ruleSnapshotStatus: arsipRuleSnapshots.status,
+                        ruleSnapshotJraItemId: arsipRuleSnapshots.jraItemId,
+                        ruleSnapshotJraRuleSetId: arsipRuleSnapshots.jraRuleSetId,
+                        ruleSnapshot: arsipRuleSnapshots.snapshot,
+                        ruleSnapshotSha256: arsipRuleSnapshots.snapshotSha256,
+                        ...RETENTION_GOVERNANCE_EVIDENCE_SELECT,
+                    })
+                    .from(arsip)
+                    .leftJoin(arsipRuleSnapshots, and(
+                        eq(arsipRuleSnapshots.id, arsip.currentRuleSnapshotId),
+                        eq(arsipRuleSnapshots.arsipId, arsip.id),
+                    ))
+                    .leftJoin(retentionTriggerEvents, CURRENT_RETENTION_TRIGGER_JOIN)
+                    .leftJoin(retentionTriggerVerifications, CURRENT_RETENTION_VERIFICATION_JOIN)
+                    .leftJoin(jraAppraisalDecisions, CURRENT_APPRAISAL_DECISION_JOIN)
+                    .leftJoin(jraAppraisalCases, CURRENT_APPRAISAL_CASE_JOIN)
+                    // A verified evaluation needs verified rules and a trigger; other
+                    // archives can never count as Permanen, so they are not loaded.
+                    .where(and(...conditions, eq(arsip.ruleProvenanceStatus, 'verified'), isNotNull(arsip.currentRetentionTriggerEventId))),
+            db
+                .select({
+                    kode: arsip.kodeKlasifikasi,
+                    count: sql<number>`count(*)::int`,
+                })
+                .from(arsip)
+                .where(and(...conditions))
+                .groupBy(arsip.kodeKlasifikasi)
+                .orderBy(desc(sql`count(*)`), arsip.kodeKlasifikasi)
+                .limit(10),
+            db
+                .select({
+                    mediaType: arsip.mediaType,
+                    count: sql<number>`count(*)::int`,
+                })
+                .from(arsip)
+                .where(and(...conditions))
+                .groupBy(arsip.mediaType)
+                .orderBy(desc(sql`count(*)`), arsip.mediaType),
+        ]);
 
-        const stats = await db
-            .select({
-                total: sql<number>`count(*)::int`,
-                masuk: sql<number>`count(*) filter (where ${arsip.jenisArsip} = 'masuk')::int`,
-                keluar: sql<number>`count(*) filter (where ${arsip.jenisArsip} = 'keluar')::int`,
-            })
-            .from(arsip)
-            .where(and(...conditions));
-
-        const retentionRows = await db
-            .select({
-                id: arsip.id,
-                retentionTriggerDate: arsip.retentionTriggerDate,
-                ruleProvenanceStatus: arsip.ruleProvenanceStatus,
-                currentRuleSnapshotId: arsip.currentRuleSnapshotId,
-                currentRetentionTriggerEventId: arsip.currentRetentionTriggerEventId,
-                currentAppraisalDecisionId: arsip.currentAppraisalDecisionId,
-                jraItemId: arsip.jraItemId,
-                jraRuleSetId: arsip.jraRuleSetId,
-                retentionDecisionHash: arsip.retentionDecisionHash,
-                ruleSnapshotId: arsipRuleSnapshots.id,
-                ruleSnapshotArsipId: arsipRuleSnapshots.arsipId,
-                ruleSnapshotStatus: arsipRuleSnapshots.status,
-                ruleSnapshotJraItemId: arsipRuleSnapshots.jraItemId,
-                ruleSnapshotJraRuleSetId: arsipRuleSnapshots.jraRuleSetId,
-                ruleSnapshot: arsipRuleSnapshots.snapshot,
-                ruleSnapshotSha256: arsipRuleSnapshots.snapshotSha256,
-                ...RETENTION_GOVERNANCE_EVIDENCE_SELECT,
-            })
-            .from(arsip)
-            .leftJoin(arsipRuleSnapshots, and(
-                eq(arsipRuleSnapshots.id, arsip.currentRuleSnapshotId),
-                eq(arsipRuleSnapshots.arsipId, arsip.id),
-            ))
-            .leftJoin(retentionTriggerEvents, CURRENT_RETENTION_TRIGGER_JOIN)
-            .leftJoin(retentionTriggerVerifications, CURRENT_RETENTION_VERIFICATION_JOIN)
-            .leftJoin(jraAppraisalDecisions, CURRENT_APPRAISAL_DECISION_JOIN)
-            .leftJoin(jraAppraisalCases, CURRENT_APPRAISAL_CASE_JOIN)
-            // A verified evaluation needs verified rules and a trigger; other
-            // archives can never count as Permanen, so they are not loaded.
-            .where(and(...conditions, eq(arsip.ruleProvenanceStatus, 'verified'), isNotNull(arsip.currentRetentionTriggerEventId)));
-        const permanentCount = retentionRows.filter((row) => {
-            const evaluation = this.evaluateArchiveRetention(row);
-            return evaluation.verified
-                && evaluation.effectiveDispositionCode === 'permanen';
-        }).length;
-
-        // By classification type
-        const byClassification = await db
-            .select({
-                kode: arsip.kodeKlasifikasi,
-                count: sql<number>`count(*)::int`,
-            })
-            .from(arsip)
-            .where(and(...conditions))
-            .groupBy(arsip.kodeKlasifikasi)
-            .orderBy(desc(sql`count(*)`), arsip.kodeKlasifikasi)
-            .limit(10);
-
-        // By Media Type
-        const byMediaType = await db
-            .select({
-                mediaType: arsip.mediaType,
-                count: sql<number>`count(*)::int`,
-            })
-            .from(arsip)
-            .where(and(...conditions))
-            .groupBy(arsip.mediaType)
-            .orderBy(desc(sql`count(*)`), arsip.mediaType);
+        const permanentCount = precomputedPermanentCount !== undefined
+            ? precomputedPermanentCount
+            : (retentionRows || []).filter((row) => {
+                const evaluation = this.evaluateArchiveRetention(row);
+                return evaluation.verified
+                    && evaluation.effectiveDispositionCode === 'permanen';
+            }).length;
 
         return {
             summary: { ...(stats[0] || { total: 0, masuk: 0, keluar: 0 }), permanen: permanentCount },
@@ -694,15 +702,20 @@ class ReportService {
             .from(archiveLending)
             .where(readable());
 
-        // Recent lending activity by month
+        // Recent lending activity by month (sargable date range for borrow_date index)
         const currentYear = jakartaYearMonth().year;
+        const yearStart = `${currentYear}-01-01`;
+        const yearEnd = `${currentYear}-12-31`;
         const monthlyLending = await db
             .select({
                 month: sql<number>`extract(month from ${archiveLending.borrowDate})::int`,
                 count: sql<number>`count(*)::int`,
             })
             .from(archiveLending)
-            .where(readable(sql`extract(year from ${archiveLending.borrowDate}) = ${currentYear}`))
+            .where(readable(and(
+                gte(archiveLending.borrowDate, yearStart),
+                lte(archiveLending.borrowDate, yearEnd),
+            )))
             .groupBy(sql`extract(month from ${archiveLending.borrowDate})`)
             .orderBy(sql`extract(month from ${archiveLending.borrowDate})`);
 
@@ -726,10 +739,12 @@ class ReportService {
     ) {
         const currentYear = year || jakartaYearMonth().year;
 
-        const suratMasukStats = await this.getSuratMasukStats(unitKerjaId, currentYear, securityClassifications);
-        const suratKeluarStats = await this.getSuratKeluarStats(unitKerjaId, currentYear, securityClassifications);
-        const arsipStats = await this.getArsipStats(unitKerjaId, currentYear, securityClassifications);
-        const lendingStats = await this.getLendingStats(unitKerjaId, securityClassifications ?? []);
+        const [suratMasukStats, suratKeluarStats, arsipStats, lendingStats] = await Promise.all([
+            this.getSuratMasukStats(unitKerjaId, currentYear, securityClassifications),
+            this.getSuratKeluarStats(unitKerjaId, currentYear, securityClassifications),
+            this.getArsipStats(unitKerjaId, currentYear, securityClassifications),
+            this.getLendingStats(unitKerjaId, securityClassifications ?? []),
+        ]);
 
         const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
         const combinedMonthly = monthNames.map((month, index) => ({

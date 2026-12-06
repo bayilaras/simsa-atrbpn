@@ -109,16 +109,24 @@ describe('Better Auth password-only provider registration', () => {
     });
 
     it('never accepts role, unit, or reactivation from session user input', () => {
+        let verifiedChecks = 0;
         for (const auth of [passwordOnly, withGoogle]) {
             for (const input of [{ role: 'super_admin' }, { unitKerjaId: 'other-unit' }, { isActive: true }]) {
+                const field = Object.keys(input)[0];
+                let outcome: 'stripped' | 'rejected' | null = null;
                 try {
                     const parsed = parseUserInput(auth.options, input, 'update');
-                    expect(parsed).not.toHaveProperty(Object.keys(input)[0]);
+                    expect(parsed).not.toHaveProperty(field);
+                    outcome = 'stripped';
                 } catch (error) {
                     expect(error).toMatchObject({ body: { code: 'FIELD_NOT_ALLOWED' } });
+                    outcome = 'rejected';
                 }
+                expect(outcome).not.toBeNull();
+                verifiedChecks += 1;
             }
         }
+        expect(verifiedChecks).toBe(6);
     });
 
     it('rejects public account creation in password-only production before any database call', async () => {

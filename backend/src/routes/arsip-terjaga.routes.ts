@@ -1,8 +1,8 @@
 import { Router } from 'express';
 import { arsipTerjagaService } from '../services/arsip-terjaga.service';
 import { authMiddleware, AuthRequest } from '../middlewares/auth.middleware';
-import { canReadMiddleware, canWriteMiddleware } from '../middlewares/role.middleware';
-import { validateBody, uuidParamValidator } from '../middlewares/validate.middleware';
+import { canWriteMiddleware, permissionMiddleware } from '../middlewares/role.middleware';
+import { validateBody, validateQuery, uuidParamValidator } from '../middlewares/validate.middleware';
 import { createArsipTerjagaSchema, updateArsipTerjagaSchema } from '../validators/schemas';
 
 import { printTemplateService } from '../services/print-template.service';
@@ -15,7 +15,10 @@ import {
 import type { CriticalAuditContext } from '../services/audit-log.service.js';
 import { terjagaReportService } from '../services/terjaga-report.service';
 import { createTerjagaReportSchema, transitionTerjagaReportSchema } from '../validators/terjaga-report.schemas';
-import { sensitiveLimiter } from '../middlewares/rate-limiter.middleware';
+import { exportLimiter, sensitiveLimiter } from '../middlewares/rate-limiter.middleware';
+import { auditExport } from '../services/export-audit';
+import { contentDisposition } from '../utils/content-disposition.js';
+import { daftarQuerySchema } from '../validators/daftar-query.schemas.js';
 
 const router = Router();
 
@@ -31,7 +34,7 @@ function criticalAuditContext(req: AuthRequest): CriticalAuditContext {
 router.use(authMiddleware);
 
 // Print Daftar Arsip Terjaga
-router.get('/print/daftar', canReadMiddleware(), async (req: AuthRequest, res, next) => {
+router.get('/print/daftar', exportLimiter, permissionMiddleware('arsip_terjaga', 'export'), async (req: AuthRequest, res, next) => {
     try {
         const unitKerjaId = resolveUnitKerjaId(req) || req.user?.unitKerjaId;
         if (!unitKerjaId) return res.status(400).json({ error: 'Unit Kerja ID required', message: 'Pilih unit kerja terlebih dahulu.' });
@@ -40,9 +43,15 @@ router.get('/print/daftar', canReadMiddleware(), async (req: AuthRequest, res, n
             unitKerjaId,
             allowedSecurityClassifications(req.user),
         );
+        await auditExport(req, {
+            source: 'arsip-terjaga',
+            type: 'arsip',
+            format: 'pdf',
+            filters: { unitKerjaId },
+        });
 
         res.setHeader('Content-Type', 'application/pdf');
-        res.setHeader('Content-Disposition', `inline; filename="daftar-arsip-terjaga-${unitKerjaId}.pdf"`);
+        res.setHeader('Content-Disposition', contentDisposition('inline', `daftar-arsip-terjaga-${unitKerjaId}.pdf`, 'daftar-arsip-terjaga.pdf'));
         res.send(pdfBuffer);
     } catch (error) {
         next(error);
@@ -75,7 +84,7 @@ router.post('/:id/reports/:reportId/transitions', canWriteMiddleware(), sensitiv
 });
 
 // GET /api/arsip-terjaga - List all arsip terjaga
-router.get('/', async (req: AuthRequest, res, next) => {
+router.get('/', validateQuery(daftarQuerySchema), async (req: AuthRequest, res, next) => {
     try {
         const { kategoriTerjaga, statusPelaporan, statusKepatuhan, search, page, limit } = req.query;
         const unitKerjaId = resolveUnitKerjaId(req) || req.user?.unitKerjaId;
@@ -121,7 +130,7 @@ router.get('/stats', async (req: AuthRequest, res, next) => {
 });
 
 // GET /api/arsip-terjaga/due-reporting - Get items due for reporting
-router.get('/due-reporting', async (req: AuthRequest, res, next) => {
+router.get('/due-reporting', validateQuery(daftarQuerySchema), async (req: AuthRequest, res, next) => {
     try {
         const unitKerjaId = resolveUnitKerjaId(req) || req.user?.unitKerjaId;
         const { daysAhead } = req.query;
@@ -143,10 +152,14 @@ router.get('/due-reporting', async (req: AuthRequest, res, next) => {
 });
 
 // GET /api/arsip-terjaga/laporan-anri - Generate ANRI report data
-router.get('/laporan-anri', async (req: AuthRequest, res, next) => {
+router.get('/laporan-anri', exportLimiter, permissionMiddleware('arsip_terjaga', 'export'), async (req: AuthRequest, res, next) => {
     try {
         const unitKerjaId = resolveUnitKerjaId(req) || req.user?.unitKerjaId;
-        const { tahun } = req.query;
+        const rawTahun = req.query.tahun;
+        const tahun = rawTahun !== undefined && rawTahun !== '' ? Number(rawTahun) : undefined;
+        if (tahun !== undefined && (!Number.isInteger(tahun) || tahun < 1900 || tahun > 2100)) {
+            return res.status(400).json({ error: 'Invalid tahun', message: 'Parameter tahun tidak valid.' });
+        }
 
         if (!unitKerjaId) {
             return res.status(400).json({ error: 'unitKerjaId is required', message: 'Pilih unit kerja terlebih dahulu.' });
@@ -154,7 +167,7 @@ router.get('/laporan-anri', async (req: AuthRequest, res, next) => {
 
         const data = await arsipTerjagaService.generateLaporanANRI(
             unitKerjaId as string,
-            tahun ? Number(tahun) : undefined,
+            tahun,
             allowedSecurityClassifications(req.user),
         );
 
@@ -164,15 +177,33 @@ router.get('/laporan-anri', async (req: AuthRequest, res, next) => {
     }
 });
 
+async function canManageParentTerjagaArchive(req: AuthRequest, arsipId: string) {
+    const access = await recordAccessService.check(req.user, 'arsip', arsipId);
+    return access.exists && access.mutable;
+}
+
 // GET /api/arsip-terjaga/:id - Get single arsip terjaga
 router.get('/:id', async (req: AuthRequest, res, next) => {
     try {
         const { id } = req.params;
-        const result = await arsipTerjagaService.findById(
+        const unitScope = resolveRecordUnitScope(req);
+        let result = await arsipTerjagaService.findById(
             id as string,
-            resolveRecordUnitScope(req),
+            unitScope,
             allowedSecurityClassifications(req.user),
         );
+        if (!result && req.user?.id && unitScope !== '') {
+            const candidate = await arsipTerjagaService.findById(id as string, unitScope, null);
+            if (candidate?.arsipId) {
+                const grantAccess = await recordAccessService.check(req.user, 'arsip', candidate.arsipId);
+                if (grantAccess.exists && grantAccess.allowed) result = candidate;
+            }
+        } else if (result?.arsipId) {
+            const access = await recordAccessService.check(req.user, 'arsip', result.arsipId);
+            if (!access.exists || !access.allowed) {
+                return res.status(404).json({ error: 'Arsip terjaga not found', message: 'Arsip terjaga tidak ditemukan.' });
+            }
+        }
 
         if (!result) {
             return res.status(404).json({ error: 'Arsip terjaga not found', message: 'Arsip terjaga tidak ditemukan.' });
@@ -221,10 +252,10 @@ router.put('/:id',
             const existing = await arsipTerjagaService.findById(
                 id as string,
                 unitScope,
-                allowedSecurityClassifications(req.user),
+                null,
             );
 
-            if (!existing) {
+            if (!existing || !(await canManageParentTerjagaArchive(req, existing.arsipId))) {
                 return res.status(404).json({ error: 'Arsip terjaga not found', message: 'Arsip terjaga tidak ditemukan.' });
             }
 
@@ -263,9 +294,9 @@ router.put('/:id/report',
             const existing = await arsipTerjagaService.findById(
                 id as string,
                 unitScope,
-                allowedSecurityClassifications(req.user),
+                null,
             );
-            if (!existing) {
+            if (!existing || !(await canManageParentTerjagaArchive(req, existing.arsipId))) {
                 return res.status(404).json({ error: 'Arsip terjaga not found', message: 'Arsip terjaga tidak ditemukan.' });
             }
 

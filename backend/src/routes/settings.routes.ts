@@ -39,11 +39,17 @@ const unitKerjaDescriptionSchema = z.string({ error: 'Keterangan unit kerja haru
     .optional();
 const unitKerjaCreateSchema = z.object({
     id: z.string({ error: 'Kode unit kerja harus berupa teks.' }).trim()
-        .min(1, 'Kode unit kerja wajib diisi.').max(50, 'Kode unit kerja maksimal 50 karakter.'),
+        .min(2, 'Kode unit kerja minimal 2 karakter.')
+        .max(50, 'Kode unit kerja maksimal 50 karakter.')
+        .regex(/^[a-z0-9][a-z0-9_-]*$/i, 'Kode unit kerja hanya boleh memuat huruf, angka, garis bawah, atau tanda hubung.'),
     name: unitKerjaNameSchema,
     description: unitKerjaDescriptionSchema,
     parentId: z.string({ error: 'Unit induk harus berupa kode unit kerja.' }).trim()
-        .min(1, 'Unit induk tidak valid.').max(50, 'Unit induk tidak valid.').nullable().optional(),
+        .min(2, 'Unit induk tidak valid.')
+        .max(50, 'Unit induk tidak valid.')
+        .regex(/^[a-z0-9][a-z0-9_-]*$/i, 'Unit induk tidak valid.')
+        .nullable()
+        .optional(),
     unitType: z.string({ error: 'Jenis unit kerja harus berupa teks.' }).trim()
         .max(30, 'Jenis unit kerja maksimal 30 karakter.').nullable().optional(),
 });
@@ -56,9 +62,11 @@ const preferenceUpdateSchema = z.object({
     message: 'Sedikitnya satu preferensi harus diberikan',
 });
 
+import { publicErrorResponse, publicErrorStatus } from '../utils/public-error.js';
+
 // Galat terklasifikasi dari layanan (mis. ValidationError) diteruskan ke
 // penangan galat global beserta status dan pesannya; hanya galat tak terduga
-// yang dijawab 500.
+// yang dijawab 500/503 terpusat.
 function handleRouteError(
     error: unknown,
     res: Response,
@@ -71,6 +79,10 @@ function handleRouteError(
         return;
     }
     log.error({ err: error }, logMessage);
+    if (publicErrorStatus(error) === 503) {
+        res.status(503).json(publicErrorResponse(error, res.locals?.requestId));
+        return;
+    }
     res.status(500).json({ error: publicMessage });
 }
 
@@ -144,8 +156,8 @@ router.put('/profile', async (req: Request, res: Response, next: NextFunction) =
         }
         const { name, image } = parsed.data;
 
-        // Validate that at least one field is provided
-        if (name === undefined && !image) {
+        // Validate that at least one field is provided (image === '' or null clears avatar)
+        if (name === undefined && image === undefined) {
             res.status(400).json({ error: 'Isi nama atau URL foto profil.' });
             return;
         }
@@ -222,7 +234,16 @@ router.put('/unit-kerja/:id', async (req: Request, res: Response, next: NextFunc
             res.status(403).json({ error: 'Anda tidak memiliki akses ke unit kerja tersebut' });
             return;
         }
-        const { name, description, canReceiveDistribution, isUnitPengawas } = req.body;
+        const { name, description, canReceiveDistribution, isUnitPengawas } = req.body ?? {};
+        if (
+            name === undefined
+            && description === undefined
+            && canReceiveDistribution === undefined
+            && isUnitPengawas === undefined
+        ) {
+            res.status(400).json({ error: 'Sedikitnya satu data unit kerja harus diberikan.' });
+            return;
+        }
         if (isUnitPengawas !== undefined && typeof isUnitPengawas !== 'boolean') {
             res.status(400).json({ error: 'Penanda unit pengawas harus berupa pilihan ya atau tidak.' });
             return;
@@ -260,7 +281,7 @@ router.put('/unit-kerja/:id', async (req: Request, res: Response, next: NextFunc
             return;
         }
 
-        res.json(updated);
+        res.json(stripDriveConfig(updated));
     } catch (error) {
         handleRouteError(error, res, next, 'Error updating unit kerja:', 'Unit kerja gagal disimpan. Silakan coba lagi.');
     }
@@ -297,10 +318,14 @@ router.post('/unit-kerja', async (req: Request, res: Response, next: NextFunctio
             userId: user?.id, userEmail: user?.email, ipAddress: req.ip,
         });
 
-        res.status(201).json(created);
+        res.status(201).json(stripDriveConfig(created));
     } catch (error) {
         if (hasPostgresErrorCode(error, '23505')) {
             res.status(409).json({ error: 'Unit kerja already exists', message: 'Kode unit kerja sudah dipakai.' });
+            return;
+        }
+        if (hasPostgresErrorCode(error, '23503')) {
+            res.status(400).json({ error: 'Invalid parent unit', message: 'Unit induk tidak ditemukan.' });
             return;
         }
         handleRouteError(error, res, next, 'Error creating unit kerja:', 'Unit kerja gagal dibuat. Silakan coba lagi.');
@@ -331,7 +356,10 @@ router.put('/surat-templates', async (req: Request, res: Response, next: NextFun
 
         const unitKerjaId = resolveTemplateUnit(req, res, req.body.unitKerjaId);
         if (!unitKerjaId) return;
-        const { masukFormat, keluarFormat } = req.body;
+        const { masukFormat, keluarFormat } = req.body ?? {};
+        if (masukFormat === undefined && keluarFormat === undefined) {
+            throw new ValidationError('Sedikitnya satu format nomor surat harus diberikan.');
+        }
         for (const [value, field] of [[masukFormat, 'Format Nomor Surat Masuk'], [keluarFormat, 'Format Nomor Surat Keluar']] as const) {
             if (value !== undefined && typeof value !== 'string') {
                 throw new ValidationError(`${field} harus berupa teks.`);
@@ -349,6 +377,10 @@ router.put('/surat-templates', async (req: Request, res: Response, next: NextFun
 
         res.json(updated);
     } catch (error) {
+        if (hasPostgresErrorCode(error, '23503')) {
+            res.status(404).json({ error: 'Unit kerja not found', message: 'Unit kerja tidak ditemukan.' });
+            return;
+        }
         handleRouteError(error, res, next, 'Error updating surat templates:', 'Format nomor surat gagal disimpan. Silakan coba lagi.');
     }
 });

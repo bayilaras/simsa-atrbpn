@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { storageLocationService } from '../services/storage-location.service';
 import { authMiddleware, AuthRequest } from '../middlewares/auth.middleware';
-import { canWriteMiddleware } from '../middlewares/role.middleware';
+import { permissionMiddleware } from '../middlewares/role.middleware';
 import { validateBody, validateQuery, uuidParamValidator } from '../middlewares/validate.middleware';
 import { createStorageLocationSchema, updateStorageLocationSchema } from '../validators/schemas';
 import { resolveRecordUnitScope } from '../utils/record-unit-scope.js';
@@ -116,7 +116,7 @@ router.get('/:id/qr', async (req: AuthRequest, res, next) => {
     }
 });
 
-router.post('/', canWriteMiddleware(), validateBody(createStorageLocationSchema), async (req: AuthRequest, res, next) => {
+router.post('/', permissionMiddleware('storage_locations', 'create'), validateBody(createStorageLocationSchema), async (req: AuthRequest, res, next) => {
     try {
         const unitKerjaId = writeUnitScope(req, req.body.unitKerjaId);
         if (!unitKerjaId) {
@@ -138,7 +138,7 @@ router.post('/', canWriteMiddleware(), validateBody(createStorageLocationSchema)
     }
 });
 
-router.put('/:id', canWriteMiddleware(), validateBody(updateStorageLocationSchema), async (req: AuthRequest, res, next) => {
+router.put('/:id', permissionMiddleware('storage_locations', 'update'), validateBody(updateStorageLocationSchema), async (req: AuthRequest, res, next) => {
     try {
         const { id } = req.params;
         const unitKerjaId = writeUnitScope(req);
@@ -160,7 +160,7 @@ router.put('/:id', canWriteMiddleware(), validateBody(updateStorageLocationSchem
     }
 });
 
-router.delete('/:id', canWriteMiddleware(), async (req: AuthRequest, res, next) => {
+router.delete('/:id', permissionMiddleware('storage_locations', 'delete'), async (req: AuthRequest, res, next) => {
     try {
         const { id } = req.params;
         const unitKerjaId = writeUnitScope(req);

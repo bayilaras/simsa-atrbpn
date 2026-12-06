@@ -131,7 +131,7 @@ export const rangkaianDataLamaService = {
         }
         if (!isTutupMassalDataLamaEnabled()) throw new ConflictError(PESAN_TUTUP_MASSAL_NONAKTIF);
         if (filter.klasifikasiItemId !== undefined) {
-            const [ada] = rowsOf<{ id: number }>(await db.execute(sql`SELECT id FROM klasifikasi_arsip WHERE id = ${filter.klasifikasiItemId}`));
+            const [ada] = rowsOf<{ id: number }>(await db.execute(sql`SELECT id FROM klasifikasi_arsip WHERE id = ${filter.klasifikasiItemId} AND is_active IS TRUE AND is_selectable IS TRUE`));
             // P5-C-8: kode dan pesan sama dengan berkaskan P3.
             if (!ada) throw new AppError('Klasifikasi berkas tidak ditemukan', 422);
         }
@@ -163,28 +163,48 @@ export const rangkaianDataLamaService = {
             }
 
             let diterapkan = 0;
-            for (const row of siap) {
-                const klasifikasiItemId = Number(row.klasifikasi_final);
+            if (siap.length > 0) {
+                const nilaiRows = siap.map((row) => sql`(${row.id}::uuid, ${row.unit_pengolah_final}::varchar, ${Number(row.klasifikasi_final)}::int)`);
                 const diubah = rowsOf<{ id: string }>(await tx.execute(sql`
-                    UPDATE rangkaian_surat
-                       SET status = 'diberkaskan', unit_pengolah_id = ${row.unit_pengolah_final},
-                           klasifikasi_item_id = ${klasifikasiItemId},
-                           diberkaskan_at = now(), diberkaskan_by = ${actor.id}, updated_at = now()
-                     WHERE id = ${row.id} AND status = 'selesai' AND asal = 'data_lama'
-                    RETURNING id`));
-                if (diubah.length !== 1) continue;
-                await auditLogService.logActionOrThrow({
-                    userId: auditContext?.userId ?? actor.id,
-                    userEmail: auditContext?.userEmail ?? actor.email,
-                    ipAddress: auditContext?.ipAddress,
-                    action: 'status_change', entityType: 'rangkaian_surat', entityId: row.id,
-                    changes: {
-                        before: { status: 'selesai', unitPengolahId: row.unit_pengolah_id, klasifikasiItemId: row.klasifikasi_item_id },
-                        after: { status: 'diberkaskan', unitPengolahId: row.unit_pengolah_final, klasifikasiItemId },
-                        tutupMassalDataLama: true,
-                    },
-                }, tx);
-                diterapkan += 1;
+                    UPDATE rangkaian_surat AS rs
+                       SET status = 'diberkaskan',
+                           unit_pengolah_id = v.unit_pengolah_id,
+                           klasifikasi_item_id = v.klasifikasi_item_id,
+                           diberkaskan_at = now(),
+                           diberkaskan_by = ${actor.id}::uuid,
+                           updated_at = now()
+                      FROM (VALUES ${sql.join(nilaiRows, sql`, `)}) AS v(id, unit_pengolah_id, klasifikasi_item_id)
+                     WHERE rs.id = v.id
+                       AND rs.status = 'selesai'
+                       AND rs.asal = 'data_lama'
+                    RETURNING rs.id::text AS id`));
+                const diubahIds = new Set(diubah.map((row) => row.id));
+                const auditEntries = siap
+                    .filter((row) => diubahIds.has(row.id))
+                    .map((row) => {
+                        const klasifikasiItemId = Number(row.klasifikasi_final);
+                        return {
+                            userId: auditContext?.userId ?? actor.id,
+                            userEmail: auditContext?.userEmail ?? actor.email,
+                            ipAddress: auditContext?.ipAddress,
+                            action: 'status_change' as const,
+                            entityType: 'rangkaian_surat' as const,
+                            entityId: row.id,
+                            changes: {
+                                before: { status: 'selesai', unitPengolahId: row.unit_pengolah_id, klasifikasiItemId: row.klasifikasi_item_id },
+                                after: { status: 'diberkaskan', unitPengolahId: row.unit_pengolah_final, klasifikasiItemId },
+                                tutupMassalDataLama: true,
+                            },
+                        };
+                    });
+                if (auditEntries.length > 20) {
+                    await auditLogService.logActionOrThrow(auditEntries, tx);
+                } else {
+                    for (const entry of auditEntries) {
+                        await auditLogService.logActionOrThrow(entry, tx);
+                    }
+                }
+                diterapkan = auditEntries.length;
             }
             return { ...pratinjau, diterapkan };
         }));

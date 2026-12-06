@@ -5,6 +5,7 @@ import { loadPdfKit } from '../utils/lazy-libraries.js';
 import { tanggalCetakWib, tanggalPanjangWib } from '../utils/jakarta-date.js';
 import { namaUnitPengolah } from './export-unit-pengolah.js';
 import { labelKategoriArsipTerjaga, labelKategoriArsipVital, labelMediaArsip, labelStatusProteksi } from './export-label.js';
+import { jedaTiapBaris } from './export-pdf-tabel.js';
 
 /** Filter tabel Arsip Vital di layar yang juga dipakai Cetak Daftar. */
 export interface FilterDaftarArsipVital {
@@ -82,7 +83,8 @@ class PrintTemplateService {
         doc.font('Helvetica').fontSize(this.FONT_SIZE.small);
         let y = startY + 20;
 
-        for (const item of data.daftarArsip) {
+        for (const [index, item] of data.daftarArsip.entries()) {
+            await jedaTiapBaris(index);
             if (y > 500) {
                 doc.addPage();
                 y = this.MARGIN.top;
@@ -188,7 +190,8 @@ class PrintTemplateService {
         doc.font('Helvetica').fontSize(this.FONT_SIZE.small);
         let y = startY + 20;
 
-        for (const item of data.daftarArsip) {
+        for (const [index, item] of data.daftarArsip.entries()) {
+            await jedaTiapBaris(index);
             if (y > 500) { doc.addPage(); y = this.MARGIN.top; }
 
             x = this.MARGIN.left;
@@ -275,7 +278,7 @@ class PrintTemplateService {
             { header: 'Ket.', width: 80 },
         ];
 
-        this.drawItemTable(doc, cols, batch.items, batch);
+        await this.drawItemTable(doc, cols, batch.items, batch);
         this.addSignatureBlock(doc, doc.y + 30, batch);
 
         doc.end();
@@ -328,7 +331,7 @@ class PrintTemplateService {
             { header: 'Ket.', width: 80 },
         ];
 
-        this.drawItemTable(doc, cols, batch.items, batch);
+        await this.drawItemTable(doc, cols, batch.items, batch);
 
         // Signature: Yang Menyerahkan dan Yang Menerima
         const sigY = doc.y + 30;
@@ -393,7 +396,7 @@ class PrintTemplateService {
             { header: 'Ket.', width: 80 },
         ];
 
-        this.drawItemTable(doc, cols, batch.items, batch);
+        await this.drawItemTable(doc, cols, batch.items, batch);
 
         // Signature: Yang Menyerahkan dan Lembaga Kearsipan
         const sigY = doc.y + 30;
@@ -421,8 +424,9 @@ class PrintTemplateService {
         penyusutanId: string,
         unitScope: RecordUnitScope = NO_RECORD_UNIT_ACCESS,
         securityClassifications?: string[] | null,
+        preloadedBatch?: Awaited<ReturnType<typeof penyusutanService.findById>>,
     ): Promise<Buffer> {
-        const batch = await penyusutanService.findById(
+        const batch = preloadedBatch ?? await penyusutanService.findById(
             penyusutanId,
             unitScope,
             securityClassifications,
@@ -463,7 +467,7 @@ class PrintTemplateService {
         doc.moveDown();
 
         // Items table
-        this.drawBeritaAcaraTable(doc, batch.items);
+        await this.drawBeritaAcaraTable(doc, batch.items);
 
         // Closing
         doc.moveDown(2);
@@ -502,8 +506,9 @@ class PrintTemplateService {
         penyusutanId: string,
         unitScope: RecordUnitScope = NO_RECORD_UNIT_ACCESS,
         securityClassifications?: string[] | null,
+        preloadedBatch?: Awaited<ReturnType<typeof penyusutanService.findById>>,
     ): Promise<Buffer> {
-        const batch = await penyusutanService.findById(
+        const batch = preloadedBatch ?? await penyusutanService.findById(
             penyusutanId,
             unitScope,
             securityClassifications,
@@ -550,7 +555,7 @@ class PrintTemplateService {
         doc.moveDown();
 
         // Items table
-        this.drawBeritaAcaraTable(doc, batch.items);
+        await this.drawBeritaAcaraTable(doc, batch.items);
 
         // Closing
         doc.moveDown(2);
@@ -595,8 +600,9 @@ class PrintTemplateService {
         penyusutanId: string,
         unitScope: RecordUnitScope = NO_RECORD_UNIT_ACCESS,
         securityClassifications?: string[] | null,
+        preloadedBatch?: Awaited<ReturnType<typeof penyusutanService.findById>>,
     ): Promise<Buffer> {
-        const batch = await penyusutanService.findById(
+        const batch = preloadedBatch ?? await penyusutanService.findById(
             penyusutanId,
             unitScope,
             securityClassifications,
@@ -667,7 +673,8 @@ class PrintTemplateService {
         doc.font('Helvetica').fontSize(this.FONT_SIZE.small);
         let y = startY + 18;
 
-        for (const item of batch.items) {
+        for (const [index, item] of batch.items.entries()) {
+            await jedaTiapBaris(index);
             if (y > 700) { doc.addPage(); y = this.MARGIN.top; }
 
             x = this.MARGIN.left;
@@ -731,8 +738,9 @@ class PrintTemplateService {
         penyusutanId: string,
         unitScope: RecordUnitScope = NO_RECORD_UNIT_ACCESS,
         securityClassifications?: string[] | null,
+        preloadedBatch?: Awaited<ReturnType<typeof penyusutanService.findById>>,
     ): Promise<Buffer> {
-        const batch = await penyusutanService.findById(
+        const batch = preloadedBatch ?? await penyusutanService.findById(
             penyusutanId,
             unitScope,
             securityClassifications,
@@ -779,7 +787,7 @@ class PrintTemplateService {
         doc.moveDown();
 
         // Items table
-        this.drawBeritaAcaraTable(doc, batch.items);
+        await this.drawBeritaAcaraTable(doc, batch.items);
 
         // Closing
         doc.moveDown(2);
@@ -834,15 +842,15 @@ class PrintTemplateService {
 
         switch (batch.jenisPenyusutan) {
             case 'pemindahan':
-                return this.generateBeritaAcaraPemindahan(penyusutanId, unitScope, securityClassifications);
+                return this.generateBeritaAcaraPemindahan(penyusutanId, unitScope, securityClassifications, batch);
             case 'pemusnahan':
-                return this.generateBeritaAcaraPemusnahan(penyusutanId, unitScope, securityClassifications);
+                return this.generateBeritaAcaraPemusnahan(penyusutanId, unitScope, securityClassifications, batch);
             case 'alih_media':
-                return this.generateBeritaAcaraAlihMedia(penyusutanId, unitScope, securityClassifications);
+                return this.generateBeritaAcaraAlihMedia(penyusutanId, unitScope, securityClassifications, batch);
             case 'penyerahan':
-                return this.generateBeritaAcaraPenyerahan(penyusutanId, unitScope, securityClassifications);
+                return this.generateBeritaAcaraPenyerahan(penyusutanId, unitScope, securityClassifications, batch);
             default:
-                return this.generateBeritaAcaraPemindahan(penyusutanId, unitScope, securityClassifications);
+                return this.generateBeritaAcaraPemindahan(penyusutanId, unitScope, securityClassifications, batch);
         }
     }
 
@@ -934,7 +942,7 @@ class PrintTemplateService {
     /**
      * Draw standard items table for daftar usul templates
      */
-    private drawItemTable(doc: PDFKit.PDFDocument, cols: Array<{ header: string; width: number }>, items: any[], batch: any) {
+    private async drawItemTable(doc: PDFKit.PDFDocument, cols: Array<{ header: string; width: number }>, items: any[], batch: any) {
         let x = this.MARGIN.left;
         const startY = doc.y;
 
@@ -948,7 +956,8 @@ class PrintTemplateService {
         doc.font('Helvetica').fontSize(this.FONT_SIZE.small);
         let y = startY + 20;
 
-        for (const item of items) {
+        for (const [index, item] of items.entries()) {
+            await jedaTiapBaris(index);
             if (y > 500) { doc.addPage(); y = this.MARGIN.top; }
 
             x = this.MARGIN.left;
@@ -986,7 +995,7 @@ class PrintTemplateService {
     /**
      * Draw standard berita acara items table (portrait layout)
      */
-    private drawBeritaAcaraTable(doc: PDFKit.PDFDocument, items: any[]) {
+    private async drawBeritaAcaraTable(doc: PDFKit.PDFDocument, items: any[]) {
         const cols = [
             { header: 'No', width: 25 },
             { header: 'Kode Klasifikasi', width: 80 },
@@ -1009,7 +1018,8 @@ class PrintTemplateService {
         doc.font('Helvetica').fontSize(this.FONT_SIZE.small);
         let y = startY + 18;
 
-        for (const item of items) {
+        for (const [index, item] of items.entries()) {
+            await jedaTiapBaris(index);
             if (y > 700) { doc.addPage(); y = this.MARGIN.top; }
 
             x = this.MARGIN.left;
@@ -1117,7 +1127,8 @@ class PrintTemplateService {
         // sel yang lebih panjang dipotong dengan "…" dan diberi catatan.
         const tinggiMaksimal = batasBawah - this.MARGIN.top - 20;
         let adaDipotong = false;
-        data.forEach((item, index) => {
+        for (const [index, item] of data.entries()) {
+            await jedaTiapBaris(index);
             const values = [
                 String(index + 1),
                 item.nomorBerkas || '-',
@@ -1142,7 +1153,7 @@ class PrintTemplateService {
             }
             this.drawTableRow(doc, cols, values, y, this.MARGIN.left, rowHeight);
             y += rowHeight;
-        });
+        }
 
         // Footer / Signature
         doc.moveDown(2);
@@ -1206,7 +1217,8 @@ class PrintTemplateService {
         y += 20;
 
         doc.font('Helvetica').fontSize(this.FONT_SIZE.small);
-        data.forEach((item, index) => {
+        for (const [index, item] of data.entries()) {
+            await jedaTiapBaris(index);
             if (y > 500) { doc.addPage(); y = this.MARGIN.top; this.drawTableHeaders(doc, cols, y, this.MARGIN.left); y += 20; }
             const values = [
                 String(index + 1),
@@ -1220,7 +1232,7 @@ class PrintTemplateService {
             ];
             this.drawTableRow(doc, cols, values, y, this.MARGIN.left);
             y += 18;
-        });
+        }
 
         doc.moveDown(2);
         this.addSignature(doc, 'Pimpinan Unit Kearsipan', y + 30);

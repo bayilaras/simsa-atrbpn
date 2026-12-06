@@ -28,6 +28,7 @@ import {
     RETENTION_GOVERNANCE_EVIDENCE_SELECT,
 } from './archive-rule-assignment.service.js';
 import { barisDari, klasifikasiInSql } from './access/visibility-spec.js';
+import { dashboardCache } from '../utils/memory-cache.js';
 
 const log = createLogger('DashboardService');
 
@@ -149,6 +150,21 @@ export const dashboardService = {
         const sekarang = jakartaYearMonth();
         const currentYear = tahun || sekarang.year;
         const currentMonth = sekarang.month;
+        const classesKey = securityClassifications === null
+            ? '*'
+            : (securityClassifications ?? []).slice().sort().join(',');
+        return dashboardCache.getOrLoad(
+            `stats:${unitKerjaId ?? '*'}:${currentYear}:${currentMonth}:${classesKey}`,
+            async () => this.loadStats(unitKerjaId, currentYear, currentMonth, securityClassifications),
+        );
+    },
+
+    async loadStats(
+        unitKerjaId: string | null | undefined,
+        currentYear: number,
+        currentMonth: number,
+        securityClassifications?: string[] | null,
+    ): Promise<DashboardStats> {
         const incomingClass = incomingClassificationCondition(securityClassifications);
         const outgoingClass = outgoingClassificationCondition(securityClassifications);
         const archiveClass = arsipClassificationCondition(securityClassifications);
@@ -465,8 +481,22 @@ export const dashboardService = {
         unitKerjaId?: string | null,
         securityClassifications?: string[] | null,
     ) {
+        const today = jakartaDate();
+        const classesKey = securityClassifications === null
+            ? '*'
+            : (securityClassifications ?? []).slice().sort().join(',');
+        return dashboardCache.getOrLoad(
+            `widgets:${unitKerjaId ?? '*'}:${today}:${classesKey}`,
+            async () => this.loadWidgetData(unitKerjaId, today, securityClassifications),
+        );
+    },
+
+    async loadWidgetData(
+        unitKerjaId: string | null | undefined,
+        today: string,
+        securityClassifications?: string[] | null,
+    ) {
         try {
-            const today = jakartaDate();
             const archiveClass = arsipClassificationCondition(securityClassifications);
             const lendingTarget = lendingTargetCondition(unitKerjaId, securityClassifications);
 

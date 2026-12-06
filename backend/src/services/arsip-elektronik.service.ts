@@ -2,7 +2,7 @@ import { db } from '../config/database.js';
 import { arsipElektronik, ArsipElektronik, arsip, fileAttachments } from '../db/schema/index.js';
 import { eq, and, desc, sql, count, max, isNull } from 'drizzle-orm';
 import { randomUUID } from 'crypto';
-import { fileAttachmentService } from './file-attachment.service.js';
+import { fileAttachmentService, type StoredIntegrityInspection } from './file-attachment.service.js';
 import auditLogService, { type CriticalAuditContext } from './audit-log.service.js';
 import {
     canDecideVerification,
@@ -13,7 +13,7 @@ import {
     ScanCategory,
 } from './electronic-archive-policy.js';
 import { recordPreservationActivity } from './preservation-activity.service.js';
-import { ValidationError, ConflictError } from '../utils/errors.js';
+import { ValidationError, ConflictError, ForbiddenError } from '../utils/errors.js';
 
 interface ArsipElektronikFilters {
     arsipId?: string;
@@ -294,6 +294,29 @@ class ArsipElektronikService {
         catatan?: string,
         auditContext?: CriticalAuditContext,
     ) {
+        let precheckedFixity: StoredIntegrityInspection | null = null;
+        if (
+            status === 'verified'
+            && typeof fileAttachmentService.inspectStoredIntegrity === 'function'
+            && typeof fileAttachmentService.commitVerifiedIntegrity === 'function'
+        ) {
+            const [candidate] = await db.select({
+                fileAttachmentId: arsipElektronik.fileAttachmentId,
+                statusVerifikasi: arsipElektronik.statusVerifikasi,
+                didigitalisasiOleh: arsipElektronik.didigitalisasiOleh,
+            })
+                .from(arsipElektronik)
+                .where(eq(arsipElektronik.id, id))
+                .limit(1);
+            if (
+                candidate?.fileAttachmentId
+                && canDecideVerification(candidate.statusVerifikasi)
+                && (!candidate.didigitalisasiOleh || candidate.didigitalisasiOleh !== userId)
+            ) {
+                precheckedFixity = await fileAttachmentService.inspectStoredIntegrity(candidate.fileAttachmentId);
+            }
+        }
+
         return db.transaction(async (tx) => {
         const [record] = await tx.select()
             .from(arsipElektronik)
@@ -303,6 +326,9 @@ class ArsipElektronikService {
         if (!record) return null;
         if (!canDecideVerification(record.statusVerifikasi)) {
             throw new ConflictError('Keputusan verifikasi versi ini sudah final; koreksi harus dibuat sebagai versi/pending baru');
+        }
+        if (record.didigitalisasiOleh && record.didigitalisasiOleh === userId) {
+            throw new ForbiddenError('Pemeriksa verifikasi wajib berbeda dari petugas digitalisasi');
         }
 
         if (status === 'verified') {
@@ -339,7 +365,9 @@ class ArsipElektronikService {
             if (record.qcStatus !== 'passed') {
                 throw new ConflictError('Status kendali mutu belum lulus');
             }
-            const fixity = await fileAttachmentService.verifyIntegrity(record.fileAttachmentId, tx);
+            const fixity = precheckedFixity && precheckedFixity.attachment.id === record.fileAttachmentId
+                ? await fileAttachmentService.commitVerifiedIntegrity(precheckedFixity, tx)
+                : await fileAttachmentService.verifyIntegrity(record.fileAttachmentId, tx);
             if (!fixity?.matches) {
                 throw new ConflictError('Verifikasi gagal: hash bitstream tidak cocok dengan baseline ingest');
             }

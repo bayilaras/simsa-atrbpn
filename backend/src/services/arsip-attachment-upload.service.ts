@@ -12,7 +12,11 @@ import auditLogService, { type CriticalAuditContext } from './audit-log.service.
 
 const registrationSchema = z.object({
     blobUrl: z.string().min(1).max(2048),
-    fileName: z.string().min(1).max(240).regex(/\.pdf$/i).refine(value => !/[\/\\\u0000-\u001f\u007f]/.test(value)),
+    fileName: z.string()
+        .min(1)
+        .max(200)
+        .regex(/\.pdf$/i)
+        .refine(value => !value.includes('..') && !/[\/\\\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/.test(value)),
 }).strict();
 
 class UploadCompletionPendingError extends ConflictError {

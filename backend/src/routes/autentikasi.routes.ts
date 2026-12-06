@@ -6,17 +6,23 @@ import { HashVerificationService } from '../services/hash-verification.service.j
 import { canWriteMiddleware, roleMiddleware } from '../middlewares/role.middleware.js';
 import { validateBody, validateQuery, uuidParamValidator } from '../middlewares/validate.middleware.js';
 import { createAutentikasiSchema, queryAutentikasiSchema } from '../validators/schemas.js';
-import { recordAccessService, requiresExplicitAccessGrant } from '../services/record-access.service.js';
+import { recordAccessService, readRefKey, requiresExplicitAccessGrant } from '../services/record-access.service.js';
+import auditLogService from '../services/audit-log.service.js';
 import { contentDisposition } from '../utils/content-disposition.js';
+import { exportLimiter, sensitiveLimiter, uploadLimiter } from '../middlewares/rate-limiter.middleware.js';
+import { createLogger } from '../utils/logger.js';
+import { publicErrorResponse, publicErrorStatus } from '../utils/public-error.js';
+import { boundedMulterLimits } from '../utils/upload-security.js';
 
+const log = createLogger('AutentikasiRoutes');
 const router = Router();
 const VERIFY_PDF_LIMIT_BYTES = 10 * 1024 * 1024;
 const PDF_MAGIC = Buffer.from('%PDF-');
 const verificationUpload = multer({
     storage: multer.memoryStorage(),
-    limits: { fileSize: VERIFY_PDF_LIMIT_BYTES, files: 1 },
+    limits: boundedMulterLimits({ fileSize: VERIFY_PDF_LIMIT_BYTES, files: 1, fields: 2, fieldSize: 4 * 1024 }),
     fileFilter: (_req, file, callback) => {
-        if (file.mimetype !== 'application/pdf') {
+        if (file.mimetype !== 'application/pdf' || !file.originalname.toLowerCase().endsWith('.pdf')) {
             callback(new multer.MulterError('LIMIT_UNEXPECTED_FILE', file.fieldname));
             return;
         }
@@ -27,10 +33,11 @@ const verificationUpload = multer({
 function receiveVerificationPdf(req: AuthRequest, res: Response, next: NextFunction) {
     verificationUpload.single('file')(req, res, (error: unknown) => {
         if (error) {
-            const message = error instanceof multer.MulterError && error.code === 'LIMIT_FILE_SIZE'
+            const isTooLarge = error instanceof multer.MulterError && error.code === 'LIMIT_FILE_SIZE';
+            const message = isTooLarge
                 ? 'Ukuran PDF melebihi batas 10 MB'
                 : 'Hanya satu file PDF yang diperbolehkan';
-            res.status(400).json({ message });
+            res.status(isTooLarge ? 413 : 400).json({ message });
             return;
         }
         next();
@@ -60,7 +67,7 @@ router.get('/', validateQuery(queryAutentikasiSchema), async (req: AuthRequest, 
 router.get('/:id', async (req: AuthRequest, res, next) => {
     try {
         const { id } = req.params;
-        const result = await autentikasiService.findById(id as string);
+        const result = await autentikasiService.findById(id as string, req.user);
         if (!result) {
             return res.status(404).json({ error: 'Autentikasi not found', message: 'Data autentikasi tidak ditemukan.' });
         }
@@ -73,6 +80,7 @@ router.get('/:id', async (req: AuthRequest, res, next) => {
 // POST /api/autentikasi
 router.post('/',
     canWriteMiddleware(),
+    sensitiveLimiter,
     validateBody(createAutentikasiSchema),
     async (req: AuthRequest, res, next) => {
         try {
@@ -80,14 +88,32 @@ router.post('/',
             // controlled parent needs a manage grant like other archive
             // mutations. Disposal or hold state does not block authentication.
             const parentIds = await autentikasiService.findParentArsipIds(req.body.itemArsipIds);
-            for (const arsipId of parentIds) {
-                const access = await recordAccessService.check(req.user, 'arsip', arsipId);
-                const canManage = access.allowed && (
-                    !requiresExplicitAccessGrant(access.classification)
-                    || access.grantAccessMode === 'manage'
+            const hasBatchCheck = typeof (recordAccessService as { checkOwnerBatch?: unknown }).checkOwnerBatch === 'function';
+            if (hasBatchCheck && parentIds.length > 0) {
+                const batchMap = await recordAccessService.checkOwnerBatch(
+                    req.user,
+                    parentIds.map((arsipId) => ({ entityType: 'arsip' as const, entityId: arsipId })),
                 );
-                if (!canManage) {
-                    return res.status(404).json({ error: 'Sebagian item arsip tidak ditemukan atau tidak dapat diakses' });
+                for (const arsipId of parentIds) {
+                    const access = batchMap.get(`arsip:${arsipId.toLowerCase()}`);
+                    const canManage = Boolean(access?.allowed) && (
+                        !requiresExplicitAccessGrant(access?.classification)
+                        || access?.grantAccessMode === 'manage'
+                    );
+                    if (!canManage) {
+                        return res.status(404).json({ error: 'Sebagian item arsip tidak ditemukan atau tidak dapat diakses' });
+                    }
+                }
+            } else {
+                for (const arsipId of parentIds) {
+                    const access = await recordAccessService.check(req.user, 'arsip', arsipId);
+                    const canManage = access.allowed && (
+                        !requiresExplicitAccessGrant(access.classification)
+                        || access.grantAccessMode === 'manage'
+                    );
+                    if (!canManage) {
+                        return res.status(404).json({ error: 'Sebagian item arsip tidak ditemukan atau tidak dapat diakses' });
+                    }
                 }
             }
 
@@ -108,14 +134,14 @@ router.post('/',
 );
 
 // GET /api/autentikasi/:id/pdf
-router.get('/:id/pdf', async (req: AuthRequest, res, next) => {
+router.get('/:id/pdf', exportLimiter, async (req: AuthRequest, res, next) => {
     try {
         const { id } = req.params;
         const result = await autentikasiService.getPdfStream(id as string, {
             userId: req.user!.id,
             userEmail: req.user?.email,
             ipAddress: req.ip,
-        });
+        }, req.user);
 
         if (!result) {
             return res.status(404).json({ error: 'PDF not found', message: 'Berkas PDF berita acara tidak ditemukan.' });
@@ -123,11 +149,19 @@ router.get('/:id/pdf', async (req: AuthRequest, res, next) => {
 
         res.setHeader('Content-Type', 'application/pdf');
         res.setHeader('Content-Disposition', contentDisposition('attachment', result.fileName, 'berita-acara-autentikasi.pdf'));
+        res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
         res.setHeader('Cache-Control', 'private, no-store, max-age=0');
         res.setHeader('Pragma', 'no-cache');
         res.setHeader('X-Content-Type-Options', 'nosniff');
+        const onClose = () => {
+            if (!res.writableFinished && !(result.stream as any).destroyed) {
+                result.stream.destroy();
+            }
+        };
+        res.once('close', onClose);
         result.stream.on('error', (error) => {
-            if (res.headersSent) res.destroy(error);
+            log.error({ err: error }, 'Autentikasi PDF stream failed');
+            if (res.headersSent) res.destroy();
             else next(error);
         });
         result.stream.pipe(res);
@@ -138,6 +172,7 @@ router.get('/:id/pdf', async (req: AuthRequest, res, next) => {
 
 router.post(
     '/verify',
+    uploadLimiter,
     receiveVerificationPdf,
     async (req: AuthRequest, res) => {
         try {
@@ -148,8 +183,32 @@ router.post(
                 return res.status(400).json({ message: 'Signature PDF tidak valid' });
             }
             const result = await HashVerificationService.verifyUploadedBuffer(req.file.buffer);
+            if (result?.status === 'AUTHENTIC' && result.data?.arsipId) {
+                const access = await recordAccessService.check(req.user, 'arsip', result.data.arsipId);
+                if (typeof auditLogService?.logActionOrThrow === 'function') {
+                    await auditLogService.logActionOrThrow({
+                        userId: req.user?.id,
+                        userEmail: req.user?.email,
+                        ipAddress: req.ip,
+                        action: 'view',
+                        entityType: 'autentikasi',
+                        entityId: result.data.arsipId,
+                        changes: { operation: 'verify_pdf_hash', status: result.status, allowed: Boolean(access?.allowed) },
+                    }).catch(() => undefined);
+                }
+                if (!access?.allowed) {
+                    return res.json({
+                        status: 'RESTRICTED',
+                        message: 'Arsip terverifikasi ditemukan, tetapi memerlukan izin akses aktif untuk melihat rincian.',
+                    });
+                }
+            }
             res.json(result);
-        } catch {
+        } catch (error) {
+            log.error({ err: error }, 'Failed to verify autentikasi PDF');
+            if (publicErrorStatus(error) === 503) {
+                return res.status(503).json(publicErrorResponse(error, res.locals?.requestId));
+            }
             res.status(500).json({ message: 'Gagal memverifikasi arsip' });
         }
     }

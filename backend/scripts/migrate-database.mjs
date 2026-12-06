@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { createHash } from 'node:crypto';
 import { isUtf8 } from 'node:buffer';
-import { readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import dotenv from 'dotenv';
@@ -25,7 +25,7 @@ export function loadMigrations(directory = migrationsDirectory) {
     throw new Error('Approved legacy migration hashes must cover exactly 0000-0009');
   }
   let previousTimestamp = -1;
-  return journal.entries.map((entry, index) => {
+  const loaded = journal.entries.map((entry, index) => {
     if (!entry || typeof entry !== 'object' || Array.isArray(entry)
       || entry.idx !== index || !Number.isSafeInteger(entry.when) || entry.when <= previousTimestamp
       || typeof entry.tag !== 'string' || !new RegExp(`^${String(index).padStart(4, '0')}_[a-z0-9_]+$`).test(entry.tag)) {
@@ -52,6 +52,15 @@ export function loadMigrations(directory = migrationsDirectory) {
       statements: sql.split('--> statement-breakpoint').map(statement => statement.trim()).filter(Boolean),
     };
   });
+  if (existsSync(directory)) {
+    const journalTags = new Set(journal.entries.map(entry => entry.tag));
+    const orphanFiles = readdirSync(directory)
+      .filter(name => name.endsWith('.sql') && !journalTags.has(name.slice(0, -4)));
+    if (orphanFiles.length > 0) {
+      throw new Error(`Unjournaled migration SQL files in ${directory}: ${orphanFiles.sort().join(', ')}`);
+    }
+  }
+  return loaded;
 }
 
 export function validateAppliedMigrations(migrations, applied) {
@@ -66,11 +75,28 @@ export function validateAppliedMigrations(migrations, applied) {
   return migrations.slice(applied.length);
 }
 
+function boundedDurationMs(raw, fallbackMs, minMs, maxMs, name) {
+  if (raw === undefined || raw === '') return fallbackMs;
+  const parsed = Number(String(raw).trim());
+  if (!Number.isInteger(parsed) || parsed < minMs || parsed > maxMs) {
+    throw new Error(`${name} must be an integer between ${minMs} and ${maxMs}`);
+  }
+  return parsed;
+}
+
+const NO_TRANSACTION_DIRECTIVE = /^\s*--\s*simsa:no-transaction\b/m;
+
 /** Run against one pinned connection: serialize, verify, and commit atomically. */
 export async function migrateDatabase(client, migrations = loadMigrations()) {
+  const lockTimeoutMs = boundedDurationMs(process.env.MIGRATION_LOCK_TIMEOUT_MS, 10_000, 1_000, 60_000, 'MIGRATION_LOCK_TIMEOUT_MS');
+  const statementTimeoutMs = boundedDurationMs(process.env.MIGRATION_STATEMENT_TIMEOUT_MS, 120_000, 5_000, 600_000, 'MIGRATION_STATEMENT_TIMEOUT_MS');
+  const transactionalQueue = [];
+  let pending;
+
   await client.query('BEGIN');
   try {
-    await client.query("SET LOCAL lock_timeout = '30s'");
+    await client.query(`SET LOCAL lock_timeout = '${lockTimeoutMs}ms'`);
+    await client.query(`SET LOCAL statement_timeout = '${statementTimeoutMs}ms'`);
     // This CLI does not use the application's pool startup settings. Keep
     // timestamp-without-time-zone defaults/backfills on the same UTC basis,
     // without changing the caller's session or the database-wide timezone.
@@ -94,19 +120,60 @@ export async function migrateDatabase(client, migrations = loadMigrations()) {
     const applied = (await client.query(
       'SELECT hash, created_at FROM drizzle.__drizzle_migrations ORDER BY created_at, id',
     )).rows;
-    const pending = validateAppliedMigrations(migrations, applied);
-    for (const migration of pending) {
-      for (const statement of migration.statements) await client.query(statement);
-      await client.query(
-        'INSERT INTO drizzle.__drizzle_migrations (hash, created_at) VALUES ($1, $2)',
-        [migration.hash, migration.timestamp],
-      );
+    pending = validateAppliedMigrations(migrations, applied);
+    const hasNonTransactional = pending.some(m => m.statements.some(s => NO_TRANSACTION_DIRECTIVE.test(s)));
+    if (!hasNonTransactional) {
+      for (const migration of pending) {
+        for (const statement of migration.statements) await client.query(statement);
+        await client.query(
+          'INSERT INTO drizzle.__drizzle_migrations (hash, created_at) VALUES ($1, $2)',
+          [migration.hash, migration.timestamp],
+        );
+      }
+      await client.query('COMMIT');
+      return { applied: pending.length, total: migrations.length };
     }
+    for (const migration of pending) transactionalQueue.push(migration);
     await client.query('COMMIT');
-    return { applied: pending.length, total: migrations.length };
   } catch (error) {
     await client.query('ROLLBACK').catch(() => {});
     throw error;
+  }
+
+  // Non-transactional path (e.g. CREATE INDEX CONCURRENTLY via `-- simsa:no-transaction`).
+  // Serializes with a session-level advisory lock and applies each migration in order.
+  await client.query("SELECT pg_advisory_lock(hashtextextended('simsa:database-migrations', 0))");
+  try {
+    await client.query("SET TIME ZONE 'UTC'");
+    await client.query(`SET lock_timeout = '${lockTimeoutMs}ms'`);
+    await client.query(`SET statement_timeout = '${statementTimeoutMs}ms'`);
+    for (const migration of transactionalQueue) {
+      const nonTx = migration.statements.some(s => NO_TRANSACTION_DIRECTIVE.test(s));
+      if (nonTx) {
+        for (const statement of migration.statements) await client.query(statement);
+        await client.query(
+          'INSERT INTO drizzle.__drizzle_migrations (hash, created_at) VALUES ($1, $2)',
+          [migration.hash, migration.timestamp],
+        );
+      } else {
+        await client.query('BEGIN');
+        try {
+          for (const statement of migration.statements) await client.query(statement);
+          await client.query(
+            'INSERT INTO drizzle.__drizzle_migrations (hash, created_at) VALUES ($1, $2)',
+            [migration.hash, migration.timestamp],
+          );
+          await client.query('COMMIT');
+        } catch (error) {
+          await client.query('ROLLBACK').catch(() => {});
+          throw error;
+        }
+      }
+    }
+    return { applied: transactionalQueue.length, total: migrations.length };
+  } finally {
+    await client.query('RESET lock_timeout; RESET statement_timeout; RESET TIME ZONE').catch(() => {});
+    await client.query("SELECT pg_advisory_unlock(hashtextextended('simsa:database-migrations', 0))").catch(() => {});
   }
 }
 

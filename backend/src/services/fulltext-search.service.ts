@@ -402,8 +402,10 @@ class FullTextSearchService {
             or(...keywordConditions),
             bacaArsipSql(options?.user, 'arsip'),
         ];
-        const classificationCondition = this.classificationCondition(options?.securityClassifications);
-        if (classificationCondition) filterConditions.push(classificationCondition);
+        if (!options?.user) {
+            const classificationCondition = this.classificationCondition(options?.securityClassifications);
+            if (classificationCondition) filterConditions.push(classificationCondition);
+        }
 
         const countResult = await db
             .select({ count: sql<number>`count(*)::int` })
@@ -441,11 +443,11 @@ class FullTextSearchService {
         securityClassifications?: string[] | null,
         user?: PenggunaVisibilitas,
     ): Promise<any[]> {
-        const classificationCondition = this.classificationCondition(securityClassifications);
+        const classificationCondition = user ? undefined : this.classificationCondition(securityClassifications);
         const bacaIsi = bacaArsipSql(user, 'arsip');
-        // First get the source document's text
+        // First get only the first 2,000 characters of the source document text
         const sourceDoc = await db
-            .select({ extractedText: arsip.extractedText })
+            .select({ extractedText: sql<string | null>`left(${arsip.extractedText}, 2000)` })
             .from(arsip)
             .where(and(
                 eq(arsip.id, arsipId),

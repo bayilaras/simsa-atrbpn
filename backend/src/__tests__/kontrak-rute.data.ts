@@ -132,8 +132,10 @@ export const KONTRAK_RUTE: Record<string, Record<string, EntriKontrak | Akses>> 
     },
     'bulk-upload.routes.ts': {
         'POST /': 'bukan-rekaman',
+        'POST /init': 'bukan-rekaman',
         'GET /active': 'bukan-rekaman',
         'GET /:batchId': 'bukan-rekaman',
+        'POST /:batchId/finalize': 'bukan-rekaman',
         'POST /:batchId/process': 'bukan-rekaman',
         'DELETE /:batchId': 'bukan-rekaman',
         'POST /:batchId/confirm': buat('bulkUploadService.confirmBatch'),
@@ -271,6 +273,7 @@ export const KONTRAK_RUTE: Record<string, Record<string, EntriKontrak | Akses>> 
         'PUT /:id/status': check('penyusutanService.updateStatus'),
         'GET /:id/execution-options': checkRead('penyusutanService.getExecutionOptions'),
         'POST /:id/evidence': check('penyusutanService.uploadExecutionEvidence'),
+        'POST /:id/evidence-blob': check('penyusutanService.uploadExecutionEvidenceFromBlob'),
         'POST /:id/recover-transfer': check('penyusutanService.recoverInactiveTransfer'),
         'POST /:id/items': check('penyusutanService.addItems'),
         'DELETE /:id/items': check('penyusutanService.removeItems'),

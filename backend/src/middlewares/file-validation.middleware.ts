@@ -1,5 +1,6 @@
 import { Request, Response, NextFunction } from 'express';
 import { createLogger } from '../utils/logger';
+import { publicErrorResponse, publicErrorStatus } from '../utils/public-error.js';
 
 const log = createLogger('FileValidation');
 
@@ -27,15 +28,12 @@ const FILE_SIGNATURES: FileSignature[] = [
         extension: 'pdf',
         signature: [[0x25, 0x50, 0x44, 0x46, 0x2D]] // %PDF-
     },
-    // JPEG
+    // JPEG (SOI + marker prefix matches JFIF/EXIF/Adobe/etc.)
     {
         mimeType: 'image/jpeg',
         extension: 'jpg',
         signature: [
-            [0xFF, 0xD8, 0xFF, 0xE0], // JFIF
-            [0xFF, 0xD8, 0xFF, 0xE1], // EXIF
-            [0xFF, 0xD8, 0xFF, 0xE2], // Canon
-            [0xFF, 0xD8, 0xFF, 0xE3]  // Samsung
+            [0xFF, 0xD8, 0xFF]
         ]
     },
     // PNG
@@ -177,11 +175,7 @@ export function fileValidationMiddleware(
             return res.status(400).json({
                 error: 'Invalid file',
                 message: validation.error,
-                details: {
-                    filename: file.originalname,
-                    declaredType: file.mimetype,
-                    detectedType: validation.detectedType
-                }
+                code: 'INVALID_FILE',
             });
         }
 
@@ -191,9 +185,6 @@ export function fileValidationMiddleware(
         next();
     } catch (error) {
         log.error({ err: error }, 'File validation error:');
-        return res.status(500).json({
-            error: 'File validation failed',
-            message: 'Berkas gagal diperiksa. Silakan coba lagi.'
-        });
+        return res.status(publicErrorStatus(error)).json(publicErrorResponse(error, res.locals?.requestId));
     }
 }

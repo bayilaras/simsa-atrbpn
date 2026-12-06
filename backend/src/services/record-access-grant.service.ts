@@ -10,6 +10,8 @@ import {
 import type { RequestRecordAccessInput } from '../validators/record-access-grant.schemas';
 import { denganRetryDeadlock } from '../utils/deadlock-retry.js';
 import { hasPostgresErrorCode } from '../utils/postgres-errors.js';
+import { lockAuthorizationMandatesShared } from '../utils/authorization-mandate-lock.js';
+import { isReadOnlyRole, type Role } from '../config/permissions.js';
 import auditLogService, { type CriticalAuditContext } from './audit-log.service.js';
 import {
     normalizeSecurityClassification,
@@ -43,23 +45,28 @@ async function withUniqueConflict<T>(operation: () => Promise<T>, message: strin
 async function expireStaleGrants(
     executor: any,
     auditContext?: CriticalAuditContext,
+    options: { targetUserId?: string | null; systemAttribution?: boolean } = {},
 ): Promise<void> {
     const now = new Date();
+    const conditions = [
+        eq(recordAccessGrants.status, 'approved'),
+        lte(recordAccessGrants.expiresAt, now),
+    ];
+    if (options.targetUserId) {
+        conditions.push(eq(recordAccessGrants.targetUserId, options.targetUserId));
+    }
     const expired = await executor
         .update(recordAccessGrants)
         .set({ status: 'expired', updatedAt: now })
-        .where(and(
-            eq(recordAccessGrants.status, 'approved'),
-            lte(recordAccessGrants.expiresAt, now),
-        ))
+        .where(and(...conditions))
         .returning();
 
-    if (expired.length > 0 && !auditContext) {
-        throw new Error('Audit context is required to persist expired access grants.');
-    }
+    const effectiveAudit: CriticalAuditContext = options.systemAttribution || !auditContext
+        ? { userId: undefined, userEmail: undefined, ipAddress: undefined }
+        : auditContext;
     for (const grant of expired) {
         await auditLogService.logActionOrThrow({
-            ...auditContext,
+            ...effectiveAudit,
             action: 'status_change',
             entityType: 'record_access_grant',
             entityId: grant.id,
@@ -69,6 +76,37 @@ async function expireStaleGrants(
                 reason: 'Masa berlaku akses berakhir otomatis.',
             },
         }, executor);
+    }
+}
+
+function sanitizeApplicantGrant<T extends Record<string, any>>(grant: T, ownerUnitKerjaId?: string | null): Partial<T> {
+    if (grant.status === 'approved') return grant;
+    const sameUnit = Boolean(ownerUnitKerjaId && grant.unitKerjaId && ownerUnitKerjaId === grant.unitKerjaId);
+    const {
+        requiredClassification: _requiredClassification,
+        entityId,
+        unitKerjaId,
+        ...rest
+    } = grant;
+    return {
+        ...rest,
+        entityId: sameUnit ? entityId : null,
+        unitKerjaId: sameUnit ? unitKerjaId : null,
+    } as unknown as Partial<T>;
+}
+
+async function assertActiveSuperAdmin(tx: any, actorId: string): Promise<void> {
+    if (typeof tx?.execute === 'function') {
+        await lockAuthorizationMandatesShared(tx);
+    }
+    const [actor] = await tx
+        .select({ id: users.id, role: users.role, isActive: users.isActive })
+        .from(users)
+        .where(eq(users.id, actorId))
+        .limit(1)
+        .for('share');
+    if (!actor || !actor.isActive || actor.role !== 'super_admin') {
+        throw new ForbiddenError('Kewenangan Super Admin aktif diperlukan.');
     }
 }
 
@@ -87,8 +125,16 @@ async function insertPendingGrant(
     auditContext?: CriticalAuditContext,
     extraChanges: Record<string, unknown> = {},
 ) {
+    if (input.accessMode === 'manage' && isReadOnlyRole((user.role || 'user') as Role)) {
+        throw new ForbiddenError('Peran hanya-baca tidak dapat meminta akses kelola.');
+    }
     const [existing] = await tx
-        .select({ id: recordAccessGrants.id, status: recordAccessGrants.status })
+        .select({
+            id: recordAccessGrants.id,
+            status: recordAccessGrants.status,
+            requiredClassification: recordAccessGrants.requiredClassification,
+            unitKerjaId: recordAccessGrants.unitKerjaId,
+        })
         .from(recordAccessGrants)
         .where(and(
             eq(recordAccessGrants.targetUserId, user.id),
@@ -98,11 +144,37 @@ async function insertPendingGrant(
         ))
         .limit(1);
     if (existing) {
-        throw new ConflictError(
-            existing.status === 'approved'
-                ? 'Akses aktif untuk rekod ini masih berlaku.'
-                : 'Permohonan akses untuk rekod ini masih menunggu keputusan.',
-        );
+        const staleState = (existing.requiredClassification && existing.requiredClassification !== ref.classification)
+            || (existing.unitKerjaId && existing.unitKerjaId !== ref.unitKerjaId);
+        if (!staleState) {
+            throw new ConflictError(
+                existing.status === 'approved'
+                    ? 'Akses aktif untuk rekod ini masih berlaku.'
+                    : 'Permohonan akses untuk rekod ini masih menunggu keputusan.',
+            );
+        }
+        const now = new Date();
+        const nextStatus = existing.status === 'approved' ? 'revoked' : 'denied';
+        await tx
+            .update(recordAccessGrants)
+            .set(existing.status === 'approved'
+                ? { status: 'revoked', revokedAt: now, revocationReason: 'Klasifikasi atau unit rekaman telah berubah.', updatedAt: now }
+                : { status: 'denied', decidedAt: now, decisionReason: 'Klasifikasi atau unit rekaman telah berubah.', updatedAt: now })
+            .where(eq(recordAccessGrants.id, existing.id))
+            .returning();
+        await auditLogService.logActionOrThrow({
+            userId: undefined,
+            userEmail: undefined,
+            ipAddress: undefined,
+            action: existing.status === 'approved' ? 'revoke_access' : 'deny_access',
+            entityType: 'record_access_grant',
+            entityId: existing.id,
+            changes: {
+                before: { status: existing.status },
+                after: { status: nextStatus },
+                reason: 'Klasifikasi atau unit rekaman telah berubah.',
+            },
+        }, tx);
     }
 
     const [created] = await tx
@@ -177,15 +249,16 @@ export const recordAccessGrantService = {
             throw new ConflictError('Rekod ini tidak memerlukan persetujuan akses khusus.');
         }
 
-        return withUniqueConflict(() => db.transaction(async (tx) => {
-            await expireStaleGrants(tx, auditContext);
-            return insertPendingGrant(tx, { ...user, id: user.id! }, {
+        return withUniqueConflict(() => denganRetryDeadlock(() => db.transaction(async (tx) => {
+            await expireStaleGrants(tx, auditContext, { targetUserId: user.id! });
+            const created = await insertPendingGrant(tx, { ...user, id: user.id! }, {
                 type: input.entityType,
                 id: input.entityId,
                 unitKerjaId: target.unitKerjaId!,
                 classification,
             }, input, auditContext);
-        }), 'Permohonan aktif untuk rekod ini sudah ada. Muat ulang data.');
+            return sanitizeApplicantGrant(created, user.unitKerjaId);
+        })), 'Permohonan aktif untuk rekod ini sudah ada. Muat ulang data.');
     },
 
     /**
@@ -204,7 +277,7 @@ export const recordAccessGrantService = {
         if (!user.id) throw new ForbiddenError();
         const pemohon = { ...user, id: user.id };
         const run = async (tx: any) => {
-            await expireStaleGrants(tx, auditContext);
+            await expireStaleGrants(tx, auditContext, { targetUserId: user.id });
             const [ref] = rowsOf<{ type: 'surat_masuk' | 'surat_keluar'; id: string; unit_kerja_id: string | null; classification: string | null }>(
                 await tx.execute(sql`
                     SELECT CASE WHEN a.surat_masuk_id IS NOT NULL THEN 'surat_masuk' ELSE 'surat_keluar' END AS type,
@@ -246,25 +319,43 @@ export const recordAccessGrantService = {
         userId: string,
         filters: { status?: string; page: number; limit: number },
         auditContext: CriticalAuditContext,
+        userUnitKerjaId?: string | null,
     ) {
-        return db.transaction(async (tx) => {
-        await expireStaleGrants(tx, auditContext);
+        const hasExecute = typeof (db as any).execute === 'function';
+        let needsExpiry = !hasExecute;
+        if (hasExecute) {
+            const staleRows = rowsOf<{ id: string }>(await db.execute(sql`
+                SELECT id FROM record_access_grants
+                 WHERE target_user_id = ${userId}
+                   AND status = 'approved'
+                   AND expires_at <= now()
+                 LIMIT 1
+            `));
+            needsExpiry = staleRows.length > 0;
+        }
+        if (needsExpiry) {
+            await denganRetryDeadlock(() => db.transaction(async (tx) => {
+                await expireStaleGrants(tx, auditContext, { targetUserId: userId });
+            }));
+        }
         const conditions = [eq(recordAccessGrants.targetUserId, userId)];
         if (filters.status) conditions.push(eq(recordAccessGrants.status, filters.status));
         const where = and(...conditions);
-        const [{ count }] = await tx
-            .select({ count: sql<number>`count(*)::int` })
-            .from(recordAccessGrants)
-            .where(where);
-        const data = await tx
-            .select()
-            .from(recordAccessGrants)
-            .where(where)
-            .orderBy(desc(recordAccessGrants.requestedAt))
-            .limit(filters.limit)
-            .offset((filters.page - 1) * filters.limit);
+        const [[{ count }], data] = await Promise.all([
+            db
+                .select({ count: sql<number>`count(*)::int` })
+                .from(recordAccessGrants)
+                .where(where),
+            db
+                .select()
+                .from(recordAccessGrants)
+                .where(where)
+                .orderBy(desc(recordAccessGrants.requestedAt))
+                .limit(filters.limit)
+                .offset((filters.page - 1) * filters.limit),
+        ]);
         return {
-            data,
+            data: data.map((item: any) => sanitizeApplicantGrant(item, userUnitKerjaId)),
             pagination: {
                 page: filters.page,
                 limit: filters.limit,
@@ -272,48 +363,63 @@ export const recordAccessGrantService = {
                 totalPages: Math.ceil(count / filters.limit),
             },
         };
-        });
     },
 
     async listForReview(
         filters: { status?: string; page: number; limit: number },
         auditContext: CriticalAuditContext,
     ) {
-        return db.transaction(async (tx) => {
-        await expireStaleGrants(tx, auditContext);
+        const hasExecute = typeof (db as any).execute === 'function';
+        let needsExpiry = !hasExecute;
+        if (hasExecute) {
+            const staleRows = rowsOf<{ id: string }>(await db.execute(sql`
+                SELECT id FROM record_access_grants
+                 WHERE status = 'approved'
+                   AND expires_at <= now()
+                 LIMIT 1
+            `));
+            needsExpiry = staleRows.length > 0;
+        }
+        if (needsExpiry) {
+            await denganRetryDeadlock(() => db.transaction(async (tx) => {
+                await expireStaleGrants(tx, auditContext, { systemAttribution: true });
+            }));
+        }
         const where = filters.status
             ? eq(recordAccessGrants.status, filters.status)
             : eq(recordAccessGrants.status, 'pending');
-        const [{ count }] = await tx
-            .select({ count: sql<number>`count(*)::int` })
-            .from(recordAccessGrants)
-            .where(where);
-        const data = await tx
-            .select({
-                id: recordAccessGrants.id,
-                requesterId: recordAccessGrants.requesterId,
-                requesterEmail: users.email,
-                requesterName: users.name,
-                entityType: recordAccessGrants.entityType,
-                entityId: recordAccessGrants.entityId,
-                unitKerjaId: recordAccessGrants.unitKerjaId,
-                requiredClassification: recordAccessGrants.requiredClassification,
-                purpose: recordAccessGrants.purpose,
-                accessMode: recordAccessGrants.accessMode,
-                status: recordAccessGrants.status,
-                requestedAt: recordAccessGrants.requestedAt,
-                decidedBy: recordAccessGrants.decidedBy,
-                decidedAt: recordAccessGrants.decidedAt,
-                decisionReason: recordAccessGrants.decisionReason,
-                expiresAt: recordAccessGrants.expiresAt,
-                revokedAt: recordAccessGrants.revokedAt,
-            })
-            .from(recordAccessGrants)
-            .innerJoin(users, eq(recordAccessGrants.targetUserId, users.id))
-            .where(where)
-            .orderBy(desc(recordAccessGrants.requestedAt))
-            .limit(filters.limit)
-            .offset((filters.page - 1) * filters.limit);
+        const [[{ count }], data] = await Promise.all([
+            db
+                .select({ count: sql<number>`count(*)::int` })
+                .from(recordAccessGrants)
+                .where(where),
+            db
+                .select({
+                    id: recordAccessGrants.id,
+                    requesterId: recordAccessGrants.requesterId,
+                    requesterEmail: users.email,
+                    requesterName: users.name,
+                    entityType: recordAccessGrants.entityType,
+                    entityId: recordAccessGrants.entityId,
+                    unitKerjaId: recordAccessGrants.unitKerjaId,
+                    requiredClassification: recordAccessGrants.requiredClassification,
+                    purpose: recordAccessGrants.purpose,
+                    accessMode: recordAccessGrants.accessMode,
+                    status: recordAccessGrants.status,
+                    requestedAt: recordAccessGrants.requestedAt,
+                    decidedBy: recordAccessGrants.decidedBy,
+                    decidedAt: recordAccessGrants.decidedAt,
+                    decisionReason: recordAccessGrants.decisionReason,
+                    expiresAt: recordAccessGrants.expiresAt,
+                    revokedAt: recordAccessGrants.revokedAt,
+                })
+                .from(recordAccessGrants)
+                .innerJoin(users, eq(recordAccessGrants.targetUserId, users.id))
+                .where(where)
+                .orderBy(desc(recordAccessGrants.requestedAt))
+                .limit(filters.limit)
+                .offset((filters.page - 1) * filters.limit),
+        ]);
         return {
             data,
             pagination: {
@@ -323,7 +429,6 @@ export const recordAccessGrantService = {
                 totalPages: Math.ceil(count / filters.limit),
             },
         };
-        });
     },
 
     async approve(
@@ -335,8 +440,9 @@ export const recordAccessGrantService = {
     ) {
         const now = new Date();
         const expiresAt = validateGrantExpiry(expiry, now);
-        return withUniqueConflict(() => db.transaction(async (tx) => {
-            await expireStaleGrants(tx, auditContext);
+        return withUniqueConflict(() => denganRetryDeadlock(() => db.transaction(async (tx) => {
+            await assertActiveSuperAdmin(tx, approverId);
+            await expireStaleGrants(tx, auditContext, { systemAttribution: true });
             const [request] = await tx
                 .select()
                 .from(recordAccessGrants)
@@ -364,6 +470,7 @@ export const recordAccessGrantService = {
                 .for('update');
             if (
                 !targetUser?.isActive ||
+                (request.accessMode === 'manage' && isReadOnlyRole((targetUser.role || 'user') as Role)) ||
                 !(await isGrantEligible(tx, targetUser, {
                     type: request.entityType as RecordEntityType,
                     id: request.entityId,
@@ -371,6 +478,24 @@ export const recordAccessGrantService = {
                 }))
             ) {
                 throw new ConflictError('Mandat unit atau status pengguna telah berubah.');
+            }
+
+            if (typeof recordAccessService.inspect === 'function') {
+                const targetRecord = await recordAccessService.inspect(
+                    { id: approverId, role: 'super_admin', unitKerjaId: null },
+                    request.entityType as RecordEntityType,
+                    request.entityId,
+                    tx,
+                );
+                const currentClass = normalizeSecurityClassification(targetRecord.classification);
+                if (
+                    !targetRecord.exists
+                    || !targetRecord.requestable
+                    || targetRecord.unitKerjaId !== request.unitKerjaId
+                    || currentClass !== request.requiredClassification
+                ) {
+                    throw new ConflictError('Status atau klasifikasi rekod sasaran telah berubah.');
+                }
             }
 
             const [active] = await tx
@@ -425,7 +550,7 @@ export const recordAccessGrantService = {
                 }, tx);
             }
             return updated;
-        }), 'Akses aktif untuk rekod ini sudah ada. Muat ulang data.');
+        })), 'Akses aktif untuk rekod ini sudah ada. Muat ulang data.');
     },
 
     async deny(
@@ -435,7 +560,26 @@ export const recordAccessGrantService = {
         auditContext?: CriticalAuditContext,
     ) {
         const now = new Date();
-        return db.transaction(async (tx) => {
+        return denganRetryDeadlock(() => db.transaction(async (tx) => {
+        await assertActiveSuperAdmin(tx, approverId);
+        const [existing] = await tx
+            .select({
+                id: recordAccessGrants.id,
+                status: recordAccessGrants.status,
+                targetUserId: recordAccessGrants.targetUserId,
+                requesterId: recordAccessGrants.requesterId,
+            })
+            .from(recordAccessGrants)
+            .where(eq(recordAccessGrants.id, id))
+            .limit(1)
+            .for('update');
+        if (!existing) throw new NotFoundError('Permohonan akses');
+        if (existing.targetUserId === approverId || existing.requesterId === approverId) {
+            throw new ForbiddenError('Pemohon tidak boleh menolak permohonannya sendiri.');
+        }
+        if (existing.status !== 'pending') {
+            throw new ConflictError('Permohonan tidak dapat ditolak atau sudah diproses.');
+        }
         const [updated] = await tx
             .update(recordAccessGrants)
             .set({
@@ -448,7 +592,6 @@ export const recordAccessGrantService = {
             .where(and(
                 eq(recordAccessGrants.id, id),
                 eq(recordAccessGrants.status, 'pending'),
-                ne(recordAccessGrants.targetUserId, approverId),
             ))
             .returning();
         if (!updated) throw new ConflictError('Permohonan tidak dapat ditolak atau sudah diproses.');
@@ -471,7 +614,7 @@ export const recordAccessGrantService = {
             }, tx);
         }
         return updated;
-        });
+        }));
     },
 
     async revoke(
@@ -481,7 +624,18 @@ export const recordAccessGrantService = {
         auditContext?: CriticalAuditContext,
     ) {
         const now = new Date();
-        return db.transaction(async (tx) => {
+        return denganRetryDeadlock(() => db.transaction(async (tx) => {
+        await assertActiveSuperAdmin(tx, actorId);
+        const [existing] = await tx
+            .select({ id: recordAccessGrants.id, status: recordAccessGrants.status })
+            .from(recordAccessGrants)
+            .where(eq(recordAccessGrants.id, id))
+            .limit(1)
+            .for('update');
+        if (!existing) throw new NotFoundError('Permohonan akses');
+        if (existing.status !== 'approved') {
+            throw new ConflictError('Akses tidak aktif atau sudah dicabut.');
+        }
         const [updated] = await tx
             .update(recordAccessGrants)
             .set({
@@ -516,7 +670,7 @@ export const recordAccessGrantService = {
             }, tx);
         }
         return updated;
-        });
+        }));
     },
 };
 

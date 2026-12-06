@@ -11,6 +11,7 @@ import { allowedSecurityClassifications } from '../services/record-access.servic
 import { auditExport } from '../services/export-audit';
 import { jakartaDate } from '../utils/jakarta-date.js';
 import { acuanTanggalDari, urutanDaftarSuratDari } from '../services/urutan-daftar-surat';
+import { publicErrorResponse, publicErrorStatus } from '../utils/public-error.js';
 
 const log = createLogger('ExportRoutes');
 
@@ -19,9 +20,30 @@ const PESAN_GAGAL_PDF = 'Gagal mengekspor ke PDF. Silakan coba lagi.';
 
 const router = Router();
 
-/** Parameter teks pendek yang sama batasnya dengan validasi daftar; selain itu diabaikan. */
+/** Parameter teks pendek yang sama batasnya dengan validasi daftar; array dan teks berlebih ditolak keras. */
 function teksSingkat(value: unknown, maks = 50): string | undefined {
-    return typeof value === 'string' && value.trim() && value.length <= maks ? value.trim() : undefined;
+    if (Array.isArray(value)) {
+        throw new SaringanEksporTidakSah('Parameter penyaring ekspor tidak boleh berulang.');
+    }
+    if (value === undefined || value === '') return undefined;
+    if (typeof value !== 'string') {
+        throw new SaringanEksporTidakSah('Parameter penyaring ekspor tidak valid.');
+    }
+    const trimmed = value.trim();
+    if (!trimmed) return undefined;
+    if (trimmed.length > maks) {
+        throw new SaringanEksporTidakSah(`Parameter penyaring ekspor melebihi batas ${maks} karakter.`);
+    }
+    return trimmed;
+}
+
+function saringTanggal(value: unknown, nama: string): string | undefined {
+    if (value === undefined || value === '') return undefined;
+    if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)) {
+        const parsed = Date.parse(`${value}T00:00:00Z`);
+        if (!Number.isNaN(parsed) && new Date(parsed).toISOString().slice(0, 10) === value) return value;
+    }
+    throw new SaringanEksporTidakSah(`Penyaring ${nama} tidak valid. Gunakan format YYYY-MM-DD.`);
 }
 
 const POLA_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -79,15 +101,15 @@ router.get('/surat-masuk/excel', async (req: AuthRequest, res: Response) => {
         const { search, tanggalDari, tanggalSampai, jenisSurat, sifatSurat, status, disposisi, disposisiUnitId } = req.query;
 
         const filters = {
-            search: typeof search === 'string' ? search : undefined,
+            search: teksSingkat(search, 200),
             unitKerjaId: unitKerjaId as string,
             tahun,
-            tanggalDari: tanggalDari as string,
-            tanggalSampai: tanggalSampai as string,
-            jenisSurat: jenisSurat as string,
-            sifatSurat: sifatSurat as string,
-            status: status as string,
-            disposisi: disposisi as string,
+            tanggalDari: saringTanggal(tanggalDari, 'tanggal dari'),
+            tanggalSampai: saringTanggal(tanggalSampai, 'tanggal sampai'),
+            jenisSurat: teksSingkat(jenisSurat, 100),
+            sifatSurat: teksSingkat(sifatSurat, 50),
+            status: teksSingkat(status, 50),
+            disposisi: teksSingkat(disposisi, 100),
             disposisiUnitId: teksSingkat(disposisiUnitId),
             urutan: urutanDaftarSuratDari(req.query.urutan),
             acuanTanggal: acuanTanggalDari(req.query.acuanTanggal),
@@ -107,7 +129,10 @@ router.get('/surat-masuk/excel', async (req: AuthRequest, res: Response) => {
         }
         if (tolakSaringanTidakSah(error, res)) return;
         log.error({ err: error }, 'Error exporting Surat Masuk to Excel:');
-        res.status(500).json({ error: PESAN_GAGAL_EXCEL });
+        if (publicErrorStatus(error) === 503) {
+            return res.status(503).json(publicErrorResponse(error, res.locals?.requestId));
+        }
+        res.status(500).json({ error: 'Gagal mengekspor ke Excel. Silakan coba lagi.' });
     }
 });
 
@@ -120,15 +145,15 @@ router.get('/surat-masuk/pdf', async (req: AuthRequest, res: Response) => {
         const { search, tanggalDari, tanggalSampai, jenisSurat, sifatSurat, status, disposisi, disposisiUnitId } = req.query;
 
         const filters = {
-            search: typeof search === 'string' ? search : undefined,
+            search: teksSingkat(search, 200),
             unitKerjaId: unitKerjaId as string,
             tahun,
-            tanggalDari: tanggalDari as string,
-            tanggalSampai: tanggalSampai as string,
-            jenisSurat: jenisSurat as string,
-            sifatSurat: sifatSurat as string,
-            status: status as string,
-            disposisi: disposisi as string,
+            tanggalDari: saringTanggal(tanggalDari, 'tanggal dari'),
+            tanggalSampai: saringTanggal(tanggalSampai, 'tanggal sampai'),
+            jenisSurat: teksSingkat(jenisSurat, 100),
+            sifatSurat: teksSingkat(sifatSurat, 50),
+            status: teksSingkat(status, 50),
+            disposisi: teksSingkat(disposisi, 100),
             disposisiUnitId: teksSingkat(disposisiUnitId),
             urutan: urutanDaftarSuratDari(req.query.urutan),
             acuanTanggal: acuanTanggalDari(req.query.acuanTanggal),
@@ -148,7 +173,10 @@ router.get('/surat-masuk/pdf', async (req: AuthRequest, res: Response) => {
         }
         if (tolakSaringanTidakSah(error, res)) return;
         log.error({ err: error }, 'Error exporting Surat Masuk to PDF:');
-        res.status(500).json({ error: PESAN_GAGAL_PDF });
+        if (publicErrorStatus(error) === 503) {
+            return res.status(503).json(publicErrorResponse(error, res.locals?.requestId));
+        }
+        res.status(500).json({ error: 'Gagal mengekspor ke PDF. Silakan coba lagi.' });
     }
 });
 
@@ -163,14 +191,14 @@ router.get('/surat-keluar/excel', async (req: AuthRequest, res: Response) => {
         const { search, tanggalDari, tanggalSampai, naskahDinas, klasifikasiFasilitatif, klasifikasiSubstantif } = req.query;
 
         const filters = {
-            search: typeof search === 'string' ? search : undefined,
+            search: teksSingkat(search, 200),
             unitKerjaId: unitKerjaId as string,
             tahun,
-            tanggalDari: tanggalDari as string,
-            tanggalSampai: tanggalSampai as string,
-            naskahDinas: naskahDinas as string,
-            klasifikasiFasilitatif: klasifikasiFasilitatif as string,
-            klasifikasiSubstantif: klasifikasiSubstantif as string,
+            tanggalDari: saringTanggal(tanggalDari, 'tanggal dari'),
+            tanggalSampai: saringTanggal(tanggalSampai, 'tanggal sampai'),
+            naskahDinas: teksSingkat(naskahDinas, 100),
+            klasifikasiFasilitatif: teksSingkat(klasifikasiFasilitatif, 255),
+            klasifikasiSubstantif: teksSingkat(klasifikasiSubstantif, 255),
             urutan: urutanDaftarSuratDari(req.query.urutan),
             persetujuan: saringPersetujuan(req.query.persetujuan),
             securityClassifications: allowedSecurityClassifications(req.user),
@@ -191,7 +219,10 @@ router.get('/surat-keluar/excel', async (req: AuthRequest, res: Response) => {
         }
         if (tolakSaringanTidakSah(error, res)) return;
         log.error({ err: error }, 'Error exporting Surat Keluar to Excel:');
-        res.status(500).json({ error: PESAN_GAGAL_EXCEL });
+        if (publicErrorStatus(error) === 503) {
+            return res.status(503).json(publicErrorResponse(error, res.locals?.requestId));
+        }
+        res.status(500).json({ error: 'Gagal mengekspor ke Excel. Silakan coba lagi.' });
     }
 });
 
@@ -204,14 +235,14 @@ router.get('/surat-keluar/pdf', async (req: AuthRequest, res: Response) => {
         const { search, tanggalDari, tanggalSampai, naskahDinas, klasifikasiFasilitatif, klasifikasiSubstantif } = req.query;
 
         const filters = {
-            search: typeof search === 'string' ? search : undefined,
+            search: teksSingkat(search, 200),
             unitKerjaId: unitKerjaId as string,
             tahun,
-            tanggalDari: tanggalDari as string,
-            tanggalSampai: tanggalSampai as string,
-            naskahDinas: naskahDinas as string,
-            klasifikasiFasilitatif: klasifikasiFasilitatif as string,
-            klasifikasiSubstantif: klasifikasiSubstantif as string,
+            tanggalDari: saringTanggal(tanggalDari, 'tanggal dari'),
+            tanggalSampai: saringTanggal(tanggalSampai, 'tanggal sampai'),
+            naskahDinas: teksSingkat(naskahDinas, 100),
+            klasifikasiFasilitatif: teksSingkat(klasifikasiFasilitatif, 255),
+            klasifikasiSubstantif: teksSingkat(klasifikasiSubstantif, 255),
             urutan: urutanDaftarSuratDari(req.query.urutan),
             persetujuan: saringPersetujuan(req.query.persetujuan),
             securityClassifications: allowedSecurityClassifications(req.user),
@@ -232,7 +263,10 @@ router.get('/surat-keluar/pdf', async (req: AuthRequest, res: Response) => {
         }
         if (tolakSaringanTidakSah(error, res)) return;
         log.error({ err: error }, 'Error exporting Surat Keluar to PDF:');
-        res.status(500).json({ error: PESAN_GAGAL_PDF });
+        if (publicErrorStatus(error) === 503) {
+            return res.status(503).json(publicErrorResponse(error, res.locals?.requestId));
+        }
+        res.status(500).json({ error: 'Gagal mengekspor ke PDF. Silakan coba lagi.' });
     }
 });
 
@@ -247,9 +281,9 @@ router.get('/arsip/excel', async (req: AuthRequest, res: Response) => {
         const { search, jenisArsip, formulirType } = req.query;
 
         const filters = {
-            search: typeof search === 'string' ? search : undefined,
+            search: teksSingkat(search, 200),
             unitKerjaId: unitKerjaId as string,
-            jenisArsip: jenisArsip as string,
+            jenisArsip: teksSingkat(jenisArsip, 50),
             tahun,
             storageLocationId: saringLokasiSimpan(req.query.storageLocationId),
             securityClassifications: allowedSecurityClassifications(req.user),
@@ -273,7 +307,10 @@ router.get('/arsip/excel', async (req: AuthRequest, res: Response) => {
         }
         if (tolakSaringanTidakSah(error, res)) return;
         log.error({ err: error }, 'Error exporting Arsip to Excel:');
-        res.status(500).json({ error: PESAN_GAGAL_EXCEL });
+        if (publicErrorStatus(error) === 503) {
+            return res.status(503).json(publicErrorResponse(error, res.locals?.requestId));
+        }
+        res.status(500).json({ error: 'Gagal mengekspor ke Excel. Silakan coba lagi.' });
     }
 });
 
@@ -286,9 +323,9 @@ router.get('/arsip/pdf', async (req: AuthRequest, res: Response) => {
         const { search, jenisArsip, formulirType } = req.query;
 
         const filters = {
-            search: typeof search === 'string' ? search : undefined,
+            search: teksSingkat(search, 200),
             unitKerjaId: unitKerjaId as string,
-            jenisArsip: jenisArsip as string,
+            jenisArsip: teksSingkat(jenisArsip, 50),
             tahun,
             storageLocationId: saringLokasiSimpan(req.query.storageLocationId),
             securityClassifications: allowedSecurityClassifications(req.user),
@@ -312,7 +349,10 @@ router.get('/arsip/pdf', async (req: AuthRequest, res: Response) => {
         }
         if (tolakSaringanTidakSah(error, res)) return;
         log.error({ err: error }, 'Error exporting Arsip to PDF:');
-        res.status(500).json({ error: PESAN_GAGAL_PDF });
+        if (publicErrorStatus(error) === 503) {
+            return res.status(503).json(publicErrorResponse(error, res.locals?.requestId));
+        }
+        res.status(500).json({ error: 'Gagal mengekspor ke PDF. Silakan coba lagi.' });
     }
 });
 

@@ -3,6 +3,7 @@ import { auditLog, dosir, dosirSuratMasuk, dosirSuratKeluar, suratMasuk, suratKe
 import { eq, and, desc, asc, ilike, or, sql, inArray, exists } from 'drizzle-orm';
 import { cocokTeksCari } from '../utils/cari-teks.js';
 import { klasifikasiInSql } from './access/visibility-spec.js';
+import { SURAT_KELUAR_KOLOM_DAFTAR, SURAT_MASUK_KOLOM_DAFTAR } from './access/kolom-rekaman.js';
 import {
     scopedRecordByIdWhere,
     type RecordUnitScope,
@@ -277,38 +278,54 @@ export const dosirService = {
         const result = await findAccessibleDosir(id, unitScope);
         if (!result) return null;
 
-        // Get linked surat masuk
-        const linkedMasuk = await db
-            .select({
-                link: dosirSuratMasuk,
-                surat: suratMasuk,
-            })
-            .from(dosirSuratMasuk)
-            .innerJoin(suratMasuk, eq(dosirSuratMasuk.suratMasukId, suratMasuk.id))
-            .where(and(
-                eq(dosirSuratMasuk.dosirId, id),
-                eq(suratMasuk.unitKerjaId, result.unitKerjaId),
-                suratMasukTerlihat(securityClassifications),
-            ));
-
-        // Get linked surat keluar
-        const linkedKeluar = await db
-            .select({
-                link: dosirSuratKeluar,
-                surat: suratKeluar,
-            })
-            .from(dosirSuratKeluar)
-            .innerJoin(suratKeluar, eq(dosirSuratKeluar.suratKeluarId, suratKeluar.id))
-            .where(and(
-                eq(dosirSuratKeluar.dosirId, id),
-                eq(suratKeluar.unitKerjaId, result.unitKerjaId),
-                suratKeluarTerlihat(securityClassifications),
-            ));
+        // Get linked surat masuk and keluar concurrently (metadata projection only; content columns stay gated)
+        const [linkedMasuk, linkedKeluar] = await Promise.all([
+            db
+                .select({
+                    link: dosirSuratMasuk,
+                    surat: SURAT_MASUK_KOLOM_DAFTAR,
+                    hasFile: sql<boolean>`(${suratMasuk.filePath} IS NOT NULL AND length(btrim(${suratMasuk.filePath})) > 0)`,
+                })
+                .from(dosirSuratMasuk)
+                .innerJoin(suratMasuk, eq(dosirSuratMasuk.suratMasukId, suratMasuk.id))
+                .where(and(
+                    eq(dosirSuratMasuk.dosirId, id),
+                    eq(suratMasuk.unitKerjaId, result.unitKerjaId),
+                    suratMasukTerlihat(securityClassifications),
+                ))
+                .orderBy(desc(dosirSuratMasuk.addedAt))
+                .limit(500),
+            db
+                .select({
+                    link: dosirSuratKeluar,
+                    surat: SURAT_KELUAR_KOLOM_DAFTAR,
+                    hasFile: sql<boolean>`(${suratKeluar.filePath} IS NOT NULL AND length(btrim(${suratKeluar.filePath})) > 0)`,
+                })
+                .from(dosirSuratKeluar)
+                .innerJoin(suratKeluar, eq(dosirSuratKeluar.suratKeluarId, suratKeluar.id))
+                .where(and(
+                    eq(dosirSuratKeluar.dosirId, id),
+                    eq(suratKeluar.unitKerjaId, result.unitKerjaId),
+                    suratKeluarTerlihat(securityClassifications),
+                ))
+                .orderBy(desc(dosirSuratKeluar.addedAt))
+                .limit(500),
+        ]);
 
         return {
             ...result,
-            suratMasuk: linkedMasuk.map(l => ({ ...l.surat, addedAt: l.link.addedAt, notes: l.link.notes })),
-            suratKeluar: linkedKeluar.map(l => ({ ...l.surat, addedAt: l.link.addedAt, notes: l.link.notes })),
+            suratMasuk: linkedMasuk.map(l => ({
+                ...l.surat,
+                ...(l.hasFile !== undefined ? { hasFile: Boolean(l.hasFile) } : {}),
+                addedAt: l.link.addedAt,
+                notes: l.link.notes,
+            })),
+            suratKeluar: linkedKeluar.map(l => ({
+                ...l.surat,
+                ...(l.hasFile !== undefined ? { hasFile: Boolean(l.hasFile) } : {}),
+                addedAt: l.link.addedAt,
+                notes: l.link.notes,
+            })),
         };
     },
 
@@ -370,35 +387,38 @@ export const dosirService = {
         // Get surat counts for each dosir, using the same predicate as getById
         const dosirIds = results.map(d => d.id);
 
-        const masukCounts = dosirIds.length > 0 ? await db
-            .select({
-                dosirId: dosirSuratMasuk.dosirId,
-                count: sql<number>`count(*)::int`.as('count'),
-            })
-            .from(dosirSuratMasuk)
-            .innerJoin(dosir, eq(dosirSuratMasuk.dosirId, dosir.id))
-            .innerJoin(suratMasuk, eq(dosirSuratMasuk.suratMasukId, suratMasuk.id))
-            .where(and(
-                inArray(dosirSuratMasuk.dosirId, dosirIds),
-                eq(suratMasuk.unitKerjaId, dosir.unitKerjaId),
-                suratMasukTerlihat(securityClassifications),
-            ))
-            .groupBy(dosirSuratMasuk.dosirId) : [];
-
-        const keluarCounts = dosirIds.length > 0 ? await db
-            .select({
-                dosirId: dosirSuratKeluar.dosirId,
-                count: sql<number>`count(*)::int`.as('count'),
-            })
-            .from(dosirSuratKeluar)
-            .innerJoin(dosir, eq(dosirSuratKeluar.dosirId, dosir.id))
-            .innerJoin(suratKeluar, eq(dosirSuratKeluar.suratKeluarId, suratKeluar.id))
-            .where(and(
-                inArray(dosirSuratKeluar.dosirId, dosirIds),
-                eq(suratKeluar.unitKerjaId, dosir.unitKerjaId),
-                suratKeluarTerlihat(securityClassifications),
-            ))
-            .groupBy(dosirSuratKeluar.dosirId) : [];
+        const [masukCounts, keluarCounts] = dosirIds.length > 0
+            ? await Promise.all([
+                db
+                    .select({
+                        dosirId: dosirSuratMasuk.dosirId,
+                        count: sql<number>`count(*)::int`.as('count'),
+                    })
+                    .from(dosirSuratMasuk)
+                    .innerJoin(dosir, eq(dosirSuratMasuk.dosirId, dosir.id))
+                    .innerJoin(suratMasuk, eq(dosirSuratMasuk.suratMasukId, suratMasuk.id))
+                    .where(and(
+                        inArray(dosirSuratMasuk.dosirId, dosirIds),
+                        eq(suratMasuk.unitKerjaId, dosir.unitKerjaId),
+                        suratMasukTerlihat(securityClassifications),
+                    ))
+                    .groupBy(dosirSuratMasuk.dosirId),
+                db
+                    .select({
+                        dosirId: dosirSuratKeluar.dosirId,
+                        count: sql<number>`count(*)::int`.as('count'),
+                    })
+                    .from(dosirSuratKeluar)
+                    .innerJoin(dosir, eq(dosirSuratKeluar.dosirId, dosir.id))
+                    .innerJoin(suratKeluar, eq(dosirSuratKeluar.suratKeluarId, suratKeluar.id))
+                    .where(and(
+                        inArray(dosirSuratKeluar.dosirId, dosirIds),
+                        eq(suratKeluar.unitKerjaId, dosir.unitKerjaId),
+                        suratKeluarTerlihat(securityClassifications),
+                    ))
+                    .groupBy(dosirSuratKeluar.dosirId),
+            ])
+            : [[], []];
 
         const masukMap = new Map(masukCounts.map(c => [c.dosirId, c.count]));
         const keluarMap = new Map(keluarCounts.map(c => [c.dosirId, c.count]));
@@ -422,45 +442,49 @@ export const dosirService = {
         const accessibleDosir = await findAccessibleDosir(dosirId, unitScope);
         if (!accessibleDosir) return null;
 
-        // Get surat masuk
-        const masukList = await db
-            .select({
-                id: suratMasuk.id,
-                type: sql<string>`'masuk'`.as('type'),
-                tanggal: suratMasuk.tanggalSurat,
-                nomorSurat: suratMasuk.nomorSurat,
-                perihal: suratMasuk.perihal,
-                dari: suratMasuk.dari,
-                kepada: suratMasuk.kepada,
-                addedAt: dosirSuratMasuk.addedAt,
-            })
-            .from(dosirSuratMasuk)
-            .innerJoin(suratMasuk, eq(dosirSuratMasuk.suratMasukId, suratMasuk.id))
-            .where(and(
-                eq(dosirSuratMasuk.dosirId, dosirId),
-                eq(suratMasuk.unitKerjaId, accessibleDosir.unitKerjaId),
-                suratMasukTerlihat(securityClassifications),
-            ));
-
-        // Get surat keluar
-        const keluarList = await db
-            .select({
-                id: suratKeluar.id,
-                type: sql<string>`'keluar'`.as('type'),
-                tanggal: suratKeluar.tanggalSurat,
-                nomorSurat: suratKeluar.nomorSurat,
-                perihal: suratKeluar.perihal,
-                dari: sql<string>`'Internal'`.as('dari'),
-                kepada: suratKeluar.kepada,
-                addedAt: dosirSuratKeluar.addedAt,
-            })
-            .from(dosirSuratKeluar)
-            .innerJoin(suratKeluar, eq(dosirSuratKeluar.suratKeluarId, suratKeluar.id))
-            .where(and(
-                eq(dosirSuratKeluar.dosirId, dosirId),
-                eq(suratKeluar.unitKerjaId, accessibleDosir.unitKerjaId),
-                suratKeluarTerlihat(securityClassifications),
-            ));
+        // Get surat masuk and surat keluar concurrently (bounded to prevent unbounded memory growth)
+        const [masukList, keluarList] = await Promise.all([
+            db
+                .select({
+                    id: suratMasuk.id,
+                    type: sql<string>`'masuk'`.as('type'),
+                    tanggal: suratMasuk.tanggalSurat,
+                    nomorSurat: suratMasuk.nomorSurat,
+                    perihal: suratMasuk.perihal,
+                    dari: suratMasuk.dari,
+                    kepada: suratMasuk.kepada,
+                    addedAt: dosirSuratMasuk.addedAt,
+                })
+                .from(dosirSuratMasuk)
+                .innerJoin(suratMasuk, eq(dosirSuratMasuk.suratMasukId, suratMasuk.id))
+                .where(and(
+                    eq(dosirSuratMasuk.dosirId, dosirId),
+                    eq(suratMasuk.unitKerjaId, accessibleDosir.unitKerjaId),
+                    suratMasukTerlihat(securityClassifications),
+                ))
+                .orderBy(desc(suratMasuk.tanggalSurat))
+                .limit(500),
+            db
+                .select({
+                    id: suratKeluar.id,
+                    type: sql<string>`'keluar'`.as('type'),
+                    tanggal: suratKeluar.tanggalSurat,
+                    nomorSurat: suratKeluar.nomorSurat,
+                    perihal: suratKeluar.perihal,
+                    dari: sql<string>`'Internal'`.as('dari'),
+                    kepada: suratKeluar.kepada,
+                    addedAt: dosirSuratKeluar.addedAt,
+                })
+                .from(dosirSuratKeluar)
+                .innerJoin(suratKeluar, eq(dosirSuratKeluar.suratKeluarId, suratKeluar.id))
+                .where(and(
+                    eq(dosirSuratKeluar.dosirId, dosirId),
+                    eq(suratKeluar.unitKerjaId, accessibleDosir.unitKerjaId),
+                    suratKeluarTerlihat(securityClassifications),
+                ))
+                .orderBy(desc(suratKeluar.tanggalSurat))
+                .limit(500),
+        ]);
 
         // Combine and sort by tanggal (chronologically)
         const timeline = [...masukList, ...keluarList].sort((a, b) => {
@@ -484,8 +508,11 @@ export const dosirService = {
         auditContext?: CriticalAuditContext,
     ) {
         return db.transaction(async (tx) => {
-        const accessibleDosir = await findAccessibleDosir(dosirId, unitScope, tx);
+        const accessibleDosir = await findAccessibleDosir(dosirId, unitScope, tx, true);
         if (!accessibleDosir) return null;
+        if (accessibleDosir.status && accessibleDosir.status !== 'open') {
+            throw new ConflictError('Dosir yang sudah ditutup atau diarsipkan tidak dapat ditambah surat.');
+        }
 
         const [accessibleSurat] = await tx
             .select({ id: suratMasuk.id })
@@ -529,8 +556,11 @@ export const dosirService = {
         auditContext?: CriticalAuditContext,
     ) {
         return db.transaction(async (tx) => {
-        const accessibleDosir = await findAccessibleDosir(dosirId, unitScope, tx);
+        const accessibleDosir = await findAccessibleDosir(dosirId, unitScope, tx, true);
         if (!accessibleDosir) return null;
+        if (accessibleDosir.status && accessibleDosir.status !== 'open') {
+            throw new ConflictError('Dosir yang sudah ditutup atau diarsipkan tidak dapat ditambah surat.');
+        }
 
         const [accessibleSurat] = await tx
             .select({ id: suratKeluar.id })
@@ -573,8 +603,11 @@ export const dosirService = {
         auditContext?: CriticalAuditContext,
     ) {
         return db.transaction(async (tx) => {
-        const accessibleDosir = await findAccessibleDosir(dosirId, unitScope, tx);
+        const accessibleDosir = await findAccessibleDosir(dosirId, unitScope, tx, true);
         if (!accessibleDosir) return null;
+        if (accessibleDosir.status && accessibleDosir.status !== 'open') {
+            throw new ConflictError('Dosir yang sudah ditutup atau diarsipkan tidak dapat dilepas suratnya.');
+        }
 
         // A link to surat the caller cannot see answers exactly like "not linked".
         const [deleted] = await tx.delete(dosirSuratMasuk).where(
@@ -616,8 +649,11 @@ export const dosirService = {
         auditContext?: CriticalAuditContext,
     ) {
         return db.transaction(async (tx) => {
-        const accessibleDosir = await findAccessibleDosir(dosirId, unitScope, tx);
+        const accessibleDosir = await findAccessibleDosir(dosirId, unitScope, tx, true);
         if (!accessibleDosir) return null;
+        if (accessibleDosir.status && accessibleDosir.status !== 'open') {
+            throw new ConflictError('Dosir yang sudah ditutup atau diarsipkan tidak dapat dilepas suratnya.');
+        }
 
         // A link to surat the caller cannot see answers exactly like "not linked".
         const [deleted] = await tx.delete(dosirSuratKeluar).where(

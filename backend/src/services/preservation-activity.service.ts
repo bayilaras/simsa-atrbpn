@@ -6,7 +6,7 @@ import { preservationActivitySchema, type PreservationActivityInput } from '../v
 import { ForbiddenError, ValidationError } from '../utils/errors.js';
 import { hashEvidenceSnapshot } from '../utils/evidence-hash.js';
 import auditLogService, { type CriticalAuditContext } from './audit-log.service.js';
-import { fileAttachmentService } from './file-attachment.service.js';
+import { fileAttachmentService, type StoredIntegrityInspection } from './file-attachment.service.js';
 import { isFileReleased } from './file-release-policy.js';
 import { recordAccessService } from './record-access.service.js';
 
@@ -21,6 +21,57 @@ export async function recordPreservationActivity(data: Omit<PreservationActivity
     if (input.activityAt && new Date(input.activityAt) > new Date()) throw new ValidationError('Waktu tindakan tidak boleh di masa depan.');
     const [initial] = await db.select().from(arsipElektronik).where(eq(arsipElektronik.id, arsipElektronikId)).limit(1);
     if (!initial) throw new ValidationError('Arsip elektronik tidak ditemukan.');
+    const prechecked = new Map<string, StoredIntegrityInspection>();
+    if (
+        initial.fileAttachmentId
+        && typeof fileAttachmentService.inspectStoredIntegrity === 'function'
+        && typeof fileAttachmentService.commitVerifiedIntegrity === 'function'
+    ) {
+        // Phase 1: Non-locking live authority & attachment pre-flight before touching remote Blob storage.
+        const [[preParent], [preActor]] = await Promise.all([
+            db.select().from(arsip).where(eq(arsip.id, initial.arsipId)).limit(1),
+            db.select({
+                id: users.id,
+                email: users.email,
+                role: users.role,
+                unitKerjaId: users.unitKerjaId,
+                isActive: users.isActive,
+            }).from(users).where(eq(users.id, performedBy)).limit(1),
+        ]);
+        if (!preParent || preParent.legalHold || preParent.disposalStatus !== 'active' || preParent.disposalBatchId) {
+            throw new ValidationError('Arsip ditahan atau sedang menjalani penyusutan; pencatatan preservasi tidak tersedia.');
+        }
+        if (!preActor?.isActive || !hasPermission(preActor.role as Role, 'arsip', 'update')) {
+            throw new ForbiddenError('Akun aktif dengan izin kelola arsip diperlukan.');
+        }
+        const preAccess = await recordAccessService.check(preActor, 'arsip', preParent.id, db);
+        if (!preAccess.allowed || !preAccess.mutable || (preAccess.grantExpiresAt && preAccess.grantExpiresAt <= new Date())) {
+            throw new ForbiddenError('Izin akses kelola arsip tidak tersedia atau telah berakhir.');
+        }
+        const externalPreview = input.action !== 'integrity_check';
+        const candidateIds = externalPreview
+            ? [initial.fileAttachmentId, input.outputAttachmentId!, input.evidenceAttachmentId!]
+            : [initial.fileAttachmentId];
+        if (new Set(candidateIds).size !== candidateIds.length) {
+            throw new ValidationError('Sumber, hasil, dan dokumen bukti harus berupa lampiran yang berbeda.');
+        }
+        const preAttachments = await db.select().from(fileAttachments)
+            .where(inArray(fileAttachments.id, candidateIds));
+        if (preAttachments.length !== candidateIds.length || preAttachments.some(item => item.entityType !== 'arsip' || item.entityId !== preParent.id
+            || item.storageAccess !== 'private' || item.malwareScanStatus !== 'clean' || !item.sha256)) {
+            throw new ValidationError('Sumber, hasil, dan bukti harus privat, bersih malware, dan milik arsip yang sama.');
+        }
+        // Phase 2: Stream & hash Blob bytes outside any DB transaction/lock.
+        const inspected = await Promise.all(
+            candidateIds.map(async (attachmentId) => [
+                attachmentId,
+                await fileAttachmentService.inspectStoredIntegrity(attachmentId),
+            ] as const),
+        );
+        for (const [attachmentId, item] of inspected) {
+            if (item) prechecked.set(attachmentId, item);
+        }
+    }
     const result = await db.transaction(async tx => {
         const [parent] = await tx.select().from(arsip).where(eq(arsip.id, initial.arsipId)).limit(1).for('update');
         if (!parent || parent.legalHold || parent.disposalStatus !== 'active' || parent.disposalBatchId) {
@@ -63,7 +114,10 @@ export async function recordPreservationActivity(data: Omit<PreservationActivity
         }
         const checked = [];
         for (const id of ids) {
-            const fixity = await fileAttachmentService.verifyIntegrity(id, tx);
+            const pre = prechecked.get(id);
+            const fixity = pre && typeof fileAttachmentService.commitVerifiedIntegrity === 'function'
+                ? await fileAttachmentService.commitVerifiedIntegrity(pre, tx)
+                : await fileAttachmentService.verifyIntegrity(id, tx);
             if (!fixity) throw new ValidationError('Pemeriksaan bitstream tidak dapat dijalankan.');
             checked.push({ attachmentId: id, fileName: fixity.attachment.fileName || null,
                 uploadedBy: fixity.attachment.uploadedBy || null,

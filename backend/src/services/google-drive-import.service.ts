@@ -472,20 +472,29 @@ export class GoogleDriveImportService {
         const effectiveTahun = parsedDate ? Number(parsedDate.slice(0, 4)) : jakartaYearMonth().year;
 
         const disposisiRaw = this.getField(row, colMap, 'disposisi');
-        const disposisiArr = disposisiRaw ? disposisiRaw.split(/[,;]/).map(d => d.trim()).filter(Boolean) : [];
+        const disposisiArr = disposisiRaw
+            ? disposisiRaw.split(/[,;]/).map(d => syncSourceText(d).slice(0, 100)).filter(Boolean).slice(0, 10)
+            : [];
+        const jenisSurat = this.getField(row, colMap, 'jenisSurat') || 'Surat Dinas';
+        const kepada = this.getField(row, colMap, 'kepada') || '';
+        if (nomorSurat.length > 255) throw new ValidationError('Nomor surat maksimal 255 karakter.');
+        if (perihal.length > 2000) throw new ValidationError('Perihal maksimal 2000 karakter.');
+        if (dari.length > 255) throw new ValidationError('Pengirim maksimal 255 karakter.');
+        if (kepada.length > 255) throw new ValidationError('Penerima maksimal 255 karakter.');
+        if (jenisSurat.length > 100) throw new ValidationError('Jenis surat maksimal 100 karakter.');
 
         const newSurat: ImportedSuratMasuk = {
             unitKerjaId,
             noUrut,
             tahun: effectiveTahun,
-            jenisSurat: this.getField(row, colMap, 'jenisSurat') || 'Surat Dinas',
+            jenisSurat,
             sifatSurat: sifatSuratMasukSumber(this.getField(row, colMap, 'sifatSurat')),
             nomorSurat: nomorSurat || '-',
             tanggalSurat: parsedDate,
             tanggalDiterima,
-            perihal: this.getField(row, colMap, 'perihal') || '',
+            perihal: perihal || '',
             dari,
-            kepada: this.getField(row, colMap, 'kepada') || '',
+            kepada,
             status: 'belum_dibalas',
             disposisi: disposisiArr.length > 0 ? disposisiArr : null,
             createdBy: auditContext.userId,
@@ -513,17 +522,24 @@ export class GoogleDriveImportService {
         const klasifikasiKode = this.getField(row, colMap, 'klasifikasiKode');
         const klasifikasiArsip = this.getField(row, colMap, 'klasifikasiArsip');
         const link = this.getField(row, colMap, 'linkDokumen');
+        const naskahDinas = this.getField(row, colMap, 'naskahDinas') || 'Surat Dinas';
+        if (nomorSurat.length > 255) throw new ValidationError('Nomor surat maksimal 255 karakter.');
+        if (perihal.length > 2000) throw new ValidationError('Perihal maksimal 2000 karakter.');
+        if (kepada.length > 2000) throw new ValidationError('Kepada maksimal 2000 karakter.');
+        if (naskahDinas.length > 100) throw new ValidationError('Jenis naskah maksimal 100 karakter.');
+        if (klasifikasiKode.length > 50) throw new ValidationError('Kode klasifikasi maksimal 50 karakter.');
+        if (klasifikasiArsip.length > 2000) throw new ValidationError('Klasifikasi arsip maksimal 2000 karakter.');
 
         const newSurat: ImportedSuratKeluar = {
             unitKerjaId,
             noUrut,
             tahun: effectiveTahun,
-            naskahDinas: this.getField(row, colMap, 'naskahDinas') || 'Surat Dinas',
+            naskahDinas,
             sifatSurat: normalizeSifatSurat(this.getField(row, colMap, 'sifatSurat')),
             numberingMode: 'manual',
             nomorSurat: nomorSurat || '-',
             tanggalSurat: parsedDate,
-            perihal: this.getField(row, colMap, 'perihal') || '',
+            perihal: perihal || '',
             kepada,
             linkDokumen: isWebAddress(link) ? link : null,
             klasifikasiFasilitatif: klasifikasiJenis === 'fasilitatif' ? klasifikasiArsip : null,
@@ -725,7 +741,7 @@ export class GoogleDriveImportService {
     private getField(row: string[], colMap: Record<string, number>, fieldName: string): string {
         const idx = colMap[fieldName];
         if (idx === undefined || idx >= row.length) return '';
-        return (row[idx] || '').trim();
+        return syncSourceText(row[idx] || '');
     }
 }
 

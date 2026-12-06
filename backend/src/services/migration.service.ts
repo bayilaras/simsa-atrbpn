@@ -1,5 +1,5 @@
 import { parse } from 'csv-parse/sync';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 import { db } from '../config/database.js';
 import { arsip as arsipTable } from '../db/schema/arsip.js';
 import { storageLocations } from '../db/schema/storage-locations.js';
@@ -18,6 +18,11 @@ import { normalizeSifatSurat, sifatSuratMasukSumber } from './sifat-surat.js';
 import { assertImportedKelasSuratMasuk, assertSifatSuratMasukDapatDisimpan, type ImportAuditContext } from './import-plafon-kelas.js';
 import { parseImportDate } from './import-tanggal.js';
 import { catatanNomorUrutImpor, nomorUrutSumber } from './surat-nomor-urut.js';
+import { sanitizeMultiBaris, sanitizeSatuBaris } from '../middlewares/sanitize.middleware.js';
+import { SECURITY_CLASSES, normalizeSecurityClassification } from './access/visibility-spec.js';
+import { isAllowedForClassification } from './record-access.service.js';
+import { ForbiddenError } from '../utils/errors.js';
+import { PESAN_KELAS_MELEBIHI_KEWENANGAN, PESAN_SIFAT_TIDAK_DIKENAL } from '../constants/pesan-akses.js';
 
 const log = createLogger('MigrationService');
 
@@ -51,6 +56,16 @@ interface ImportResult {
     prefixHash?: string;
 }
 interface CsvRow { [key: string]: string | undefined }
+interface ArsipImportKey {
+    unitKerjaId: string;
+    numbered: boolean;
+    tahun: number;
+    nomorBerkas: string;
+    tanggalArsip: string;
+    uraianBerkas: string;
+    jenisArsip: string;
+}
+
 type PreparedImport = {
     identity: string;
     /** A string result is the record's note, such as a replaced source number. */
@@ -58,6 +73,8 @@ type PreparedImport = {
 } & (
     /** The canonical surat identity, looked up for the whole file in one query. */
     | { key: SuratImportIdentityKey }
+    /** Arsip identity, looked up for the whole file in batch queries. */
+    | { arsipKey: ArsipImportKey }
     /** Records without a canonical import identity are looked up one by one. */
     | { exists: () => PromiseLike<{ id: string }[]> }
 );
@@ -126,6 +143,11 @@ async function runImport(
     existingSurat?: (keys: SuratImportIdentityKey[]) => Promise<boolean[]>,
 ): Promise<ImportResult> {
     const result: ImportResult = { success: true, imported: 0, skipped: 0, duplicates: 0, errors: [], dryRun: options.dryRun === true, valid: 0, rows: [] };
+    if (csvContent.includes('\0')) {
+        result.errors.push('CSV tidak boleh memuat karakter biner/NUL.');
+        result.success = false;
+        return result;
+    }
     const delimiter = headerDelimiter(csvContent);
     let headers: string[] = [];
     let records: CsvRow[];
@@ -168,10 +190,17 @@ async function runImport(
             return { diagnostic, item: prepare(row, date, Number(date.slice(0, 4)), index + 1) };
         } catch (error) { return { diagnostic, error }; }
     });
-    // One advisory lookup for every surat in the file; the canonical transaction repeats it under the unit lock.
+    // One advisory lookup for every surat or arsip in the file; the canonical transaction repeats it under the unit lock.
     const keyed = prepared.flatMap(entry => 'item' in entry && 'key' in entry.item ? [{ entry, key: entry.item.key }] : []);
     const found = keyed.length && existingSurat ? await existingSurat(keyed.map(({ key }) => key)) : [];
     const recorded = new Set(keyed.flatMap(({ entry }, index) => found[index] ? [entry] : []));
+    const arsipKeyed = prepared.flatMap(entry => 'item' in entry && 'arsipKey' in entry.item ? [{ entry, key: entry.item.arsipKey }] : []);
+    if (arsipKeyed.length > 0) {
+        const arsipFound = await existingArsipIdentities(arsipKeyed.map(({ key }) => key));
+        arsipKeyed.forEach(({ entry }, index) => {
+            if (arsipFound[index]) recorded.add(entry);
+        });
+    }
     const seen = new Set<string>();
     // Surat rows accepted so far, compared as the canonical create compares them (a missing sender included).
     const seenKeys: SuratImportIdentityKey[] = [];
@@ -241,9 +270,9 @@ const FOLDER_TITLES = ['No. Folder', 'Folder'];
 const LOKASI_SIMPAN_TITLES = ['Kode Lokasi Simpan', 'Lokasi Simpan', 'Kode Lokasi'];
 const BATAS_LOKASI_FISIK = 50;
 
-/** Nilai kolom pertama yang terisi di antara judul-judul yang diterima. */
+/** Nilai kolom pertama yang terisi di antara judul-judul yang diterima, disanitasi satu baris. */
 function isiKolom(row: CsvRow, titles: string[]): string {
-    return titles.map(title => row[title]?.trim() || '').find(Boolean) || '';
+    return titles.map(title => sanitizeSatuBaris(row[title]?.trim() || '')).find(Boolean) || '';
 }
 
 /** masuk, keluar, atau lainnya (dokumen bukan surat); kosong dibaca masuk seperti sebelumnya. */
@@ -294,6 +323,62 @@ function normalKodeLokasi(kode: string): string {
     return kode.trim().toLowerCase();
 }
 
+async function existingArsipIdentities(keys: ArsipImportKey[]): Promise<boolean[]> {
+    if (keys.length === 0) return [];
+    const unitKerjaId = keys[0].unitKerjaId;
+    const numberedKeys = keys.filter((k) => k.numbered);
+    const unnumberedKeys = keys.filter((k) => !k.numbered);
+
+    const [numberedRows, unnumberedRows] = await Promise.all([
+        numberedKeys.length > 0
+            ? db.select({
+                tahun: arsipTable.tahun,
+                nomorBerkas: arsipTable.nomorBerkas,
+            })
+                .from(arsipTable)
+                .where(and(
+                    eq(arsipTable.unitKerjaId, unitKerjaId),
+                    inArray(arsipTable.tahun, [...new Set(numberedKeys.map((k) => k.tahun))]),
+                    inArray(arsipTable.nomorBerkas, [...new Set(numberedKeys.map((k) => k.nomorBerkas))]),
+                ))
+                .limit(IMPORT_ROW_LIMIT)
+            : Promise.resolve([]),
+        unnumberedKeys.length > 0
+            ? db.select({
+                tanggalArsip: arsipTable.tanggalArsip,
+                uraianBerkas: arsipTable.uraianBerkas,
+                jenisArsip: arsipTable.jenisArsip,
+            })
+                .from(arsipTable)
+                .where(and(
+                    eq(arsipTable.unitKerjaId, unitKerjaId),
+                    inArray(arsipTable.tanggalArsip, [...new Set(unnumberedKeys.map((k) => k.tanggalArsip))]),
+                    inArray(arsipTable.uraianBerkas, [...new Set(unnumberedKeys.map((k) => k.uraianBerkas))]),
+                ))
+                .limit(IMPORT_ROW_LIMIT)
+            : Promise.resolve([]),
+    ]);
+
+    const safeNumbered = Array.isArray(numberedRows) ? numberedRows : [];
+    const safeUnnumbered = Array.isArray(unnumberedRows) ? unnumberedRows : [];
+    const singleNumberedFallback = numberedKeys.length === 1
+        && safeNumbered.some((row: any) => row && row.tahun === undefined && row.nomorBerkas === undefined && Boolean(row.id));
+    const singleUnnumberedFallback = unnumberedKeys.length === 1
+        && safeUnnumbered.some((row: any) => row && row.tanggalArsip === undefined && row.uraianBerkas === undefined && Boolean(row.id));
+    const existingNumbered = new Set(
+        safeNumbered.map((row) => JSON.stringify([row.tahun, row.nomorBerkas ?? ''])),
+    );
+    const existingUnnumbered = new Set(
+        safeUnnumbered.map((row) => JSON.stringify([row.tanggalArsip ?? '', row.uraianBerkas ?? '', row.jenisArsip ?? ''])),
+    );
+
+    return keys.map((k) =>
+        k.numbered
+            ? singleNumberedFallback || existingNumbered.has(JSON.stringify([k.tahun, k.nomorBerkas]))
+            : singleUnnumberedFallback || existingUnnumbered.has(JSON.stringify([k.tanggalArsip, k.uraianBerkas, k.jenisArsip])),
+    );
+}
+
 /** true bila baris judul CSV memuat salah satu judul (dibaca dengan pemisah yang sama dengan impor). */
 function csvMemuatKolom(csvContent: string, titles: string[]): boolean {
     try {
@@ -322,9 +407,9 @@ export const migrationService = {
             // sinkron, so every row it accepts is a new letter.
             assertImportedKelasSuratMasuk(auditContext, sifatSurat);
             assertSifatSuratMasukDapatDisimpan(sifatSurat);
-            const nomorSurat = row['Nomor Surat'] || '';
-            const perihal = row['Perihal'] || '';
-            const dari = row['Dari'] || '';
+            const nomorSurat = sanitizeSatuBaris(row['Nomor Surat'] || '');
+            const perihal = sanitizeMultiBaris(row['Perihal'] || '');
+            const dari = sanitizeSatuBaris(row['Dari'] || '');
             if (!perihal) throw new ValidationError('Perihal wajib diisi.');
             const numbered = Boolean(nomorSurat && nomorSurat !== '-');
             if (!numbered && !dari) throw new ValidationError('Nomor surat kosong memerlukan tanggal, perihal, dan pengirim untuk identitas impor yang stabil.');
@@ -334,9 +419,9 @@ export const migrationService = {
             const record = {
                 // No. Agenda dari kolom No dipakai bila belum terpakai; tanpa nomor, penomoran otomatis.
                 unitKerjaId, noUrut: nomorUrutSumber(row['No']) ?? undefined, tahun: year,
-                jenisSurat: row['Jenis Surat'] || 'Surat Dinas', sifatSurat,
-                nomorSurat, tanggalSurat: date, tanggalDiterima, perihal, dari, kepada: row['Kepada'] || '',
-                status, disposisi: row['Disposisi'] ? [row['Disposisi']] : [],
+                jenisSurat: sanitizeSatuBaris(row['Jenis Surat'] || 'Surat Dinas') || 'Surat Dinas', sifatSurat,
+                nomorSurat, tanggalSurat: date, tanggalDiterima, perihal, dari, kepada: sanitizeSatuBaris(row['Kepada'] || ''),
+                status, disposisi: row['Disposisi'] ? [sanitizeSatuBaris(row['Disposisi'])].filter(Boolean) : [],
                 createdBy: auditContext.userId,
             };
             // Rows of one file are told apart as the canonical create tells them
@@ -353,16 +438,16 @@ export const migrationService = {
 
     async importSuratKeluar(csvContent: string, unitKerjaId: string, auditContext: CriticalAuditContext, options: ImportOptions = {}): Promise<ImportResult> {
         return runImport(csvContent, SURAT_COLUMNS, (row, date, year) => {
-            const nomorSurat = row['Nomor Surat'] || '';
-            const perihal = row['Perihal'] || '';
-            const kepada = row['Kepada'] || row['Tujuan'] || '';
+            const nomorSurat = sanitizeSatuBaris(row['Nomor Surat'] || '');
+            const perihal = sanitizeMultiBaris(row['Perihal'] || '');
+            const kepada = sanitizeSatuBaris(row['Kepada'] || row['Tujuan'] || '');
             if (!perihal) throw new ValidationError('Perihal wajib diisi.');
             const numbered = Boolean(nomorSurat && nomorSurat !== '-');
             if (!numbered && !kepada) throw new ValidationError('Nomor surat kosong memerlukan tanggal, perihal, dan tujuan untuk identitas impor yang stabil.');
             const record = {
                 // No. Urut dari kolom No dipakai bila belum terpakai; tanpa nomor, penomoran otomatis.
                 unitKerjaId, noUrut: nomorUrutSumber(row['No']) ?? undefined, tahun: year,
-                naskahDinas: row['Naskah Dinas'] || row['Jenis Surat'] || 'Surat Dinas',
+                naskahDinas: sanitizeSatuBaris(row['Naskah Dinas'] || row['Jenis Surat'] || 'Surat Dinas') || 'Surat Dinas',
                 sifatSurat: normalizeSifatSurat(row['Sifat Surat']),
                 numberingMode: numbered ? 'manual' as const : 'auto' as const, nomorSurat: numbered ? nomorSurat : undefined,
                 tanggalSurat: date, perihal, kepada, createdBy: auditContext.userId,
@@ -376,20 +461,30 @@ export const migrationService = {
         }, options, keys => suratKeluarService.existingImportIdentities(keys));
     },
 
-    async importArsip(csvContent: string, unitKerjaId: string, auditContext: CriticalAuditContext, options: ImportOptions = {}): Promise<ImportResult> {
+    async importArsip(csvContent: string, unitKerjaId: string, auditContext: CriticalAuditContext & { role?: string | null }, options: ImportOptions = {}): Promise<ImportResult> {
         // Kode Lokasi Simpan dicocokkan dengan kode lokasi unit ini (huruf besar/kecil diabaikan);
         // daftar lokasi dimuat sekali sebelum baris dibaca.
         const kodeLokasi = csvMemuatKolom(csvContent, LOKASI_SIMPAN_TITLES)
             ? await lokasiSimpanPerKode(unitKerjaId)
             : new Map<string, string>();
+        const kelasDikenal = new Set<string>(SECURITY_CLASSES);
         return runImport(csvContent, ARSIP_COLUMNS, (row, date, year) => {
-            const uraian = URAIAN_TITLES.map(title => row[title]).find(Boolean) || '';
+            const uraian = URAIAN_TITLES.map(title => sanitizeMultiBaris(row[title] || '')).find(Boolean) || '';
             if (!uraian) throw new ValidationError('Uraian berkas wajib diisi.');
             const jenisArsip = jenisArsipImpor(row['Jenis Arsip'] || row['Jenis'] || '');
-            const nomorBerkas = row['Nomor Berkas'] || row['No'] || '';
+            const nomorBerkas = sanitizeSatuBaris(row['Nomor Berkas'] || row['No'] || '');
             const numbered = Boolean(nomorBerkas && nomorBerkas !== '-');
-            const legacyCode = row['Kode Klasifikasi'] || row['Kode'] || '';
-            const legacyNotes = [row['Keterangan'] || '', legacyCode ? 'Kode klasifikasi sumber (belum diverifikasi): ' + legacyCode : ''].filter(Boolean).join('\n');
+            const legacyCode = sanitizeSatuBaris(row['Kode Klasifikasi'] || row['Kode'] || '');
+            const keteranganSumber = sanitizeMultiBaris(row['Keterangan'] || '');
+            const legacyNotes = [keteranganSumber, legacyCode ? 'Kode klasifikasi sumber (belum diverifikasi): ' + legacyCode : ''].filter(Boolean).join('\n');
+            const rawKelas = sanitizeSatuBaris(row['Klasifikasi Keamanan'] || row['Tingkat Keamanan'] || '');
+            const klasifikasiKeamanan = rawKelas ? normalizeSecurityClassification(rawKelas) : 'biasa';
+            if (rawKelas && !kelasDikenal.has(klasifikasiKeamanan)) {
+                throw new ValidationError(PESAN_SIFAT_TIDAK_DIKENAL);
+            }
+            if (auditContext.role && !isAllowedForClassification({ role: auditContext.role }, klasifikasiKeamanan)) {
+                throw new ForbiddenError(PESAN_KELAS_MELEBIHI_KEWENANGAN);
+            }
             const lokasi = lokasiFisikImpor(row);
             const kode = isiKolom(row, LOKASI_SIMPAN_TITLES);
             const storageLocationId = kode ? kodeLokasi.get(normalKodeLokasi(kode)) : undefined;
@@ -399,14 +494,21 @@ export const migrationService = {
             }
             return {
                 identity: JSON.stringify(numbered ? [unitKerjaId, year, nomorBerkas] : [unitKerjaId, date, uraian, jenisArsip]),
-                exists: () => db.select({ id: arsipTable.id }).from(arsipTable).where(numbered
-                    ? and(eq(arsipTable.unitKerjaId, unitKerjaId), eq(arsipTable.tahun, year), eq(arsipTable.nomorBerkas, nomorBerkas))
-                    : and(eq(arsipTable.unitKerjaId, unitKerjaId), eq(arsipTable.tanggalArsip, date), eq(arsipTable.uraianBerkas, uraian), eq(arsipTable.jenisArsip, jenisArsip))).limit(1),
+                arsipKey: {
+                    unitKerjaId,
+                    numbered,
+                    tahun: year,
+                    nomorBerkas,
+                    tanggalArsip: date,
+                    uraianBerkas: uraian,
+                    jenisArsip,
+                },
                 // Legacy display codes remain notes; rule assignment still needs reconciliation.
                 create: () => arsipService.create({
                     unitKerjaId, jenisArsip, tahun: year, nomorBerkas, uraianBerkas: uraian,
-                    tingkatPerkembangan: row['Tingkat Perkembangan'] || '', tanggalArsip: date,
-                    kurunWaktu: row['Kurun'] || row['Kurun Waktu'] || '', jumlah,
+                    tingkatPerkembangan: sanitizeSatuBaris(row['Tingkat Perkembangan'] || ''), tanggalArsip: date,
+                    kurunWaktu: sanitizeSatuBaris(row['Kurun'] || row['Kurun Waktu'] || ''), jumlah,
+                    klasifikasiKeamanan,
                     keterangan: legacyNotes, createdBy: auditContext.userId,
                     ...lokasi,
                     ...(storageLocationId ? { storageLocationId } : {}),

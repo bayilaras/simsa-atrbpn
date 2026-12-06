@@ -98,7 +98,10 @@ export const eksporDisposisiService = {
         const hasil = saringan.kotak === 'inbox'
             ? await distributionService.findInbox(saringan.unitKerjaId, { ...halaman, lewatBatas: saringan.lewatBatas === true }, user)
             : await distributionService.findOutbox(saringan.unitKerjaId, halaman, securityClassifications);
-        const data = requireCompleteExport<BarisDisposisi>(hasil);
+        const rawData = requireCompleteExport<BarisDisposisi>(hasil);
+        const data = saringan.kotak === 'outbox' && typeof (distributionService as { samarkanOutboxUntukPembaca?: unknown }).samarkanOutboxUntukPembaca === 'function'
+            ? await distributionService.samarkanOutboxUntukPembaca(rawData as any, user) as BarisDisposisi[]
+            : rawData;
         const unit = await namaUnitPengolah(saringan.unitKerjaId);
         const hariIni = jakartaDate();
         const penyaring = [

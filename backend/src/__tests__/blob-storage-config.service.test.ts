@@ -30,7 +30,11 @@ describe('BlobStorageService data-plane configuration', () => {
         sdk.list.mockResolvedValue({ blobs: [] });
 
         await expect(new BlobStorageService().listFiles('worker-probe/')).resolves.toEqual([]);
-        expect(sdk.list).toHaveBeenCalledWith({ prefix: 'worker-probe/', limit: 100 });
+        expect(sdk.list).toHaveBeenCalledWith({
+            prefix: 'worker-probe/',
+            limit: 100,
+            abortSignal: expect.any(AbortSignal),
+        });
     });
 
     it('still fails closed when the data-plane token is absent', async () => {

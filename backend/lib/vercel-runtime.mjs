@@ -74,6 +74,9 @@ export function configureVercelMetadata(source) {
     if (rateKey && (rateKey.length < 32 || rateKey !== rateKey.trim() || /[\r\n]/.test(rateKey))) throw new Error('Invalid rate limit key');
     if (origin(selected.FRONTEND_URL) !== origin(selected.BETTER_AUTH_URL)
         || typeof selected.BETTER_AUTH_SECRET !== 'string' || selected.BETTER_AUTH_SECRET.length < 32
+        || selected.BETTER_AUTH_SECRET.trim() === 'your-secret-key-min-32-chars-here'
+        || selected.BETTER_AUTH_SECRET.trim() === 'dev-only-insecure-secret-do-not-use-in-production'
+        || selected.BETTER_AUTH_SECRET.trim() === 'change-me-in-production-min-32-chars'
         || /[\r\n]/.test(selected.BETTER_AUTH_SECRET)) throw new Error('Invalid authentication configuration');
     return selected;
 }

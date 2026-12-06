@@ -14,7 +14,8 @@ export function sanitizeSuratRecord<T extends SuratRecord | null | undefined>(
     if (record == null) return record as any;
 
     const { filePath: internalFilePath, ...safe } = record;
-    const hasFile = typeof internalFilePath === 'string' && internalFilePath.trim().length > 0;
+    const hasFile = record.hasFile === true
+        || (typeof internalFilePath === 'string' && internalFilePath.trim().length > 0);
 
     return {
         ...safe,

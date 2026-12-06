@@ -47,7 +47,7 @@ describe('malformed CSRF credentials', () => {
         const response = { cookie: vi.fn() };
         csrfCookieSetter({ cookies: {} } as any, response as any, vi.fn());
         expect(response.cookie).toHaveBeenCalledWith('csrf-token', expect.any(String), expect.objectContaining({
-            secure: source.secure, partitioned: source.secure, sameSite: source.secure ? 'none' : 'strict',
+            secure: source.secure, sameSite: source.secure ? 'lax' : 'strict',
         }));
     });
 });

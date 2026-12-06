@@ -15,10 +15,28 @@ export const malwareScanConfig = loadMalwareScanConfig();
 const appProfile = loadAppProfile();
 export const cloudPlatformConfig = buildCloudPlatformConfig();
 
+export function parseTrustProxyHops(raw: string | undefined): number | boolean {
+    const trimmed = raw?.trim();
+    if (!trimmed) return 1;
+    if (trimmed.toLowerCase() === 'false') return false;
+    if (/^\d+$/.test(trimmed)) {
+        const hops = Number(trimmed);
+        if (Number.isInteger(hops) && hops >= 0 && hops <= 10) return hops;
+    }
+    throw new Error('TRUST_PROXY_HOPS must be "false" or an integer between 0 and 10');
+}
+
 export const env = {
     NODE_ENV: process.env.NODE_ENV || 'development',
     APP_PROFILE: appProfile,
     PORT: parseInt(process.env.PORT || '3001', 10),
+    TRUST_PROXY_HOPS: (() => {
+        try {
+            return parseTrustProxyHops(process.env.TRUST_PROXY_HOPS);
+        } catch {
+            return 1;
+        }
+    })(),
 
     // Database
     DATABASE_URL: process.env.DATABASE_URL || '',
@@ -27,7 +45,7 @@ export const env = {
     // free so dedicated workers can import shared code without API credentials;
     // validateRuntimeEnv('api') still rejects this fallback before serving traffic.
     BETTER_AUTH_SECRET: process.env.BETTER_AUTH_SECRET || 'dev-only-insecure-secret-do-not-use-in-production',
-    BETTER_AUTH_URL: process.env.BETTER_AUTH_URL || 'http://localhost:3001',
+    BETTER_AUTH_URL: process.env.BETTER_AUTH_URL || 'http://localhost:3000',
 
     // Google OAuth
     GOOGLE_CLIENT_ID: process.env.GOOGLE_CLIENT_ID || '',
@@ -50,6 +68,7 @@ export const env = {
 export type SimsaRuntime = 'api' | 'malware-worker' | 'malware-on-demand' | 'srikandi-worker';
 
 function validateFrontendUrl(source: NodeJS.ProcessEnv): void {
+    parseTrustProxyHops(source.TRUST_PROXY_HOPS);
     const raw = source.FRONTEND_URL?.trim() || 'http://localhost:3000';
     let parsed: URL;
     try {
@@ -114,16 +133,135 @@ function validateFrontendUrl(source: NodeJS.ProcessEnv): void {
     }
 }
 
-// Cron, monitor, and scanner-dispatch callers authenticate with these secrets.
+const ALLOWED_NODE_ENVS = new Set(['development', 'test', 'production']);
+const SAFE_SLUG_PATTERN = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
+const SAFE_COOKIE_DOMAIN_PATTERN = /^\.?[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/i;
+const ISO_WITH_TZ_PATTERN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,6})?)?(?:Z|[+-]\d{2}:\d{2})$/;
+const LOCAL_AUTH_HOSTS = new Set(['localhost', '127.0.0.1', '::1', '[::1]']);
+
+function validateNodeEnv(source: NodeJS.ProcessEnv): void {
+    if (source.NODE_ENV === undefined || source.NODE_ENV === '') return;
+    if (source.NODE_ENV !== source.NODE_ENV.trim() || !ALLOWED_NODE_ENVS.has(source.NODE_ENV)) {
+        throw new Error('NODE_ENV must be one of: development, test, production');
+    }
+}
+
+function validateBetterAuthUrl(source: NodeJS.ProcessEnv, deployedRuntime: boolean): void {
+    const raw = source.BETTER_AUTH_URL;
+    if (!deployedRuntime && (!raw || !raw.trim())) return;
+    const trimmed = raw?.trim() || '';
+    if (!trimmed) {
+        throw new Error('BETTER_AUTH_URL is required in a deployed runtime');
+    }
+    if (raw !== trimmed) {
+        throw new Error('BETTER_AUTH_URL must not contain leading or trailing whitespace');
+    }
+    let parsed: URL;
+    try {
+        parsed = new URL(trimmed);
+    } catch {
+        throw new Error('BETTER_AUTH_URL must be a valid absolute URL');
+    }
+    if (
+        !['http:', 'https:'].includes(parsed.protocol)
+        || parsed.username
+        || parsed.password
+        || parsed.search
+        || parsed.hash
+        || (parsed.pathname !== '/' && parsed.pathname !== '')
+    ) {
+        throw new Error('BETTER_AUTH_URL must be an HTTP(S) origin without credentials, path, query, or fragment');
+    }
+    if (deployedRuntime) {
+        if (parsed.protocol !== 'https:') {
+            throw new Error('BETTER_AUTH_URL must use HTTPS in a deployed runtime');
+        }
+        const host = parsed.hostname.toLowerCase();
+        if (LOCAL_AUTH_HOSTS.has(host) || host.endsWith('.localhost')) {
+            throw new Error('BETTER_AUTH_URL must not point to localhost in a deployed runtime');
+        }
+        const frontendOrigin = new URL(source.FRONTEND_URL?.trim() || 'http://localhost:3000').origin;
+        if (parsed.origin !== frontendOrigin) {
+            throw new Error('BETTER_AUTH_URL origin must match FRONTEND_URL in a deployed runtime');
+        }
+    }
+}
+
+function validateOptionalApiEnv(source: NodeJS.ProcessEnv, deployedRuntime: boolean): void {
+    if (source.PORT?.trim()) {
+        const parsedPort = Number(source.PORT.trim());
+        if (!Number.isInteger(parsedPort) || parsedPort < 1 || parsedPort > 65_535) {
+            throw new Error('PORT must be an integer between 1 and 65535');
+        }
+    }
+    if (source.COOKIE_DOMAIN !== undefined && source.COOKIE_DOMAIN !== '') {
+        const domain = source.COOKIE_DOMAIN;
+        if (domain !== domain.trim() || /[\r\n]/.test(domain) || !SAFE_COOKIE_DOMAIN_PATTERN.test(domain)) {
+            throw new Error('COOKIE_DOMAIN must be a valid domain name without whitespace or protocol');
+        }
+    }
+    if (source.RATE_LIMIT_KEY_SECRET !== undefined && source.RATE_LIMIT_KEY_SECRET !== '') {
+        const rateKey = source.RATE_LIMIT_KEY_SECRET;
+        if (
+            rateKey !== rateKey.trim()
+            || /[\r\n]/.test(rateKey)
+            || rateKey.length < 32
+            || DISALLOWED_AUTH_SECRETS.has(rateKey)
+        ) {
+            throw new Error('RATE_LIMIT_KEY_SECRET must be at least 32 characters without whitespace, line breaks, or placeholder values');
+        }
+    }
+    if (source.CLIENT_BLOB_UPLOAD_TTL_HOURS?.trim()) {
+        const ttl = Number(source.CLIENT_BLOB_UPLOAD_TTL_HOURS.trim());
+        if (!Number.isFinite(ttl) || ttl < 1 || ttl > 168) {
+            throw new Error('CLIENT_BLOB_UPLOAD_TTL_HOURS must be between 1 and 168');
+        }
+    }
+    if (source.RANGKAIAN_DATA_LAMA_SEBELUM?.trim()) {
+        const rawBatas = source.RANGKAIAN_DATA_LAMA_SEBELUM.trim();
+        if (!ISO_WITH_TZ_PATTERN.test(rawBatas) || Number.isNaN(Date.parse(rawBatas))) {
+            throw new Error('RANGKAIAN_DATA_LAMA_SEBELUM must be a valid ISO-8601 timestamp with timezone');
+        }
+    }
+    for (const slugVar of ['MALWARE_SCAN_TRUSTED_PROJECT_PREFIX', 'MALWARE_SCAN_TRUSTED_TEAM_SLUG'] as const) {
+        const rawSlug = source[slugVar]?.trim();
+        if (rawSlug && !SAFE_SLUG_PATTERN.test(rawSlug)) {
+            throw new Error(`${slugVar} must be a lowercase DNS slug`);
+        }
+    }
+    if (source.OCR_TESSDATA_PATH?.trim()) {
+        const tessdata = source.OCR_TESSDATA_PATH.trim();
+        if (/^http:\/\//i.test(tessdata)) {
+            throw new Error('OCR_TESSDATA_PATH must not use plaintext http:// URLs');
+        }
+        if (deployedRuntime && /^https:\/\//i.test(tessdata)) {
+            throw new Error('OCR_TESSDATA_PATH must be a local directory path in a deployed runtime');
+        }
+    }
+}
+
+export const DISALLOWED_AUTH_SECRETS = new Set([
+    'your-secret-key-min-32-chars-here',
+    'dev-only-insecure-secret-do-not-use-in-production',
+    'change-me-in-production-min-32-chars',
+]);
+
+export function isValidAutomationSecret(value: string | undefined): value is string {
+    return typeof value === 'string'
+        && value.length >= 32
+        && value === value.trim()
+        && !/[\r\n]/.test(value)
+        && !DISALLOWED_AUTH_SECRETS.has(value);
+}
+
 // Each consumer fails closed (401/503), so a bad value only surfaces as silent
 // automation failures. Warn at startup instead of failing: these secrets guard
 // background jobs, and refusing to start would take every user request down.
 function warnInvalidAutomationSecrets(source: NodeJS.ProcessEnv, scannerOnDemand: boolean): void {
     if (source.VERCEL !== '1' || source.VERCEL_ENV !== 'production') return;
-    const atLeast32 = (value: string | undefined) => typeof value === 'string' && value.length >= 32;
     const checks: Array<[string, boolean]> = [
-        ['CRON_SECRET', atLeast32(source.CRON_SECRET)],
-        ['OPERATIONS_MONITOR_TOKEN', atLeast32(source.OPERATIONS_MONITOR_TOKEN)],
+        ['CRON_SECRET', isValidAutomationSecret(source.CRON_SECRET)],
+        ['OPERATIONS_MONITOR_TOKEN', isValidAutomationSecret(source.OPERATIONS_MONITOR_TOKEN)],
     ];
     if (scannerOnDemand) {
         // Same shape the dispatcher and the internal scan function accept.
@@ -145,11 +283,18 @@ export function validateRuntimeEnv(
     runtime: SimsaRuntime,
     source: NodeJS.ProcessEnv = process.env,
 ) {
+    validateNodeEnv(source);
     const cloudConfig = buildCloudPlatformConfig(source);
     const deployedRuntime = source.NODE_ENV === 'production'
         || Boolean(source.VERCEL);
-    // Enforce deployment-wide invariants (currently the Auth Emulator guard)
-    // even for workers that deliberately do not require auth or object storage.
+    if (deployedRuntime && source.NODE_TLS_REJECT_UNAUTHORIZED?.trim() === '0') {
+        throw new Error('NODE_TLS_REJECT_UNAUTHORIZED=0 is forbidden in a deployed runtime');
+    }
+    if (deployedRuntime && source.DB_SSL_REJECT_UNAUTHORIZED?.trim().toLowerCase() === 'false') {
+        throw new Error('DB_SSL_REJECT_UNAUTHORIZED=false is forbidden in a deployed runtime');
+    }
+    // Enforce deployment-wide invariants even for workers that deliberately do
+    // not require auth or object storage.
     assertValidCloudPlatformEnvironment(source, {
         requireAuth: false,
         requireStorage: false,
@@ -177,12 +322,17 @@ export function validateRuntimeEnv(
         throw new Error(`Missing required environment variables: ${missing.join(', ')}`);
     }
 
-    // Enforce minimum length for auth secret (cryptographic requirement)
+    // Enforce minimum length and reject committed placeholder secrets
     const secret = source.BETTER_AUTH_SECRET || '';
     if (runtime === 'api' && cloudConfig.authProvider === 'better-auth' && secret.length < 32) {
         throw new Error(
             `BETTER_AUTH_SECRET must be at least 32 characters long (current: ${secret.length}). ` +
             `Generate one with: node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`
+        );
+    }
+    if (runtime === 'api' && cloudConfig.authProvider === 'better-auth' && DISALLOWED_AUTH_SECRETS.has(secret.trim())) {
+        throw new Error(
+            'BETTER_AUTH_SECRET uses a known placeholder or development fallback; set a unique cryptographic secret.',
         );
     }
 
@@ -197,16 +347,14 @@ export function validateRuntimeEnv(
         if (dbUrl.includes('localhost') || dbUrl.includes('127.0.0.1')) {
             process.stderr.write('WARNING: DATABASE_URL points to localhost in production environment!\n');
         }
-
-        // Warn if BETTER_AUTH_URL is still default while that provider is active.
-        const authUrl = source.BETTER_AUTH_URL || '';
-        if (cloudConfig.authProvider === 'better-auth' && authUrl.includes('localhost')) {
-            process.stderr.write('WARNING: BETTER_AUTH_URL points to localhost in production environment!\n');
-        }
     }
 
     if (runtime === 'api') {
         validateFrontendUrl(source);
+        if (cloudConfig.authProvider === 'better-auth') {
+            validateBetterAuthUrl(source, deployedRuntime);
+        }
+        validateOptionalApiEnv(source, deployedRuntime);
         assertValidCloudPlatformEnvironment(source);
     }
 

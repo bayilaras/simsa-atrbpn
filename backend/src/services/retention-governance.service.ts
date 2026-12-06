@@ -41,98 +41,27 @@ import { archiveRuleAssignmentService } from './archive-rule-assignment.service'
 import { isFileReleased } from './file-release-policy';
 import { recordAccessService, type RecordUser } from './record-access.service';
 
-export interface RetentionGovernanceActor extends RecordUser {
-    id: string;
-    email?: string | null;
-    ipAddress?: string | null;
-}
+import {
+    type RetentionGovernanceActor,
+    assertReviewer,
+    assertUnitAccess,
+    assertVerifiedRuleContext,
+    canonicalSha256,
+    derivePermanentTransferStatus,
+    recordObject,
+    validateItemOutcomeHierarchy,
+    withUniqueConflict,
+} from './retention-governance/governance-helpers.js';
+
+export {
+    type RetentionGovernanceActor,
+    canonicalSha256,
+    derivePermanentTransferStatus,
+    validateItemOutcomeHierarchy,
+};
 
 type Executor = any;
 type TransferEventType = 'handover' | 'acknowledgement';
-
-const REVIEWER_ROLES = new Set(['super_admin', 'admin_unit', 'admin_dirjen', 'admin_sesditjen']);
-
-function canonicalJson(value: unknown): string {
-    if (value instanceof Date) return JSON.stringify(value.toISOString());
-    if (value === null || typeof value !== 'object') return JSON.stringify(value);
-    if (Array.isArray(value)) return `[${value.map(canonicalJson).join(',')}]`;
-    const record = value as Record<string, unknown>;
-    return `{${Object.keys(record)
-        .sort()
-        .filter((key) => record[key] !== undefined)
-        .map((key) => `${JSON.stringify(key)}:${canonicalJson(record[key])}`)
-        .join(',')}}`;
-}
-
-export function canonicalSha256(value: unknown): string {
-    return createHash('sha256').update(canonicalJson(value)).digest('hex');
-}
-
-function recordObject(value: unknown): Record<string, any> | null {
-    return value !== null && typeof value === 'object' && !Array.isArray(value)
-        ? value as Record<string, any>
-        : null;
-}
-
-export function derivePermanentTransferStatus(
-    eventTypes: string[],
-    cancellationStatuses: string[] = [],
-): 'draft' | 'cancellation_pending' | 'cancelled' | 'handed_over' | 'acknowledged' {
-    if (eventTypes.includes('acknowledgement')) return 'acknowledged';
-    if (eventTypes.includes('handover')) return 'handed_over';
-    if (cancellationStatuses.includes('approved')) return 'cancelled';
-    if (cancellationStatuses.includes('pending')) return 'cancellation_pending';
-    return 'draft';
-}
-
-/**
- * Permanen at file level is the conservative ceiling: its child components
- * cannot be downgraded. Manual appraisal may otherwise resolve each component
- * independently, including an explicit Permanen exception in a Musnah series.
- */
-export function validateItemOutcomeHierarchy(
-    parentOutcome: RetentionOutcome,
-    children: Array<{ outcome: RetentionOutcome }>,
-): void {
-    if (
-        parentOutcome === 'permanen'
-        && children.some((item) => item.outcome !== 'permanen')
-    ) {
-        throw new ValidationError(
-            'Komponen dari berkas Permanen tidak dapat diturunkan menjadi Musnah atau Dinilai Kembali.',
-        );
-    }
-}
-
-function isUniqueViolation(error: unknown): boolean {
-    return Boolean(
-        error
-        && typeof error === 'object'
-        && 'code' in error
-        && (error as { code?: unknown }).code === '23505',
-    );
-}
-
-async function withUniqueConflict<T>(operation: () => Promise<T>, message: string): Promise<T> {
-    try {
-        return await operation();
-    } catch (error) {
-        if (isUniqueViolation(error)) throw new ConflictError(message);
-        throw error;
-    }
-}
-
-function assertReviewer(actor: RetentionGovernanceActor): void {
-    if (!REVIEWER_ROLES.has(actor.role || '')) {
-        throw new ForbiddenError('Keputusan wajib dilakukan pejabat penelaah yang berwenang.');
-    }
-}
-
-function assertUnitAccess(actor: RetentionGovernanceActor, unitKerjaId: string): void {
-    if (!actor.role || !canAccessUnit(actor.role as Role, actor.unitKerjaId || null, unitKerjaId)) {
-        throw new NotFoundError('Rekod tata kelola retensi');
-    }
-}
 
 async function assertArchiveAccess(
     actor: RetentionGovernanceActor,
@@ -173,8 +102,37 @@ async function audit(
     });
 }
 
-async function lockArchive(executor: Executor, arsipId: string) {
-    const [record] = await executor
+async function assertArchivesAccessBatch(
+    actor: RetentionGovernanceActor,
+    arsipIds: string[],
+    mutation: boolean,
+) {
+    const uniqueIds = [...new Set(arsipIds)];
+    if (uniqueIds.length === 0) return;
+    const accessMap = await recordAccessService.checkOwnerBatch(
+        actor,
+        uniqueIds.map((entityId) => ({ entityType: 'arsip' as const, entityId })),
+    );
+    for (const arsipId of uniqueIds) {
+        const access = accessMap.get(`arsip:${arsipId}`);
+        if (!access || !access.exists || !access.allowed || !access.unitKerjaId) {
+            throw new NotFoundError('Arsip');
+        }
+        if (mutation && access.grantId && access.grantAccessMode !== 'manage') {
+            throw new ForbiddenError('Akses kelola diperlukan untuk mengubah tata kelola arsip terkendali.');
+        }
+    }
+}
+
+async function lockArchive(executor: Executor, arsipId: string): Promise<any> {
+    const [record] = await lockArchives(executor, [arsipId]);
+    return record;
+}
+
+async function lockArchives(executor: Executor, arsipIds: string[]): Promise<any[]> {
+    const uniqueSorted = [...new Set(arsipIds)].sort();
+    if (uniqueSorted.length === 0) return [];
+    const rows: any[] = await executor
         .select({
             id: arsip.id,
             unitKerjaId: arsip.unitKerjaId,
@@ -199,25 +157,11 @@ async function lockArchive(executor: Executor, arsipId: string) {
             disposalBatchId: arsip.disposalBatchId,
         })
         .from(arsip)
-        .where(eq(arsip.id, arsipId))
-        .limit(1)
+        .where(inArray(arsip.id, uniqueSorted))
+        .orderBy(asc(arsip.id))
         .for('update');
-    if (!record) throw new NotFoundError('Arsip');
-    return record;
-}
-
-function assertVerifiedRuleContext(record: Awaited<ReturnType<typeof lockArchive>>): void {
-    if (
-        record.ruleProvenanceStatus !== 'verified'
-        || !record.currentRuleSnapshotId
-        || !record.jraItemId
-        || !record.jraRuleSetId
-        || !/^[0-9a-f]{64}$/.test(record.retentionDecisionHash || '')
-    ) {
-        throw new ConflictError(
-            'Appraisal memerlukan snapshot klasifikasi dan JRA yang sudah terverifikasi.',
-        );
-    }
+    if (rows.length !== uniqueSorted.length) throw new NotFoundError('Arsip');
+    return rows;
 }
 
 async function assertItemsBelongToArchive(
@@ -611,6 +555,31 @@ async function assertCurrentPermanentArchiveContext(
     return { snapshot, triggerEvent, triggerVerification, decision, appraisalCase, evaluation };
 }
 
+async function assertReleasedTransferAttachmentsBatch(
+    executor: Executor,
+    specs: Array<{ uri: string; expectedSha256: string; allowedArchiveIds: string[] }>,
+): Promise<any[]> {
+    const parsedIds = specs.map((spec) => controlledAttachmentId(spec.uri));
+    const uniqueSortedIds = [...new Set(parsedIds)].sort();
+    const rows: any[] = uniqueSortedIds.length > 0
+        ? await executor.select()
+            .from(fileAttachments)
+            .where(inArray(fileAttachments.id, uniqueSortedIds))
+            .orderBy(asc(fileAttachments.id))
+            .for('update')
+        : [];
+    const byId = new Map<string, any>(rows.map((row: any) => [String(row.id).toLowerCase(), row]));
+    return specs.map((spec, index) => {
+        const attachment = byId.get(parsedIds[index]);
+        if (!isEligiblePermanentTransferAttachment(attachment, spec.expectedSha256, spec.allowedArchiveIds)) {
+            throw new ConflictError(
+                'Lampiran bukti harus milik arsip dalam manifest, private, bersih, dan lolos verifikasi fixity SHA-256.',
+            );
+        }
+        return attachment!;
+    });
+}
+
 async function lockAndAssertManifestItems(
     executor: Executor,
     manifestId: string,
@@ -623,15 +592,21 @@ async function lockAndAssertManifestItems(
     if (items.length === 0) {
         throw new ConflictError('Manifest tidak memiliki arsip untuk diserahterimakan.');
     }
-    const archiveRows = [];
     const archiveIds = [...new Set<string>(
         items.map((item: any) => String(item.arsipId)),
     )].sort();
-    for (const arsipId of archiveIds) {
-        archiveRows.push(await lockArchive(executor, arsipId));
-    }
+    const archiveRows = await lockArchives(executor, archiveIds);
     const archivesById = new Map(archiveRows.map((row) => [row.id, row]));
-    for (const item of items) {
+    const attachments = await assertReleasedTransferAttachmentsBatch(
+        executor,
+        items.map((item: any) => ({
+            uri: item.objectUri,
+            expectedSha256: item.objectSha256,
+            allowedArchiveIds: [String(item.arsipId)],
+        })),
+    );
+    for (let i = 0; i < items.length; i += 1) {
+        const item = items[i];
         const archive = archivesById.get(item.arsipId)!;
         if (
             archive.legalHold
@@ -643,12 +618,7 @@ async function lockAndAssertManifestItems(
             );
         }
         await assertCurrentPermanentArchiveContext(executor, archive, item.appraisalDecisionId);
-        const attachment = await assertReleasedTransferAttachment(
-            executor,
-            item.objectUri,
-            item.objectSha256,
-            [archive.id],
-        );
+        const attachment = attachments[i];
         if (
             item.evidenceAttachmentId !== attachment.id
             || !item.evidenceVerifiedAt
@@ -1169,8 +1139,8 @@ export class RetentionGovernanceService {
             }).returning();
 
             const componentsById = new Map(componentRows.map((row: any) => [row.id, row]));
-            const itemDecisions = decisionStatus === 'approved'
-                ? await Promise.all(appraisalCase.proposedItemDecisions.map(async (proposal) => {
+            const itemDecisionValues = decisionStatus === 'approved'
+                ? appraisalCase.proposedItemDecisions.map((proposal) => {
                     const itemSnapshot = {
                         schemaVersion: 1,
                         decisionId: decision.id,
@@ -1183,7 +1153,7 @@ export class RetentionGovernanceService {
                         submissionSha256: appraisalCase.submissionSha256,
                         decidedAt: reviewedAt,
                     };
-                    const [created] = await tx.insert(arsipItemRetentionDecisions).values({
+                    return {
                         decisionId: decision.id,
                         caseId: appraisalCase.id,
                         arsipId: appraisalCase.arsipId,
@@ -1193,9 +1163,11 @@ export class RetentionGovernanceService {
                         decisionSnapshot: itemSnapshot,
                         decisionSha256: canonicalSha256(itemSnapshot),
                         createdAt: reviewedAt,
-                    }).returning();
-                    return created;
-                }))
+                    };
+                })
+                : [];
+            const itemDecisions = itemDecisionValues.length > 0
+                ? await tx.insert(arsipItemRetentionDecisions).values(itemDecisionValues).returning()
                 : [];
 
             const [updatedCase] = await tx.update(jraAppraisalCases).set({
@@ -1553,15 +1525,10 @@ export class RetentionGovernanceService {
         input: CreatePermanentTransferManifestInput,
     ) {
         assertReviewer(actor);
-        for (const item of input.items) {
-            await assertArchiveAccess(actor, item.arsipId, true);
-        }
+        await assertArchivesAccessBatch(actor, input.items.map((item) => item.arsipId), true);
 
         return withUniqueConflict(() => db.transaction(async (tx) => {
-            const archiveRows = [];
-            for (const archiveId of [...new Set(input.items.map((item) => item.arsipId))].sort()) {
-                archiveRows.push(await lockArchive(tx, archiveId));
-            }
+            const archiveRows = await lockArchives(tx, input.items.map((item) => item.arsipId));
             const blockedArchive = archiveRows.find((row) =>
                 row.legalHold || row.disposalStatus !== 'active' || row.disposalBatchId,
             );
@@ -1614,16 +1581,19 @@ export class RetentionGovernanceService {
 
             const archivesById = new Map(archiveRows.map((row) => [row.id, row]));
             const evidenceByArchive = new Map<string, any>();
-            for (const item of input.items) {
+            const attachments = await assertReleasedTransferAttachmentsBatch(
+                tx,
+                input.items.map((item) => ({
+                    uri: item.objectUri,
+                    expectedSha256: item.objectSha256,
+                    allowedArchiveIds: [item.arsipId],
+                })),
+            );
+            for (let i = 0; i < input.items.length; i += 1) {
+                const item = input.items[i];
                 const archive = archivesById.get(item.arsipId)!;
                 await assertCurrentPermanentArchiveContext(tx, archive, item.appraisalDecisionId);
-                const attachment = await assertReleasedTransferAttachment(
-                    tx,
-                    item.objectUri,
-                    item.objectSha256,
-                    [archive.id],
-                );
-                evidenceByArchive.set(archive.id, attachment);
+                evidenceByArchive.set(archive.id, attachments[i]);
             }
 
             const [manifest] = await tx.insert(permanentTransferManifests).values({
@@ -1765,7 +1735,7 @@ export class RetentionGovernanceService {
                 .where(eq(permanentTransferCancellationRequests.manifestId, manifestId))
                 .orderBy(asc(permanentTransferCancellationRequests.requestedAt)),
         ]);
-        for (const item of items) await assertArchiveAccess(actor, item.arsipId, false);
+        await assertArchivesAccessBatch(actor, items.map((item) => item.arsipId), false);
         return {
             ...manifest,
             status: derivePermanentTransferStatus(
@@ -1793,9 +1763,7 @@ export class RetentionGovernanceService {
         if (scopedItems.length === 0) {
             throw new ConflictError('Manifest tidak memiliki arsip untuk diserahterimakan.');
         }
-        for (const item of scopedItems) {
-            await assertArchiveAccess(actor, item.arsipId, true);
-        }
+        await assertArchivesAccessBatch(actor, scopedItems.map((item) => item.arsipId), true);
 
         return withUniqueConflict(() => db.transaction(async (tx) => {
             const [manifest] = await tx.select()
@@ -1890,7 +1858,7 @@ export class RetentionGovernanceService {
             .from(permanentTransferManifestItems)
             .where(eq(permanentTransferManifestItems.manifestId, manifestId));
         if (scopedItems.length === 0) throw new ConflictError('Manifest tidak memiliki arsip.');
-        for (const item of scopedItems) await assertArchiveAccess(actor, item.arsipId, true);
+        await assertArchivesAccessBatch(actor, scopedItems.map((item) => item.arsipId), true);
 
         return withUniqueConflict(() => db.transaction(async (tx) => {
             const [manifest] = await tx.select()
@@ -1923,8 +1891,8 @@ export class RetentionGovernanceService {
                 .where(eq(permanentTransferManifestItems.manifestId, manifestId))
                 .orderBy(asc(permanentTransferManifestItems.arsipId))
                 .for('update');
-            for (const archiveId of items.map((item: any) => item.arsipId).sort()) {
-                const archive = await lockArchive(tx, archiveId);
+            const lockedArchives = await lockArchives(tx, items.map((item: any) => String(item.arsipId)));
+            for (const archive of lockedArchives) {
                 if (
                     archive.disposalStatus !== 'proposed_serah'
                     || archive.disposalBatchId !== manifestId
@@ -1958,7 +1926,7 @@ export class RetentionGovernanceService {
         const scopedItems = await db.select({ arsipId: permanentTransferManifestItems.arsipId })
             .from(permanentTransferManifestItems)
             .where(eq(permanentTransferManifestItems.manifestId, manifestId));
-        for (const item of scopedItems) await assertArchiveAccess(actor, item.arsipId, true);
+        await assertArchivesAccessBatch(actor, scopedItems.map((item) => item.arsipId), true);
 
         return withUniqueConflict(() => db.transaction(async (tx) => {
             const [manifest] = await tx.select()
@@ -1999,8 +1967,8 @@ export class RetentionGovernanceService {
                 .orderBy(asc(permanentTransferManifestItems.arsipId))
                 .for('update');
             if (items.length === 0) throw new ConflictError('Manifest tidak memiliki arsip.');
-            for (const archiveId of items.map((item: any) => item.arsipId).sort()) {
-                const archive = await lockArchive(tx, archiveId);
+            const lockedArchives = await lockArchives(tx, items.map((item: any) => String(item.arsipId)));
+            for (const archive of lockedArchives) {
                 if (
                     archive.disposalStatus !== 'proposed_serah'
                     || archive.disposalBatchId !== manifestId

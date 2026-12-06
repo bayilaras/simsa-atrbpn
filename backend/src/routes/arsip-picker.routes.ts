@@ -1,4 +1,4 @@
-import { Router, Request, Response } from 'express';
+import { Router, Request, Response, NextFunction } from 'express';
 import { klasifikasiService } from '../services/klasifikasi.service';
 import { arsipService } from '../services/arsip.service';
 import { authMiddleware, AuthRequest } from '../middlewares/auth.middleware';
@@ -10,19 +10,22 @@ const log = createLogger('ArsipPickerRoutes');
 
 const router = Router();
 
-router.get('/klasifikasi/tree', authMiddleware, async (req: Request, res: Response) => {
+router.get('/klasifikasi/tree', authMiddleware, async (req: Request, res: Response, next: NextFunction) => {
     try {
-        const { tipe } = req.query;
-        const tree = await klasifikasiService.getTree(tipe as string);
+        const tipe = typeof req.query.tipe === 'string' ? req.query.tipe : undefined;
+        const tree = await klasifikasiService.getTree(tipe);
+        res.setHeader('Cache-Control', 'private, max-age=60');
         res.json({ success: true, data: tree });
     } catch (error) {
         log.error({ err: error }, 'Error fetching klasifikasi tree:');
-        res.status(500).json({ success: false, error: 'Failed to fetch klasifikasi tree', message: 'Daftar klasifikasi gagal dimuat. Silakan coba lagi.' });
+        next(error);
     }
 });
 
 router.get('/jra/:kode', authMiddleware, async (req: Request, res: Response) => {
     void req.params.kode;
+    res.setHeader('Deprecation', 'true');
+    res.setHeader('Link', '</api/jra>; rel="successor-version"');
     res.status(410).json({
         success: false,
         error: 'Legacy JRA code lookup is deprecated',
@@ -31,6 +34,8 @@ router.get('/jra/:kode', authMiddleware, async (req: Request, res: Response) => 
 });
 
 router.post('/calculate-dates', authMiddleware, async (_req: Request, res: Response) => {
+    res.setHeader('Deprecation', 'true');
+    res.setHeader('Link', '</api/retention-governance>; rel="successor-version"');
     res.status(410).json({
         success: false,
         error: 'Free-text retention calculation is deprecated',
@@ -38,7 +43,7 @@ router.post('/calculate-dates', authMiddleware, async (_req: Request, res: Respo
     });
 });
 
-router.get('/lifecycle', authMiddleware, async (req: AuthRequest, res: Response) => {
+router.get('/lifecycle', authMiddleware, async (req: AuthRequest, res: Response, next: NextFunction) => {
     try {
         const unitKerjaId = resolveUnitKerjaId(req);
         if (!unitKerjaId) {
@@ -53,7 +58,7 @@ router.get('/lifecycle', authMiddleware, async (req: AuthRequest, res: Response)
         res.json({ success: true, data: notifications });
     } catch (error) {
         log.error({ err: error }, 'Error fetching lifecycle notifications:');
-        res.status(500).json({ success: false, error: 'Failed to fetch lifecycle notifications', message: 'Pemberitahuan retensi gagal dimuat. Silakan coba lagi.' });
+        next(error);
     }
 });
 

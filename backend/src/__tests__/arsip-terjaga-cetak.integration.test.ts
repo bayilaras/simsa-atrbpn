@@ -10,8 +10,13 @@ import { bootRangkaianDatabase } from './helpers/rangkaian-pglite';
 // tanggal cetak menurut WIB.
 const holder = vi.hoisted(() => ({ db: null as any }));
 vi.mock('../config/database', () => ({ get db() { return holder.db; } }));
+const ADMIN_ID = '18000000-0000-4000-8000-000000000001';
+vi.mock('../middlewares/rate-limiter.middleware', () => ({
+    exportLimiter: (_req: any, _res: any, next: any) => next(),
+    sensitiveLimiter: (_req: any, _res: any, next: any) => next(),
+}));
 vi.mock('../middlewares/auth.middleware', () => ({ authMiddleware: (req: any, _res: any, next: any) => {
-    req.user = { id: 'admin-bppt', email: 'admin@example.test', role: 'admin_unit', unitKerjaId: 'dir_bppt' }; next();
+    req.user = { id: ADMIN_ID, email: 'admin@example.test', role: 'admin_unit', unitKerjaId: 'dir_bppt' }; next();
 } }));
 
 const ARSIP = '78000000-0000-4000-8000-000000000001';
@@ -30,6 +35,7 @@ beforeAll(async () => {
     PDFDocument = await (await import('../utils/lazy-libraries')).loadPdfKit();
     await database.exec(`
         INSERT INTO unit_kerja (id, name) VALUES ('dir_bppt','Direktorat BPPT') ON CONFLICT (id) DO UPDATE SET name = excluded.name;
+        INSERT INTO users (id, email, role, unit_kerja_id) VALUES ('${ADMIN_ID}','admin@example.test','admin_unit','dir_bppt');
         INSERT INTO arsip (id, unit_kerja_id, jenis_arsip, tahun, klasifikasi_keamanan, nomor_berkas, uraian_berkas, kurun_waktu) VALUES
             ('${ARSIP}','dir_bppt','keluar',2026,'biasa','TERJAGA-1','Peta batas pulau terluar','2026');
         INSERT INTO arsip_terjaga (arsip_id, unit_kerja_id, kategori_terjaga) VALUES ('${ARSIP}','dir_bppt','perjanjian_internasional');

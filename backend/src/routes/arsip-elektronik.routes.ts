@@ -13,6 +13,7 @@ import {
 } from '../services/record-access.service.js';
 import { preservationActivitySchema } from '../validators/preservation-activity.schemas.js';
 import { preservationAttachmentOptions } from '../services/preservation-activity.service.js';
+import { sensitiveLimiter } from '../middlewares/rate-limiter.middleware.js';
 
 const router = Router();
 
@@ -130,11 +131,16 @@ router.get('/stats', async (req: AuthRequest, res: Response, next: NextFunction)
 // GET /api/arsip-elektronik/pending — Pending verification queue
 router.get('/pending', async (req: AuthRequest, res: Response, next: NextFunction) => {
     try {
-        const page = req.query.page ? Number(req.query.page) : 1;
-        const limit = req.query.limit ? Number(req.query.limit) : 20;
+        const rawPage = req.query.page !== undefined ? Number(req.query.page) : 1;
+        const rawLimit = req.query.limit !== undefined ? Number(req.query.limit) : 20;
+        if (!Number.isInteger(rawPage) || rawPage < 1 || !Number.isInteger(rawLimit) || rawLimit < 1 || rawLimit > 100) {
+            return res.status(400).json({ error: 'Validation Error', code: 'VALIDATION_ERROR', message: 'Parameter paginasi tidak valid.' });
+        }
+        const page = rawPage;
+        const limit = rawLimit;
         const result = await arsipElektronikService.findPendingVerification(
             page,
-            Math.min(100, limit),
+            limit,
             resolveUnitKerjaId(req) || undefined,
             allowedSecurityClassifications(req.user),
         );
@@ -212,7 +218,7 @@ router.put('/:id', permissionMiddleware('arsip', 'update'), async (req: AuthRequ
 });
 
 // POST /api/arsip-elektronik/:id/verify — Verify/reject document
-router.post('/:id/verify', permissionMiddleware('arsip', 'update'), async (req: AuthRequest, res: Response, next: NextFunction) => {
+router.post('/:id/verify', permissionMiddleware('arsip', 'update'), sensitiveLimiter, async (req: AuthRequest, res: Response, next: NextFunction) => {
     try {
         const id = String(req.params.id);
         if (!(await getAuthorizedRecord(req, id, 'mutate'))) {
@@ -241,7 +247,7 @@ router.get('/:id/preservasi/options', permissionMiddleware('arsip', 'update'), a
     } catch (error) { next(error); }
 });
 
-router.post('/:id/preservasi', permissionMiddleware('arsip', 'update'), async (req: AuthRequest, res: Response, next: NextFunction) => {
+router.post('/:id/preservasi', permissionMiddleware('arsip', 'update'), sensitiveLimiter, async (req: AuthRequest, res: Response, next: NextFunction) => {
     try {
         const id = String(req.params.id);
         if (!(await getAuthorizedRecord(req, id, 'mutate'))) {

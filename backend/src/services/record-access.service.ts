@@ -1,6 +1,6 @@
 import { db } from '../config/database';
 import { arsip, recordAccessGrants, suratKeluar, suratMasuk } from '../db/schema';
-import { and, desc, eq, gt, or, sql, type SQL } from 'drizzle-orm';
+import { and, desc, eq, gt, inArray, or, sql, type SQL } from 'drizzle-orm';
 import {
     barisDari,
     cocokUnitRekaman,
@@ -348,8 +348,9 @@ export const recordAccessService = {
         user: RecordUser | undefined,
         entityType: RecordEntityType,
         entityId: string,
+        executor: Pick<typeof db, 'select'> = db,
     ) {
-        const metadata = await findAccessMetadata(entityType, entityId);
+        const metadata = await findAccessMetadata(entityType, entityId, executor);
         const unitKerjaId = metadata?.unitKerjaId || null;
         const normalizedClassification = normalizeSecurityClassification(
             metadata?.classification,
@@ -459,6 +460,127 @@ export const recordAccessService = {
         return results.get(readRefKey(ref)) ?? inaccessibleReadResult();
     },
 
+    async checkOwnerBatch(
+        user: RecordUser | undefined,
+        subjects: Array<{ entityType: RecordEntityType; entityId: string }>,
+        executor: Pick<typeof db, 'select'> = db,
+    ): Promise<Map<string, RecordAccessResult>> {
+        const results = new Map<string, RecordAccessResult>();
+        const unique = [...new Map(subjects.map((s) => [`${s.entityType}:${s.entityId.toLowerCase()}`, s])).values()];
+        if (unique.length === 0) return results;
+
+        const metadataByKey = new Map<string, AccessMetadata>();
+        const smIds = unique.filter((s) => s.entityType === 'surat_masuk').map((s) => s.entityId);
+        const skIds = unique.filter((s) => s.entityType === 'surat_keluar').map((s) => s.entityId);
+        const arsipIds = unique.filter((s) => s.entityType === 'arsip').map((s) => s.entityId);
+
+        const [smRows, skRows, arsipRows] = await Promise.all([
+            smIds.length > 0
+                ? executor.select({
+                    id: suratMasuk.id,
+                    unitKerjaId: suratMasuk.unitKerjaId,
+                    classification: suratMasuk.sifatSurat,
+                    isDeleted: suratMasuk.isDeleted,
+                    isArchived: suratMasuk.isArchived,
+                }).from(suratMasuk).where(inArray(suratMasuk.id, smIds))
+                : Promise.resolve([]),
+            skIds.length > 0
+                ? executor.select({
+                    id: suratKeluar.id,
+                    unitKerjaId: suratKeluar.unitKerjaId,
+                    classification: suratKeluar.klasifikasiKeamanan,
+                    isDeleted: suratKeluar.isDeleted,
+                    isArchived: suratKeluar.isArchived,
+                }).from(suratKeluar).where(inArray(suratKeluar.id, skIds))
+                : Promise.resolve([]),
+            arsipIds.length > 0
+                ? executor.select({
+                    id: arsip.id,
+                    unitKerjaId: arsip.unitKerjaId,
+                    classification: arsip.klasifikasiKeamanan,
+                    disposalStatus: arsip.disposalStatus,
+                    legalHold: arsip.legalHold,
+                }).from(arsip).where(inArray(arsip.id, arsipIds))
+                : Promise.resolve([]),
+        ]);
+
+        for (const r of smRows) {
+            metadataByKey.set(`surat_masuk:${r.id.toLowerCase()}`, {
+                unitKerjaId: r.unitKerjaId,
+                classification: r.classification,
+                readable: r.isDeleted !== true,
+                mutable: r.isDeleted !== true && r.isArchived !== true,
+            });
+        }
+        for (const r of skRows) {
+            metadataByKey.set(`surat_keluar:${r.id.toLowerCase()}`, {
+                unitKerjaId: r.unitKerjaId,
+                classification: r.classification ?? 'terbatas',
+                readable: r.isDeleted !== true,
+                mutable: r.isDeleted !== true && r.isArchived !== true,
+            });
+        }
+        for (const r of arsipRows) {
+            metadataByKey.set(`arsip:${r.id.toLowerCase()}`, {
+                unitKerjaId: r.unitKerjaId,
+                classification: r.classification,
+                readable: true,
+                mutable: (r.disposalStatus || 'active') === 'active' && r.legalHold !== true,
+            });
+        }
+
+        const controlledTargets: Array<{ entityType: RecordEntityType; entityId: string; unitKerjaId: string; normalized: string }> = [];
+        for (const subject of unique) {
+            const meta = metadataByKey.get(`${subject.entityType}:${subject.entityId.toLowerCase()}`);
+            if (!meta?.unitKerjaId || !meta.readable || !isAllowedForRecordUnit(user, meta.unitKerjaId)) continue;
+            const normalized = normalizeSecurityClassification(meta.classification);
+            if (requiresExplicitAccessGrant(normalized)) {
+                controlledTargets.push({
+                    entityType: subject.entityType,
+                    entityId: subject.entityId.toLowerCase(),
+                    unitKerjaId: meta.unitKerjaId,
+                    normalized,
+                });
+            }
+        }
+
+        const grantsByKey = new Map<string, ActiveGrant>();
+        if (user?.id && controlledTargets.length > 0) {
+            const grantRows = await executor
+                .select({
+                    id: recordAccessGrants.id,
+                    purpose: recordAccessGrants.purpose,
+                    accessMode: recordAccessGrants.accessMode,
+                    expiresAt: recordAccessGrants.expiresAt,
+                    entityType: recordAccessGrants.entityType,
+                    entityId: recordAccessGrants.entityId,
+                })
+                .from(recordAccessGrants)
+                .where(or(...controlledTargets.map((item) =>
+                    activeGrantConditions(user.id!, item.entityType, item.entityId, item.unitKerjaId, item.normalized))))
+                .orderBy(desc(recordAccessGrants.decidedAt));
+            for (const row of grantRows) {
+                const key = `${row.entityType}:${row.entityId.toLowerCase()}`;
+                if (!grantsByKey.has(key)) {
+                    grantsByKey.set(key, {
+                        id: row.id,
+                        purpose: row.purpose,
+                        accessMode: row.accessMode,
+                        expiresAt: row.expiresAt,
+                    });
+                }
+            }
+        }
+
+        for (const subject of unique) {
+            const key = `${subject.entityType}:${subject.entityId.toLowerCase()}`;
+            const meta = metadataByKey.get(key) ?? null;
+            const grant = grantsByKey.get(key) ?? null;
+            results.set(`${subject.entityType}:${subject.entityId}`, evaluateOwnerAccess(user, meta, grant));
+        }
+        return results;
+    },
+
     async markGrantUsed(grantId: string): Promise<boolean> {
         const [updated] = await db
             .update(recordAccessGrants)
@@ -470,6 +592,22 @@ export const recordAccessService = {
             ))
             .returning({ id: recordAccessGrants.id });
         return Boolean(updated);
+    },
+
+    async markGrantsUsed(grantIds: string[]): Promise<number> {
+        const unique = [...new Set(grantIds.filter(Boolean))];
+        if (unique.length === 0) return 0;
+        const now = new Date();
+        const updated = await db
+            .update(recordAccessGrants)
+            .set({ lastUsedAt: now, updatedAt: now })
+            .where(and(
+                inArray(recordAccessGrants.id, unique),
+                eq(recordAccessGrants.status, 'approved'),
+                gt(recordAccessGrants.expiresAt, now),
+            ))
+            .returning({ id: recordAccessGrants.id });
+        return updated.length;
     },
 };
 

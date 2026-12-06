@@ -2,7 +2,7 @@ import { Router, type Response } from 'express';
 import { authMiddleware, type AuthRequest } from '../middlewares/auth.middleware';
 import { validateBody, validateIdParam, validateQuery } from '../middlewares/validate.middleware';
 import { canReadMiddleware, canWriteMiddleware } from '../middlewares/role.middleware';
-import { lacakLimiter } from '../middlewares/rate-limiter.middleware';
+import { lacakLimiter, sensitiveLimiter } from '../middlewares/rate-limiter.middleware';
 import {
     ajukanAksesSchema, alasanSchema, berkaskanSchema, gabungSchema, lacakQuerySchema, selesaiRangkaianSchema, tautanKeSuratSchema,
     tautanSchema, unitPengolahSchema, uuidSchema,
@@ -59,18 +59,31 @@ async function auditLintasUnit(
  * tidak pernah ikut ke body.
  */
 async function kirimDetail(req: AuthRequest, res: Response, hasil: RangkaianDetailBaca, extraChanges: Record<string, unknown> = {}) {
-    const { grantIds = [], ...detail } = hasil;
-    detail.aksiDiizinkan = await rangkaianAksiUntuk(req.user!, detail.rangkaian.id);
+    const { grantIds = [], readContext, ...detail } = hasil;
+    const [aksiDiizinkan, dapatDibatalkan] = await Promise.all([
+        readContext
+            ? rangkaianAksiUntuk(req.user!, detail.rangkaian.id, readContext)
+            : rangkaianAksiUntuk(req.user!, detail.rangkaian.id),
+        relasiDapatDibatalkan(req.user!, detail.relasi.map((row) => row.id)),
+    ]);
+    detail.aksiDiizinkan = aksiDiizinkan;
     // F-I3: tombol Tutup per baris mengikuti predikat endpoint Tutup (bukan hanya kode level rangkaian).
     const dapatDitutup = detail.aksiDiizinkan.includes('tutup_disposisi')
-        ? await disposisiDapatDitutup(req.user!, detail.disposisi.map((row) => row.id))
+        ? (readContext
+            ? await disposisiDapatDitutup(req.user!, detail.disposisi.map((row) => row.id), readContext)
+            : await disposisiDapatDitutup(req.user!, detail.disposisi.map((row) => row.id)))
         : new Set<string>();
     detail.disposisi = detail.disposisi.map((row) => ({ ...row, dapatDitutup: dapatDitutup.has(row.id) }));
     // Batalkan Relasi per relasi mengikuti predikat endpoint batal (pembuat relasi atau pengawas).
-    const dapatDibatalkan = await relasiDapatDibatalkan(req.user!, detail.relasi.map((row) => row.id));
     detail.relasi = detail.relasi.map((row) => ({ ...row, bolehBatal: dapatDibatalkan.has(row.id) }));
     await auditLintasUnit(req, detail, grantIds, extraChanges);
-    for (const grantId of grantIds) await recordAccessService.markGrantUsed(grantId);
+    if (grantIds.length > 0) {
+        if (typeof recordAccessService.markGrantsUsed === 'function') {
+            await recordAccessService.markGrantsUsed(grantIds);
+        } else {
+            for (const grantId of grantIds) await recordAccessService.markGrantUsed(grantId);
+        }
+    }
     res.json({ success: true, data: detail });
 }
 
@@ -88,13 +101,20 @@ router.get('/lacak', canReadMiddleware(), lacakLimiter, validateQuery(lacakQuery
 });
 
 // POST /api/rangkaian/anggota/:anggotaId/ajukan-akses — grant untuk node tersamar (§4.11), di balik flag
-router.post('/anggota/:anggotaId/ajukan-akses', validateIdParam('anggotaId'), canWriteMiddleware(), validateBody(ajukanAksesSchema),
+router.post('/anggota/:anggotaId/ajukan-akses', validateIdParam('anggotaId'), canWriteMiddleware(), sensitiveLimiter, validateBody(ajukanAksesSchema),
     async (req: AuthRequest, res, next) => {
         try {
             if (!isAjukanAksesEnabled()) return res.status(404).json({ success: false, error: 'Fitur Ajukan Akses belum diaktifkan' });
             const grant = await recordAccessGrantService.requestViaRangkaian(
                 req.user!, String(req.params.anggotaId), req.body, auditOf(req));
-            res.status(201).json({ success: true, data: grant });
+            const data = grant && typeof grant === 'object' && 'entityId' in grant && grant.status !== 'approved'
+                ? (() => {
+                    const sameUnit = Boolean(req.user?.unitKerjaId && grant.unitKerjaId && req.user.unitKerjaId === grant.unitKerjaId);
+                    const { requiredClassification: _rc, entityId, unitKerjaId, ...rest } = grant as Record<string, unknown>;
+                    return { ...rest, entityId: sameUnit ? entityId : null, unitKerjaId: sameUnit ? unitKerjaId : null };
+                })()
+                : grant;
+            res.status(201).json({ success: true, data });
         } catch (error) {
             next(error);
         }

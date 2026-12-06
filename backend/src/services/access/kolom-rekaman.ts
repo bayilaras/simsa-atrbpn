@@ -172,6 +172,7 @@ export function proyeksiTanpaIsi<C extends Record<string, unknown>, R extends Re
     columns: C,
     registri: R,
 ): Omit<C, KolomIsi<R>> {
+    if (!columns) return {} as Omit<C, KolomIsi<R>>;
     return Object.fromEntries(Object.entries(columns).filter(([key]) => {
         const kategori: KategoriKolom | undefined = registri[key];
         return kategori !== undefined && kategori !== 'isi';
@@ -179,3 +180,9 @@ export function proyeksiTanpaIsi<C extends Record<string, unknown>, R extends Re
 }
 
 export const ARSIP_KOLOM_DAFTAR = proyeksiTanpaIsi(getTableColumns(arsip), KOLOM_ARSIP);
+
+const { diimporAt: _diimporMasuk, ...suratMasukTanpaIsi } = proyeksiTanpaIsi(getTableColumns(suratMasuk), KOLOM_SURAT_MASUK);
+export const SURAT_MASUK_KOLOM_DAFTAR = suratMasukTanpaIsi;
+
+const { diimporAt: _diimporKeluar, ...suratKeluarTanpaIsi } = proyeksiTanpaIsi(getTableColumns(suratKeluar), KOLOM_SURAT_KELUAR);
+export const SURAT_KELUAR_KOLOM_DAFTAR = suratKeluarTanpaIsi;

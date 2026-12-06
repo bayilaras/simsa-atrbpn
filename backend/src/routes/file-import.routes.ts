@@ -11,6 +11,7 @@ import { IMPORT_FILE_LIMITS, assertImportFileType, type ImportFileUpload } from 
 import { GOOGLE_SHEETS_LIMITS } from '../services/google-sheets-source.js';
 import { IMPORT_TIME_BUDGET_MS, type ImportResume } from '../services/import-resume.js';
 import { importAuditContext, importSync, resolveImportUnit, withImportRequest } from './import-request.js';
+import { boundedMulterLimits } from '../utils/upload-security.js';
 
 /**
  * CSV/XLSX import of surat masuk/keluar with the Google Sheets import's
@@ -24,7 +25,7 @@ router.use(authMiddleware);
 const upload = multer({
     // Held in memory for this request only; the source file is never stored.
     storage: multer.memoryStorage(),
-    limits: { fileSize: IMPORT_FILE_LIMITS.bytes, files: 1, fields: 8, fieldSize: 1024, parts: 9 },
+    limits: boundedMulterLimits({ fileSize: IMPORT_FILE_LIMITS.bytes, files: 1, fields: 8, fieldSize: 1024, parts: 9 }),
     fileFilter: (_req, file, callback) => {
         try { assertImportFileType(file.originalname, file.mimetype); callback(null, true); }
         catch (error) { callback(error as Error); }

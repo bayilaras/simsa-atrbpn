@@ -1,6 +1,7 @@
 import { inArray, sql, type AnyColumn, type SQL, type SQLWrapper } from 'drizzle-orm';
 import type { Role } from '../../config/permissions.js';
 import { resolveEffectiveUnitKerjaId } from '../../utils/resolve-unit-kerja.js';
+import { unitKerjaCache } from '../../utils/memory-cache.js';
 
 /**
  * Sumber tunggal predikat klasifikasi keamanan (P0: normalisasi saja; P2
@@ -474,10 +475,12 @@ export async function resolveKonteksBaca(
     const unit = unitJangkauan(user);
     let pengawas = false;
     if (unit) {
-        const [row] = barisDari<{ pengawas: boolean }>(await executor.execute(
-            sql`SELECT is_unit_pengawas AS "pengawas" FROM unit_kerja WHERE id = ${unit} LIMIT 1`,
-        ));
-        pengawas = row?.pengawas === true;
+        pengawas = await unitKerjaCache.getOrLoad(`pengawas:${unit}`, async () => {
+            const [row] = barisDari<{ pengawas: boolean }>(await executor.execute(
+                sql`SELECT is_unit_pengawas AS "pengawas" FROM unit_kerja WHERE id = ${unit} LIMIT 1`,
+            ));
+            return row?.pengawas === true;
+        });
     }
     return { user, unitJangkauan: unit, pengawas, disposisiLamaRead: isDisposisiLamaReadEnabled(env) };
 }

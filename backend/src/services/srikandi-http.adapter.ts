@@ -1,6 +1,7 @@
 import { srikandiConfig, type SrikandiConfig } from '../config/srikandi.js';
 
 const MAX_RESPONSE_BYTES = 1024 * 1024;
+const MAX_JSON_DEPTH = 16;
 
 export interface SrikandiDeliveryMessage {
     id: string;
@@ -44,8 +45,21 @@ export class SrikandiDeliveryError extends Error {
 function fieldAtPath(value: unknown, path: string): unknown {
     return path.split('.').reduce<unknown>((current, segment) => {
         if (!current || typeof current !== 'object' || Array.isArray(current)) return undefined;
+        if (!Object.hasOwn(current, segment)) return undefined;
         return (current as Record<string, unknown>)[segment];
     }, value);
+}
+
+function assertJsonDepth(value: unknown, remainingDepth: number): void {
+    if (!value || typeof value !== 'object') return;
+    if (remainingDepth <= 0) {
+        throw new Error('JSON nesting depth exceeded');
+    }
+    if (Array.isArray(value)) {
+        for (const entry of value) assertJsonDepth(entry, remainingDepth - 1);
+        return;
+    }
+    for (const entry of Object.values(value)) assertJsonDepth(entry, remainingDepth - 1);
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -64,6 +78,8 @@ async function readLimitedResponseBody(
     if (contentLength) {
         const declaredLength = Number(contentLength);
         if (!Number.isSafeInteger(declaredLength) || declaredLength < 0) {
+            controller.abort();
+            void response.body?.cancel().catch(() => undefined);
             throw new SrikandiDeliveryError(
                 'Content-Length respons SRIKANDI tidak valid',
                 isRetryableHttpStatus(response.status),
@@ -139,6 +155,7 @@ async function parseResponsePayload(
         if (!isRecord(parsed)) {
             throw new Error('JSON response must be an object');
         }
+        assertJsonDepth(parsed, MAX_JSON_DEPTH);
         return parsed;
     } catch {
         throw new SrikandiDeliveryError(

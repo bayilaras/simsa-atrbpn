@@ -7,6 +7,7 @@ import { canWriteMiddleware } from '../middlewares/role.middleware';
 import { uploadLimiter, sensitiveLimiter } from '../middlewares/rate-limiter.middleware';
 import { scheduleMalwareScanWake } from '../services/malware-scan-dispatch.service.js';
 import { publicErrorResponse, publicErrorStatus } from '../utils/public-error.js';
+import { boundedMulterLimits, sanitizeUploadFileName } from '../utils/upload-security.js';
 import { uuidParamValidator } from '../middlewares/validate.middleware';
 import { recordAccessService, RecordEntityType } from '../services/record-access.service';
 import { ARCHIVE_UPLOAD_MAX_BYTES, assertPdfUpload, isPdfUploadMetadata } from '../config/archive-upload.js';
@@ -46,9 +47,11 @@ function publicAttachment(attachment: any) {
 // Configure multer for memory storage
 const upload = multer({
     storage: multer.memoryStorage(),
-    limits: {
+    limits: boundedMulterLimits({
         fileSize: ARCHIVE_UPLOAD_MAX_BYTES,
-    },
+        files: 1,
+        fields: 8,
+    }),
     fileFilter: (req, file, cb) => {
         if (isPdfUploadMetadata(file.originalname, file.mimetype)) {
             cb(null, true);
@@ -128,10 +131,11 @@ router.post(
                 return res.status(400).json({ error: 'No file uploaded', message: 'Pilih berkas yang akan diunggah.' });
             }
 
+            const safeFileName = sanitizeUploadFileName(req.file.originalname, 'lampiran.pdf');
             const attachment = await fileAttachmentService.create({
                 suratId,
                 suratType: suratType as 'masuk' | 'keluar' | 'arsip',
-                fileName: req.file.originalname,
+                fileName: safeFileName,
                 mimeType: req.file.mimetype,
                 buffer: req.file.buffer,
                 folderId,
@@ -167,7 +171,11 @@ router.post('/:suratType/:suratId/scan', authMiddleware, canWriteMiddleware(), s
             const entityType = toRecordEntityType(req.params.suratType as string);
             if (!entityType || Object.keys(req.query).length || (req.body != null
                 && (typeof req.body !== 'object' || Array.isArray(req.body) || Object.keys(req.body).length))) {
-                return res.status(400).json({ success: false, code: 'INVALID_SCAN_RECOVERY_REQUEST' });
+                return res.status(400).json({
+                    success: false,
+                    code: 'INVALID_SCAN_RECOVERY_REQUEST',
+                    message: 'Permintaan penjadwalan ulang pemindaian tidak valid.',
+                });
             }
             const access = await recordAccessService.check(req.user, entityType, req.params.suratId as string);
             if (!access.exists || !access.allowed) return res.status(404).json({ error: 'Record not found', message: 'Data tidak ditemukan.' });

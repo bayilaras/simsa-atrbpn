@@ -111,50 +111,68 @@ describe('DashboardService', () => {
     });
 
     describe('getRecentActivity', () => {
-        it('should return an array of recent activities', async () => {
-            const activities = [
-                { id: '1', type: 'surat_masuk', createdAt: new Date() },
-                { id: '2', type: 'surat_keluar', createdAt: new Date() },
-            ];
-            enqueue(activities); // masuk query
-            enqueue([]);         // keluar query
+        it('should return an array of recent activities sorted newest first', async () => {
+            const older = new Date('2026-03-01T08:00:00Z');
+            const newer = new Date('2026-03-02T09:00:00Z');
+            enqueue([{ id: '1', type: 'masuk', nomorSurat: 'SM-1', perihal: 'Masuk', createdAt: older }]);
+            enqueue([{ id: '2', type: 'keluar', nomorSurat: 'SK-2', perihal: 'Keluar', createdAt: newer }]);
 
             const result = await dashboardService.getRecentActivity();
-            expect(Array.isArray(result)).toBe(true);
+            expect(result).toHaveLength(2);
+            expect(result.map(item => item.id)).toEqual(['2', '1']);
+            expect(result[0]).toMatchObject({ id: '2', type: 'keluar', nomorSurat: 'SK-2' });
         });
 
-        it('should accept limit parameter', async () => {
-            enqueue([]);
-            enqueue([]);
+        it('should enforce limit parameter across merged masuk and keluar rows', async () => {
+            enqueue([
+                { id: 'm1', type: 'masuk', createdAt: new Date('2026-03-05T00:00:00Z') },
+                { id: 'm2', type: 'masuk', createdAt: new Date('2026-03-03T00:00:00Z') },
+            ]);
+            enqueue([
+                { id: 'k1', type: 'keluar', createdAt: new Date('2026-03-04T00:00:00Z') },
+            ]);
 
-            const result = await dashboardService.getRecentActivity(null, 5);
-            expect(Array.isArray(result)).toBe(true);
+            const result = await dashboardService.getRecentActivity(null, 2);
+            expect(result.map(item => item.id)).toEqual(['m1', 'k1']);
         });
 
-        it('should accept unitKerjaId filter', async () => {
-            enqueue([]);
+        it('should accept unitKerjaId filter and return scoped rows', async () => {
+            enqueue([{ id: 'm-unit', type: 'masuk', createdAt: new Date('2026-03-01T00:00:00Z') }]);
             enqueue([]);
 
             const result = await dashboardService.getRecentActivity('ditjen');
-            expect(Array.isArray(result)).toBe(true);
+            expect(result).toEqual([
+                expect.objectContaining({ id: 'm-unit', type: 'masuk' }),
+            ]);
         });
     });
 
     describe('getExpiringArchives', () => {
-        it('should return expiring archives array', async () => {
+        it('should return expiring archives with computed daysLeft', async () => {
             enqueue([
                 { id: 'arsip-1', tanggalKadaluarsa: '2090-06-01', retentionTriggerDate: '2089-06-01', legalHold: false },
             ]);
 
             const result = await dashboardService.getExpiringArchives();
-            expect(Array.isArray(result)).toBe(true);
+            expect(result).toHaveLength(1);
+            expect(result[0]).toMatchObject({ id: 'arsip-1' });
+            expect(result[0].tanggalKadaluarsa).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+            expect(typeof result[0].daysLeft).toBe('number');
+            expect(result[0].daysLeft).toBeGreaterThan(0);
         });
 
-        it('should accept daysAhead parameter', async () => {
-            enqueue([]);
+        it('should accept daysAhead parameter and cap output at 10 rows', async () => {
+            enqueue(Array.from({ length: 12 }, (_, idx) => ({
+                id: `arsip-${idx + 1}`,
+                tanggalKadaluarsa: '2090-06-01',
+                retentionTriggerDate: '2089-06-01',
+                legalHold: false,
+            })));
 
             const result = await dashboardService.getExpiringArchives(null, 90);
-            expect(Array.isArray(result)).toBe(true);
+            expect(result).toHaveLength(10);
+            expect(result[0].id).toBe('arsip-1');
+            expect(result[9].id).toBe('arsip-10');
         });
 
         it('should return empty array when no expiring archives', async () => {
@@ -177,32 +195,39 @@ describe('DashboardService', () => {
     });
 
     describe('getUnitKerjaComparison', () => {
-        it('should return comparison data', async () => {
-            // Mock unit kerja list + count queries
-            enqueue([
-                { id: 'ditjen', name: 'Ditjen PTPP' },
-                { id: 'sesditjen', name: 'Sesditjen' },
-            ]);
-            // Count queries for each unit kerja
-            enqueue([{ count: 10 }]); // ditjen masuk
-            enqueue([{ count: 5 }]);  // ditjen keluar
-            enqueue([{ count: 3 }]);  // ditjen arsip
-            enqueue([{ count: 8 }]);  // sesditjen masuk
-            enqueue([{ count: 4 }]);  // sesditjen keluar
-            enqueue([{ count: 2 }]);  // sesditjen arsip
-
+        it('fails closed to an empty array when allowRelatedUnits is false and unitKerjaId is missing', async () => {
             const result = await dashboardService.getUnitKerjaComparison();
-            expect(Array.isArray(result)).toBe(true);
+            expect(result).toEqual([]);
         });
 
-        it('should accept unitKerjaId filter', async () => {
-            enqueue([{ id: 'ditjen', name: 'Ditjen PTPP' }]);
-            enqueue([{ count: 10 }]);
-            enqueue([{ count: 5 }]);
-            enqueue([{ count: 3 }]);
+        it('should return aggregated comparison data for all units when allowRelatedUnits is true', async () => {
+            const units = [
+                { id: 'ditjen', name: 'Ditjen PTPP', parentId: null },
+                { id: 'sesditjen', name: 'Sesditjen', parentId: 'ditjen' },
+            ];
+            enqueue(units); // allUnits
+            enqueue(units); // unitNames
+            enqueue([{ unitId: 'ditjen', count: 10 }, { unitId: 'sesditjen', count: 8 }]); // masukCounts
+            enqueue([{ unitId: 'ditjen', count: 5 }, { unitId: 'sesditjen', count: 4 }]);  // keluarCounts
+            enqueue([{ unitId: 'ditjen', count: 3 }, { unitId: 'sesditjen', count: 2 }]);  // arsipCounts
 
-            const result = await dashboardService.getUnitKerjaComparison('ditjen');
-            expect(Array.isArray(result)).toBe(true);
+            const result = await dashboardService.getUnitKerjaComparison(null, 2026, null, true);
+            expect(result).toEqual([
+                { name: 'Ditjen PTPP', masuk: 10, keluar: 5, arsip: 3 },
+                { name: 'Sesditjen', masuk: 8, keluar: 4, arsip: 2 },
+            ]);
+        });
+
+        it('should return scoped comparison data for a single unitKerjaId', async () => {
+            enqueue([{ id: 'ditjen', name: 'Ditjen PTPP' }]);
+            enqueue([{ unitId: 'ditjen', count: 10 }]);
+            enqueue([{ unitId: 'ditjen', count: 5 }]);
+            enqueue([{ unitId: 'ditjen', count: 3 }]);
+
+            const result = await dashboardService.getUnitKerjaComparison('ditjen', 2026);
+            expect(result).toEqual([
+                { name: 'Ditjen PTPP', masuk: 10, keluar: 5, arsip: 3 },
+            ]);
         });
     });
 

@@ -3,6 +3,7 @@ import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { and, asc, eq } from 'drizzle-orm';
 import { db, pool } from '../config/database.js';
+import { assertObjectStorageAvailable, assertValidBlobStorageEnvironment } from '../config/blob-storage.js';
 import { fileAttachments } from '../db/schema/index.js';
 import auditLogService from '../services/audit-log.service.js';
 import blobStorageService from '../services/blob-storage.service.js';
@@ -130,6 +131,8 @@ export async function backfillLetterAttachmentScan(
 }
 
 async function main(): Promise<void> {
+    assertObjectStorageAvailable(process.env);
+    assertValidBlobStorageEnvironment({ ...process.env, NODE_ENV: 'production' }, { requireCallbackUrl: false });
     const apply = process.argv.includes('--apply');
     const result = await backfillLetterAttachmentScan(apply);
     log.info({ mode: apply ? 'apply' : 'dry-run', ...result }, 'Letter attachment scan backfill completed');

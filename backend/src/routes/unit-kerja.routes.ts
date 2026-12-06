@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { db } from '../config/database';
 import { unitKerja } from '../db/schema';
 import { authMiddleware, AuthRequest } from '../middlewares/auth.middleware';
+import { unitKerjaCache } from '../utils/memory-cache.js';
 
 const router = Router();
 
@@ -24,7 +25,10 @@ router.use(authMiddleware);
 // GET /api/unit-kerja - List all units
 router.get('/', async (req: AuthRequest, res, next) => {
     try {
-        const data = await db.select(UNIT_KERJA_COLUMNS).from(unitKerja);
+        const data = await unitKerjaCache.getOrLoad('public:all', () =>
+            db.select(UNIT_KERJA_COLUMNS).from(unitKerja),
+        );
+        res.setHeader('Cache-Control', 'private, max-age=60');
         res.json({ success: true, data });
     } catch (error) {
         next(error);

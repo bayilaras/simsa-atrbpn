@@ -78,16 +78,28 @@ async function checkEntityAccessMany(
         ['arsip', 'surat_masuk', 'surat_keluar'].includes(subject.entityType),
     );
 
+    const hasBatchCheck = typeof (recordAccessService as { checkOwnerBatch?: unknown }).checkOwnerBatch === 'function';
     const [dosirRows, recordResults] = await Promise.all([
         dosirService.getAccessMetadata(dosirIds, resolveRecordUnitScope(req)),
-        Promise.all(recordSubjects.map(async (subject) => ({
-            subject,
-            access: await recordAccessService.check(
+        hasBatchCheck
+            ? recordAccessService.checkOwnerBatch(
                 req.user,
-                subject.entityType as RecordEntityType,
-                subject.entityId,
-            ),
-        }))),
+                recordSubjects.map((subject) => ({
+                    entityType: subject.entityType as RecordEntityType,
+                    entityId: subject.entityId,
+                })),
+            ).then((batchMap) => recordSubjects.map((subject) => ({
+                subject,
+                access: batchMap.get(`${subject.entityType}:${subject.entityId}`) ?? inaccessibleResult(),
+            })))
+            : Promise.all(recordSubjects.map(async (subject) => ({
+                subject,
+                access: await recordAccessService.check(
+                    req.user,
+                    subject.entityType as RecordEntityType,
+                    subject.entityId,
+                ),
+            }))),
     ]);
 
     const results = new Map<string, RecordAccessResult>();
@@ -295,7 +307,7 @@ router.post('/', canWriteMiddleware(), async (req: AuthRequest, res: Response, n
         }, {
             userId,
             userEmail: req.user?.email,
-            ipAddress: (req.ip || req.get('x-forwarded-for') || '') as string,
+            ipAddress: (req.ip || '') as string,
         });
         res.status(201).json(result);
     } catch (error) {
@@ -347,7 +359,7 @@ router.delete('/:id', canWriteMiddleware(), async (req: AuthRequest, res: Respon
             {
                 userId: req.user?.id,
                 userEmail: req.user?.email,
-                ipAddress: (req.ip || req.get('x-forwarded-for') || '') as string,
+                ipAddress: (req.ip || '') as string,
             },
         );
         if (!cancelled) return res.status(404).json({ error: 'Tunjuk silang tidak ditemukan' });

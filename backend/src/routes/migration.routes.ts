@@ -9,6 +9,7 @@ import { PayloadTooLargeError, ValidationError } from '../utils/errors.js';
 import { importLimiter } from '../middlewares/rate-limiter.middleware.js';
 import { IMPORT_TIME_BUDGET_MS } from '../services/import-resume.js';
 import { IMPORT_FILE_LIMITS, decodeCsvText } from '../services/import-file-reader.js';
+import { boundedMulterLimits } from '../utils/upload-security.js';
 
 const router = Router();
 
@@ -37,6 +38,7 @@ function importOptions(req: AuthRequest) {
 const CSV_UPLOAD_LIMIT_BYTES = IMPORT_FILE_LIMITS.bytes;
 const CSV_MIME_TYPES = new Set([
     'text/csv',
+    'text/x-csv',
     'application/csv',
     'application/vnd.ms-excel',
     'text/plain',
@@ -44,7 +46,7 @@ const CSV_MIME_TYPES = new Set([
 ]);
 const upload = multer({
     storage: multer.memoryStorage(),
-    limits: { fileSize: CSV_UPLOAD_LIMIT_BYTES, files: 1 },
+    limits: boundedMulterLimits({ fileSize: CSV_UPLOAD_LIMIT_BYTES, files: 1, fields: 6, fieldSize: 4 * 1024 }),
     fileFilter: (_req, file, callback) => {
         const hasCsvExtension = file.originalname.toLowerCase().endsWith('.csv');
         if (!hasCsvExtension || !CSV_MIME_TYPES.has(file.mimetype.toLowerCase())) {
@@ -247,6 +249,7 @@ router.post('/arsip',
                     userId: req.user?.id,
                     userEmail: req.user?.email,
                     ipAddress: req.ip,
+                    role: req.user?.role,
                 },
                 importOptions(req),
             );

@@ -1,5 +1,6 @@
 import { Request, Response, NextFunction } from 'express';
 import { createLogger } from '../utils/logger';
+import { publicErrorResponse, publicErrorStatus } from '../utils/public-error.js';
 import { resolveEffectiveUnitKerjaId } from '../utils/resolve-unit-kerja.js';
 import type { Role } from '../config/permissions.js';
 import { forwardSessionCookies, verifyRequestIdentity } from '../services/request-identity.service.js';
@@ -33,7 +34,16 @@ export async function authMiddleware(
             return res.status(401).json({ error: 'Unauthorized: No valid session' });
         }
 
-        const user = await findProvisionedIdentityUser(identity);
+        const user = identity.fromLiveDatabase && typeof identity.email === 'string'
+            ? {
+                id: identity.subject,
+                email: identity.email,
+                name: identity.name ?? null,
+                role: identity.role,
+                unitKerjaId: identity.unitKerjaId,
+                isActive: identity.isActive,
+            }
+            : await findProvisionedIdentityUser(identity);
 
         if (!user) {
             return res.status(401).json({ error: 'Unauthorized: User not found' });
@@ -81,6 +91,12 @@ export async function authMiddleware(
         next();
     } catch (error) {
         log.error({ err: error }, 'Auth middleware error');
-        res.status(500).json({ error: 'Internal server error', message: 'Terjadi kesalahan pada server.' });
+        if (publicErrorStatus(error) === 503) {
+            return res.status(503).json(publicErrorResponse(error, res.locals?.requestId));
+        }
+        res.status(500).json({
+            error: 'Internal server error',
+            message: 'Terjadi kesalahan pada server.',
+        });
     }
 }

@@ -47,16 +47,23 @@ vi.mock('../middlewares/auth.middleware.js', () => ({
 
 vi.mock('../middlewares/role.middleware.js', () => ({
     canWriteMiddleware: () => (_req: any, _res: any, next: any) => next(),
+    permissionMiddleware: () => (_req: any, _res: any, next: any) => next(),
 }));
 
 vi.mock('../middlewares/validate.middleware.js', () => ({
     validateBody: () => (_req: any, _res: any, next: any) => next(),
+    validateQuery: () => (_req: any, _res: any, next: any) => next(),
     uuidParamValidator: (_req: any, _res: any, next: any) => next(),
 }));
 
 vi.mock('../middlewares/rate-limiter.middleware.js', () => ({
+    exportLimiter: (_req: any, _res: any, next: any) => next(),
     sensitiveLimiter: (_req: any, _res: any, next: any) => next(),
     uploadLimiter: (_req: any, _res: any, next: any) => next(),
+}));
+
+vi.mock('../services/export-audit.js', () => ({
+    auditExport: vi.fn().mockResolvedValue(undefined),
 }));
 
 vi.mock('../services/penyusutan.service.js', () => ({
@@ -131,9 +138,11 @@ describe('penyusutan batch unit scoping', () => {
         );
         expect(mocks.service.removeItems).toHaveBeenCalledWith(
             'batch-1', ['arsip-1'], 'unit-a', ['biasa'], auditContext,
+            expect.objectContaining({ id: 'user-1', role: 'staff', unitKerjaId: 'unit-a' }),
         );
         expect(mocks.service.deleteBatch).toHaveBeenCalledWith(
             'batch-1', 'unit-a', ['biasa'], auditContext,
+            expect.objectContaining({ id: 'user-1', role: 'staff', unitKerjaId: 'unit-a' }),
         );
     });
 

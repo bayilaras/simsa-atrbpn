@@ -21,11 +21,21 @@ import {
 } from './client-blob-upload.service.js';
 import { requireImmutableObjectGeneration } from '../storage/locator.js';
 import { inspectBitstream } from './bitstream-integrity.js';
-import { ARCHIVE_UPLOAD_MAX_BYTES, assertPdfUpload } from '../config/archive-upload.js';
+import {
+    ARCHIVE_UPLOAD_MAX_BYTES,
+    assertExecutionEvidenceUpload,
+    assertPdfUpload,
+} from '../config/archive-upload.js';
 
 export const ATTACHMENT_PREFLIGHT_MAX_BYTES = ARCHIVE_UPLOAD_MAX_BYTES;
 export const ATTACHMENT_PREFLIGHT_TIMEOUT_MS = 30_000;
 export const ATTACHMENT_FINALIZATION_MARGIN_MS = 5_000;
+
+export interface StagedUntrustedBlobUpload {
+    url: string;
+    objectGeneration: string | null;
+    sha256: string;
+}
 
 export interface CreateAttachmentData {
     suratId: string;
@@ -35,6 +45,8 @@ export interface CreateAttachmentData {
     buffer: Buffer;
     folderId?: string;
     uploadedById?: string;
+    allowEvidenceImages?: boolean;
+    stagedUpload?: StagedUntrustedBlobUpload;
 }
 
 export interface RegisterExistingAttachmentData {
@@ -65,7 +77,8 @@ export interface PreparedExistingAttachmentData {
 
 export interface PrepareExistingAttachmentOptions {
     clientBlobClaim?: ClaimClientBlobUpload;
-    expectedPurpose?: Extract<ClientBlobPurpose, 'surat_masuk' | 'surat_keluar'>;
+    expectedPurpose?: Extract<ClientBlobPurpose, 'surat_masuk' | 'surat_keluar' | 'arsip'>;
+    allowEvidenceImages?: boolean;
     maxBytes?: number;
     timeoutMs?: number;
     now?: Date;
@@ -84,6 +97,13 @@ function mapSuratTypeToEntityType(suratType: 'masuk' | 'keluar' | 'arsip'): stri
         arsip: 'arsip',
     };
     return mapping[suratType] || suratType;
+}
+
+export interface StoredIntegrityInspection {
+    attachment: FileAttachment;
+    expectedHash: string;
+    actualHash: string;
+    matches: boolean;
 }
 
 export class FileAttachmentService {
@@ -123,7 +143,7 @@ export class FileAttachmentService {
                 throw new PayloadTooLargeError('Lampiran melebihi batas 10 MiB.');
             }
             objectGeneration = requireImmutableObjectGeneration(locator, data.objectGeneration);
-            prefix = Buffer.from(data.buffer.subarray(0, 5));
+            prefix = Buffer.from(data.buffer.subarray(0, 8));
             digest.update(data.buffer);
         } else {
             const claim = options.clientBlobClaim;
@@ -189,7 +209,7 @@ export class FileAttachmentService {
                                 download.stream.destroy();
                                 throw new PayloadTooLargeError('Lampiran melebihi batas 10 MiB.');
                             }
-                            if (prefix.length < 5) prefix = Buffer.concat([prefix, bytes.subarray(0, 5 - prefix.length)]);
+                            if (prefix.length < 8) prefix = Buffer.concat([prefix, bytes.subarray(0, 8 - prefix.length)]);
                             digest.update(bytes);
                         }
                     })(),
@@ -206,7 +226,11 @@ export class FileAttachmentService {
             }
         }
 
-        assertPdfUpload(data.fileName, mimeType, sizeBytes, prefix);
+        if (options.allowEvidenceImages) {
+            assertExecutionEvidenceUpload(data.fileName, mimeType, sizeBytes, prefix);
+        } else {
+            assertPdfUpload(data.fileName, mimeType, sizeBytes, prefix);
+        }
         return {
             fileName: data.fileName,
             locator,
@@ -241,15 +265,17 @@ export class FileAttachmentService {
         return attachment;
     }
 
-    // Upload file and create attachment record
-    async create(
-        data: CreateAttachmentData,
-        auditContext: CriticalAuditContext,
-        executor?: Pick<typeof db, 'insert'>,
-    ): Promise<FileAttachment & { hash: string | null }> {
-        assertPdfUpload(data.fileName, data.mimeType, data.buffer.length, data.buffer);
-
-        // Server-received bytes stay quarantined until a clean scan is recorded.
+    async stageUntrustedUpload(data: {
+        fileName: string;
+        mimeType: string;
+        buffer: Buffer;
+        allowEvidenceImages?: boolean;
+    }): Promise<StagedUntrustedBlobUpload> {
+        if (data.allowEvidenceImages) {
+            assertExecutionEvidenceUpload(data.fileName, data.mimeType, data.buffer.length, data.buffer);
+        } else {
+            assertPdfUpload(data.fileName, data.mimeType, data.buffer.length, data.buffer);
+        }
         const blobFile = await blobStorageService.uploadUntrustedFile({
             fileName: data.fileName,
             mimeType: data.mimeType,
@@ -259,9 +285,25 @@ export class FileAttachmentService {
             blobFile.url,
             blobFile.generation,
         );
+        const sha256 = crypto.createHash('sha256').update(data.buffer).digest('hex');
+        return { url: blobFile.url, objectGeneration, sha256 };
+    }
+
+    // Upload file and create attachment record
+    async create(
+        data: CreateAttachmentData,
+        auditContext: CriticalAuditContext,
+        executor?: Pick<typeof db, 'insert'>,
+    ): Promise<FileAttachment & { hash: string | null }> {
+        const staged = data.stagedUpload ?? await this.stageUntrustedUpload({
+            fileName: data.fileName,
+            mimeType: data.mimeType,
+            buffer: data.buffer,
+            allowEvidenceImages: data.allowEvidenceImages,
+        });
 
         try {
-            const hash = crypto.createHash('sha256').update(data.buffer).digest('hex');
+            const hash = staged.sha256;
             const persist = async (tx: Pick<typeof db, 'insert'>) => {
                 const [attachment] = await tx
                     .insert(fileAttachments)
@@ -271,8 +313,8 @@ export class FileAttachmentService {
                         fileName: data.fileName,
                         mimeType: data.mimeType,
                         sizeBytes: data.buffer.length,
-                        fileUrl: blobFile.url,
-                        objectGeneration,
+                        fileUrl: staged.url,
+                        objectGeneration: staged.objectGeneration,
                         sha256: hash,
                         storageAccess: 'private',
                         uploadedBy: data.uploadedById || null,
@@ -304,11 +346,11 @@ export class FileAttachmentService {
             };
             return executor ? await persist(executor) : await db.transaction(persist);
         } catch (error) {
-            await deleteRequestCreatedBlob(blobFile.url, {
+            await deleteRequestCreatedBlob(staged.url, {
                 operation: 'file_attachment_create',
                 entityType: data.suratType,
                 entityId: data.suratId,
-            }, objectGeneration);
+            }, staged.objectGeneration);
             throw error;
         }
     }
@@ -338,15 +380,12 @@ export class FileAttachmentService {
         return result || null;
     }
 
-    // Re-read the controlled bitstream and compare it with the immutable
-    // baseline captured at ingest. This is used before verification and can be
-    // scheduled periodically by an operations job.
-    async verifyIntegrity(id: string, executor: Pick<typeof db, 'select' | 'update'> = db): Promise<{
-        attachment: FileAttachment;
-        expectedHash: string;
-        actualHash: string;
-        matches: boolean;
-    } | null> {
+    // Inspect a stored bitstream outside of any row-locking transaction so
+    // remote object downloads never hold pooled DB connections or FOR UPDATE locks.
+    async inspectStoredIntegrity(
+        id: string,
+        executor: Pick<typeof db, 'select'> = db,
+    ): Promise<StoredIntegrityInspection | null> {
         const [attachment] = await executor
             .select()
             .from(fileAttachments)
@@ -362,6 +401,21 @@ export class FileAttachmentService {
             (url, options) => blobStorageService.downloadFile(url, options),
         );
 
+        return {
+            attachment,
+            expectedHash: attachment.sha256,
+            actualHash,
+            matches,
+        };
+    }
+
+    // Commit a pre-inspected bitstream result inside a short transaction using
+    // optimistic baseline predicates so concurrent changes fail closed with 409.
+    async commitVerifiedIntegrity(
+        inspection: StoredIntegrityInspection,
+        executor: Pick<typeof db, 'update'> = db,
+    ): Promise<StoredIntegrityInspection> {
+        const { attachment, expectedHash, actualHash, matches } = inspection;
         const [updated] = await executor
             .update(fileAttachments)
             .set({
@@ -369,8 +423,8 @@ export class FileAttachmentService {
                 lastFixityCheckAt: new Date(),
             })
             .where(and(
-                eq(fileAttachments.id, id),
-                eq(fileAttachments.sha256, attachment.sha256),
+                eq(fileAttachments.id, attachment.id),
+                eq(fileAttachments.sha256, expectedHash),
                 eq(fileAttachments.sizeBytes, attachment.sizeBytes!),
                 eq(fileAttachments.storageAccess, attachment.storageAccess),
                 eq(fileAttachments.integrityStatus, attachment.integrityStatus),
@@ -385,10 +439,19 @@ export class FileAttachmentService {
 
         return {
             attachment: updated,
-            expectedHash: attachment.sha256,
+            expectedHash,
             actualHash,
             matches,
         };
+    }
+
+    // Re-read the controlled bitstream and compare it with the immutable
+    // baseline captured at ingest. This is used before verification and can be
+    // scheduled periodically by an operations job.
+    async verifyIntegrity(id: string, executor: Pick<typeof db, 'select' | 'update'> = db): Promise<StoredIntegrityInspection | null> {
+        const inspection = await this.inspectStoredIntegrity(id, executor);
+        if (!inspection) return null;
+        return this.commitVerifiedIntegrity(inspection, executor);
     }
 
     // Delete attachment and its private Blob object. driveFileId is retained

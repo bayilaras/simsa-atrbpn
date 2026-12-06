@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { arsipVitalService } from '../services/arsip-vital.service';
 import { authMiddleware, AuthRequest } from '../middlewares/auth.middleware';
-import { canReadMiddleware, canWriteMiddleware } from '../middlewares/role.middleware';
+import { canWriteMiddleware, permissionMiddleware } from '../middlewares/role.middleware';
 import { validateBody, validateQuery, uuidParamValidator } from '../middlewares/validate.middleware';
 import { createArsipVitalSchema, updateArsipVitalSchema } from '../validators/schemas';
 
@@ -16,6 +16,7 @@ import type { CriticalAuditContext } from '../services/audit-log.service.js';
 import { auditExport } from '../services/export-audit';
 import { daftarQuerySchema } from '../validators/daftar-query.schemas.js';
 import { exportLimiter } from '../middlewares/rate-limiter.middleware';
+import { contentDisposition } from '../utils/content-disposition.js';
 
 const router = Router();
 
@@ -31,7 +32,7 @@ function criticalAuditContext(req: AuthRequest): CriticalAuditContext {
 router.use(authMiddleware);
 
 // Print Daftar Arsip Vital (a PDF export of up to 1,000 rows, rate-limited like /api/export)
-router.get('/print/daftar', exportLimiter, canReadMiddleware(), async (req: AuthRequest, res, next) => {
+router.get('/print/daftar', exportLimiter, permissionMiddleware('arsip_vital', 'export'), async (req: AuthRequest, res, next) => {
     try {
         const unitKerjaId = resolveUnitKerjaId(req) || req.user?.unitKerjaId;
         if (!unitKerjaId) return res.status(400).json({ error: 'Unit Kerja ID required', message: 'Pilih unit kerja terlebih dahulu.' });
@@ -58,7 +59,7 @@ router.get('/print/daftar', exportLimiter, canReadMiddleware(), async (req: Auth
         });
 
         res.setHeader('Content-Type', 'application/pdf');
-        res.setHeader('Content-Disposition', `inline; filename="daftar-arsip-vital-${unitKerjaId}.pdf"`);
+        res.setHeader('Content-Disposition', contentDisposition('inline', `daftar-arsip-vital-${unitKerjaId}.pdf`, 'daftar-arsip-vital.pdf'));
         res.send(pdfBuffer);
     } catch (error) {
         next(error);
@@ -140,11 +141,24 @@ router.get('/due-review', validateQuery(daftarQuerySchema), async (req: AuthRequ
 router.get('/:id', async (req: AuthRequest, res, next) => {
     try {
         const { id } = req.params;
-        const result = await arsipVitalService.findById(
+        const unitScope = resolveRecordUnitScope(req);
+        let result = await arsipVitalService.findById(
             id as string,
-            resolveRecordUnitScope(req),
+            unitScope,
             allowedSecurityClassifications(req.user),
         );
+        if (!result && req.user?.id && unitScope !== '') {
+            const candidate = await arsipVitalService.findById(id as string, unitScope, null);
+            if (candidate?.arsipId) {
+                const grantAccess = await recordAccessService.check(req.user, 'arsip', candidate.arsipId);
+                if (grantAccess.exists && grantAccess.allowed) result = candidate;
+            }
+        } else if (result?.arsipId) {
+            const access = await recordAccessService.check(req.user, 'arsip', result.arsipId);
+            if (!access.exists || !access.allowed) {
+                return res.status(404).json({ error: 'Arsip vital not found', message: 'Arsip vital tidak ditemukan.' });
+            }
+        }
 
         if (!result) {
             return res.status(404).json({ error: 'Arsip vital not found', message: 'Arsip vital tidak ditemukan.' });
@@ -200,7 +214,7 @@ router.put('/:id',
             const existing = await arsipVitalService.findById(
                 id as string,
                 unitScope,
-                allowedSecurityClassifications(req.user),
+                null,
             );
 
             if (!existing || !(await canManageParentArchive(req, existing.arsipId))) {

@@ -29,6 +29,7 @@ import {
     type ListRegulatoryRuleSetsQuery,
     type RegulatoryInstrumentType,
 } from '../validators/regulatory-rule-set.schemas';
+import { boundedMulterLimits } from '../utils/upload-security.js';
 
 const router = Router();
 const superAdminOnly = roleMiddleware(['super_admin']);
@@ -38,7 +39,7 @@ const sourceDocumentUpload = multer({
     storage: multer.memoryStorage(),
     // Large PDFs use the rule-set-bound direct private Blob path. Keeping this
     // fallback below Vercel's request-body limit avoids a misleading 50 MB API.
-    limits: { fileSize: 4 * 1024 * 1024, files: 1 },
+    limits: boundedMulterLimits({ fileSize: 4 * 1024 * 1024, files: 1, fields: 4, fieldSize: 4 * 1024 }),
     fileFilter: (_req, file, callback) => {
         if (file.mimetype !== 'application/pdf' || !file.originalname.toLowerCase().endsWith('.pdf')) {
             callback(new multer.MulterError('LIMIT_UNEXPECTED_FILE', file.fieldname));
@@ -115,39 +116,76 @@ router.get(
     '/:id/source-document',
     governanceReader,
     async (req: AuthRequest, res: Response, next) => {
+        const controller = new AbortController();
+        const streamTimer = setTimeout(() => {
+            controller.abort(new Error('Regulatory source stream timed out'));
+        }, 60_000);
+        streamTimer.unref?.();
+        let stream: NodeJS.ReadableStream | undefined;
+        let streaming = false;
+        const cleanup = () => {
+            clearTimeout(streamTimer);
+            res.off('close', disconnected);
+            res.off('finish', cleanup);
+        };
+        const disconnected = () => {
+            if (!res.writableFinished) {
+                controller.abort();
+                if (stream && !(stream as any).destroyed && typeof (stream as any).destroy === 'function') {
+                    (stream as any).destroy();
+                }
+            }
+            cleanup();
+        };
+        res.once('close', disconnected);
+        res.once('finish', cleanup);
         try {
             const download = req.query.download === '1';
             const source = await regulatoryRuleSetService.getSourceDocumentStream(
                 req.params.id as string,
+                { abortSignal: controller.signal },
             );
-            try {
-                await auditLogService.logActionOrThrow({
-                    userId: req.user?.id,
-                    userEmail: req.user?.email,
-                    action: download ? 'download' : 'view',
-                    entityType: 'regulatory_rule_set',
-                    entityId: req.params.id as string,
-                    changes: { after: { evidence: 'source_document' } },
-                    ipAddress: ipAddress(req),
-                });
-            } catch (error) {
-                source.stream.destroy();
-                throw error;
+            stream = source.stream;
+            if (controller.signal.aborted || res.destroyed || res.writableEnded) {
+                if (!(source.stream as any).destroyed) source.stream.destroy();
+                return;
+            }
+            await auditLogService.logActionOrThrow({
+                userId: req.user?.id,
+                userEmail: req.user?.email,
+                action: download ? 'download' : 'view',
+                entityType: 'regulatory_rule_set',
+                entityId: req.params.id as string,
+                changes: { after: { evidence: 'source_document' } },
+                ipAddress: ipAddress(req),
+            });
+            if (controller.signal.aborted || res.destroyed || res.writableEnded) {
+                if (!(source.stream as any).destroyed) source.stream.destroy();
+                return;
             }
 
             res.setHeader('Content-Type', 'application/pdf');
             res.setHeader('Content-Length', String(source.sizeBytes));
             res.setHeader('Content-Disposition', contentDisposition(download ? 'attachment' : 'inline', source.fileName, 'sumber-regulasi.pdf'));
+            res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
             res.setHeader('Cache-Control', 'private, no-store, max-age=0');
             res.setHeader('Pragma', 'no-cache');
             res.setHeader('X-Content-Type-Options', 'nosniff');
             source.stream.on('error', (error: Error) => {
+                if (controller.signal.aborted || res.destroyed || res.writableEnded) return;
                 if (!res.headersSent) next(error);
-                else res.destroy(error);
+                else res.destroy();
             });
+            streaming = true;
             source.stream.pipe(res);
         } catch (error) {
+            if (stream && !(stream as any).destroyed && typeof (stream as any).destroy === 'function') {
+                (stream as any).destroy();
+            }
+            if (controller.signal.aborted || res.destroyed || res.writableEnded) return;
             next(error);
+        } finally {
+            if (!streaming) cleanup();
         }
     },
 );

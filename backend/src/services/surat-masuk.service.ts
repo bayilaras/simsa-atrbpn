@@ -36,6 +36,7 @@ import { afterSuratMasukInsert, afterSuratMasukMutation, guardSuratMasukMutation
 import type { DisposisiRoutingInput } from '../validators/schemas.js';
 import type { RecordUser } from './record-access.service.js';
 import { klasifikasiInSql, sifatKunciSql } from './access/visibility-spec.js';
+import { SURAT_MASUK_KOLOM_DAFTAR, ARSIP_KOLOM_DAFTAR } from './access/kolom-rekaman.js';
 import { disposisiKeUnitSql, disposisiLabelSql } from './disposisi-filter.js';
 import { urutanDaftarSuratSql } from './urutan-daftar-surat.js';
 import type { AcuanTanggalSuratMasuk, UrutanDaftarSurat } from './urutan-daftar-surat.constants.js';
@@ -151,26 +152,28 @@ export class SuratMasukService {
             );
         }
 
-        // Get total count - safely handle empty result
-        const countResult = await db
-            .select({ count: sql<number>`count(*)::int` })
-            .from(suratMasuk)
-            .where(and(...conditions));
+        // Get total count and data concurrently; proyeksi daftar membuang kolom isi.
+        const whereClause = and(...conditions);
+        const [countResult, data] = await Promise.all([
+            db
+                .select({ count: sql<number>`count(*)::int` })
+                .from(suratMasuk)
+                .where(whereClause),
+            db
+                .select({
+                    ...SURAT_MASUK_KOLOM_DAFTAR,
+                    hasFile: sql<boolean>`(${suratMasuk.filePath} IS NOT NULL AND btrim(${suratMasuk.filePath}) <> '')`,
+                    // Rujukan baris luar ditulis lengkap: kolom di sql pilihan satu tabel ditulis Drizzle tanpa nama tabel.
+                    unitKerjaNama: sql<string | null>`(SELECT uk.name FROM unit_kerja uk WHERE uk.id = surat_masuk.unit_kerja_id)`,
+                })
+                .from(suratMasuk)
+                .where(whereClause)
+                .orderBy(...urutanDaftarSuratSql(suratMasuk, urutan))
+                .limit(limit)
+                .offset(offset),
+        ]);
 
         const count = countResult?.[0]?.count ?? 0;
-
-        // Get data; nama unit pemilik untuk kolom Unit Kerja pada tampilan semua unit.
-        const data = await db
-            .select({
-                ...kolomBacaSuratMasuk(),
-                // Rujukan baris luar ditulis lengkap: kolom di sql pilihan satu tabel ditulis Drizzle tanpa nama tabel.
-                unitKerjaNama: sql<string | null>`(SELECT uk.name FROM unit_kerja uk WHERE uk.id = surat_masuk.unit_kerja_id)`,
-            })
-            .from(suratMasuk)
-            .where(and(...conditions))
-            .orderBy(...urutanDaftarSuratSql(suratMasuk, urutan))
-            .limit(limit)
-            .offset(offset);
 
         return {
             data: await hydrateSuratRuleSelections(db, data || [], 'masuk'),
@@ -305,8 +308,16 @@ export class SuratMasukService {
                 const ruleSelection = await prepareSuratRuleSelection(tx, 'masuk', data);
                 const [inserted] = await tx
                     .insert(suratMasuk)
-                    // 0055: hanya impor yang mengisi penanda; formulir selalu NULL, apa pun isi input.
-                    .values({ ...data, ...ruleSelection, nomorSurat, noUrut, tahun, diimporAt: importOptions ? sql`now()` : null })
+                    // 0055 & §8: hanya impor yang mengisi penanda dan status lampau; formulir selalu memulai dari belum_dibalas.
+                    .values({
+                        ...data,
+                        ...ruleSelection,
+                        status: importOptions ? (data.status ?? 'belum_dibalas') : 'belum_dibalas',
+                        nomorSurat,
+                        noUrut,
+                        tahun,
+                        diimporAt: importOptions ? sql`now()` : null,
+                    })
                     .returning();
 
                 if (clientBlobClaim) {
@@ -646,7 +657,8 @@ export class SuratMasukService {
                 eq(suratKeluar.unitKerjaId, unitKerjaId),
                 or(eq(suratKeluar.isDeleted, false), isNull(suratKeluar.isDeleted))!  // Exclude soft-deleted records (NULL-safe)
             ))
-            .orderBy(desc(suratKeluar.createdAt));
+            .orderBy(desc(suratKeluar.createdAt))
+            .limit(200);
 
         return balasan;
     }
@@ -672,7 +684,8 @@ export class SuratMasukService {
                 eq(suratMasuk.status, 'belum_dibalas'),
                 or(eq(suratMasuk.isDeleted, false), isNull(suratMasuk.isDeleted))!  // Exclude soft-deleted records (NULL-safe)
             ))
-            .orderBy(desc(suratMasuk.tanggalSurat));
+            .orderBy(desc(suratMasuk.tanggalSurat))
+            .limit(200);
 
         return pending;
     }
@@ -682,19 +695,20 @@ export class SuratMasukService {
         const surat = await this.findById(id, unitScope);
         if (!surat) return null;
 
-        const balasan = await this.getBalasan(id, surat.unitKerjaId);
-
-        // Check if this surat is archived
         const { arsip } = await import('../db/schema');
-        const [arsipEntry] = await db
-            .select()
-            .from(arsip)
-            .where(and(
-                eq(arsip.sourceSuratId, id),
-                eq(arsip.jenisArsip, 'masuk'),
-                eq(arsip.unitKerjaId, surat.unitKerjaId)
-            ))
-            .limit(1);
+        const [balasan, arsipRows] = await Promise.all([
+            this.getBalasan(id, surat.unitKerjaId),
+            db
+                .select(ARSIP_KOLOM_DAFTAR)
+                .from(arsip)
+                .where(and(
+                    eq(arsip.sourceSuratId, id),
+                    eq(arsip.jenisArsip, 'masuk'),
+                    eq(arsip.unitKerjaId, surat.unitKerjaId),
+                ))
+                .limit(1),
+        ]);
+        const [arsipEntry] = arsipRows;
 
         return {
             ...surat,

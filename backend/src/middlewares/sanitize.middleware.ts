@@ -410,6 +410,10 @@ export function sanitizeSatuBaris(value: string): string {
     return sanitizeText(value, collapseWhitespace);
 }
 
+export function sanitizeMultiBaris(value: string): string {
+    return sanitizeText(value, normalizeMultiline);
+}
+
 /**
  * Nesting no form or import sends (rule-set imports are about five levels
  * deep). JSON.parse accepts far deeper input, and the recursion below would
@@ -436,6 +440,9 @@ function sanitizeValue(value: any, key?: string, depth = 0): any {
     if (depth >= MAX_DEPTH && value !== null && typeof value === 'object') throw new TooDeepError();
 
     if (Array.isArray(value)) {
+        if (value.length > 10_000 || (value.length > 100 && Object.keys(value).length !== value.length)) {
+            throw new TooDeepError();
+        }
         return value.map((item) => sanitizeValue(item, undefined, depth + 1));
     }
 
@@ -457,10 +464,25 @@ function sanitizeBody(value: unknown): unknown {
     }
 }
 
+function isSignedBlobProtocolRequest(req: Request): boolean {
+    if (req.method !== 'POST') return false;
+    const rawPath = (req.originalUrl || req.path || '').split('?')[0];
+    return rawPath === '/api/client-upload'
+        || rawPath === '/api/client-upload/'
+        || rawPath === '/client-upload'
+        || rawPath === '/client-upload/';
+}
+
 /**
  * Express middleware to sanitize request body
  */
 export function sanitizeInput(req: Request, res: Response, next: NextFunction): void {
+    // Preserve exact @vercel/blob token & signed webhook payloads so HMAC
+    // verification and pathname binding never mismatch wire bytes.
+    if (isSignedBlobProtocolRequest(req)) {
+        next();
+        return;
+    }
     try {
         if (req.body && typeof req.body === 'object') {
             req.body = sanitizeBody(req.body);

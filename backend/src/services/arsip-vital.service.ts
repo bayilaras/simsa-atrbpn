@@ -196,6 +196,20 @@ class ArsipVitalService {
 
     private async createOnce(data: NewArsipVital, auditContext: CriticalAuditContext) {
         return await db.transaction(async (tx: any) => {
+            if (typeof tx?.execute === 'function') {
+                const rawParent = await tx.execute(sql`
+                    SELECT id, disposal_status, disposal_batch_id
+                      FROM arsip
+                     WHERE id = ${data.arsipId}
+                     LIMIT 1
+                       FOR UPDATE
+                `);
+                const parentRows = Array.isArray(rawParent) ? rawParent : (rawParent?.rows ?? []);
+                const parentArchive = parentRows[0] as { disposal_status?: string | null; disposal_batch_id?: string | null } | undefined;
+                if (parentArchive && (parentArchive.disposal_status === 'executed' || parentArchive.disposal_batch_id)) {
+                    throw new ConflictError('Arsip yang sedang atau telah disusutkan tidak dapat ditetapkan sebagai arsip vital.');
+                }
+            }
             const [sudahAda] = await tx.select({ id: arsipVital.id }).from(arsipVital)
                 .where(eq(arsipVital.arsipId, data.arsipId)).limit(1);
             if (sudahAda) throw new ConflictError(PESAN_SUDAH_VITAL);
@@ -398,7 +412,8 @@ class ArsipVitalService {
                     archiveSecurityCondition(securityClassifications),
                 )
             )
-            .orderBy(arsipVital.tanggalReviewSelanjutnya);
+            .orderBy(arsipVital.tanggalReviewSelanjutnya)
+            .limit(500);
 
         return results;
     }

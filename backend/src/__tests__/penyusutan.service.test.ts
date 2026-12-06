@@ -840,6 +840,26 @@ describe('PenyusutanService', () => {
             expect(result).toEqual([]);
         });
 
+        it('should return verified active archives as alih_media candidates without requiring expired JRA duration', async () => {
+            enqueue([
+                {
+                    id: 'active-media-candidate', disposalStatus: 'active', disposalBatchId: null, legalHold: false,
+                    retentionTriggerDate: '2026-01-01', retensiAktif: '5 tahun', retensiInaktif: '-',
+                    calculationMode: 'manual', dispositionCode: 'manual_review', hasilAkhir: 'Dinilai Kembali',
+                    ...validJraProvenance,
+                },
+                {
+                    id: 'already-batched', disposalStatus: 'active', disposalBatchId: 'batch-existing', legalHold: false,
+                    retentionTriggerDate: '2026-01-01', retensiAktif: '5 tahun', retensiInaktif: '-',
+                    ...validJraProvenance,
+                },
+            ]);
+
+            const result = await penyusutanService.getCandidates('u1', 'alih_media');
+
+            expect(result.map(item => item.id)).toEqual(['active-media-candidate']);
+        });
+
         it('should reject duplicate archive IDs before touching a draft batch', async () => {
             await expect(penyusutanService.addItems('p1', ['a1', 'a1'], 'u1'))
                 .rejects.toThrow(/ID duplikat/i);

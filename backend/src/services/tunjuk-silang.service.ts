@@ -261,74 +261,75 @@ class TunjukSilangService {
         const labels = new Map<string, CrossReferenceEntityLabel>();
 
         const suratMasukIds = idsOf('surat_masuk');
-        if (suratMasukIds.length > 0) {
-            const rows = await db
-                .select({
-                    id: suratMasuk.id,
-                    nomor: suratMasuk.nomorSurat,
-                    judul: suratMasuk.perihal,
-                    jenis: suratMasuk.jenisSurat,
-                })
-                .from(suratMasuk)
-                .where(inArray(suratMasuk.id, suratMasukIds));
-            for (const row of rows) {
-                labels.set(crossReferenceEntityKey('surat_masuk', row.id), {
-                    nomor: row.nomor, judul: row.judul, jenis: row.jenis,
-                });
-            }
-        }
-
         const suratKeluarIds = idsOf('surat_keluar');
-        if (suratKeluarIds.length > 0) {
-            const rows = await db
-                .select({
-                    id: suratKeluar.id,
-                    nomor: suratKeluar.nomorSurat,
-                    judul: suratKeluar.perihal,
-                    jenis: suratKeluar.naskahDinas,
-                })
-                .from(suratKeluar)
-                .where(inArray(suratKeluar.id, suratKeluarIds));
-            for (const row of rows) {
-                labels.set(crossReferenceEntityKey('surat_keluar', row.id), {
-                    nomor: row.nomor, judul: row.judul, jenis: row.jenis,
-                });
-            }
-        }
-
         const arsipIds = idsOf('arsip');
-        if (arsipIds.length > 0) {
-            const rows = await db
-                .select({
-                    id: arsip.id,
-                    nomorBerkas: arsip.nomorBerkas,
-                    nomorSuratOriginal: arsip.nomorSuratOriginal,
-                    uraianBerkas: arsip.uraianBerkas,
-                    perihalOriginal: arsip.perihalOriginal,
-                    jenisArsip: arsip.jenisArsip,
-                })
-                .from(arsip)
-                .where(inArray(arsip.id, arsipIds));
-            for (const row of rows) {
-                labels.set(crossReferenceEntityKey('arsip', row.id), {
-                    nomor: row.nomorBerkas || row.nomorSuratOriginal || null,
-                    judul: row.uraianBerkas || row.perihalOriginal || null,
-                    jenis: row.jenisArsip,
-                });
-            }
-        }
-
         const dosirIds = idsOf('dosir');
-        if (dosirIds.length > 0) {
-            const rows = await db
-                .select({ id: dosir.id, nomor: dosir.kode, judul: dosir.judul, jenis: dosir.kategori })
-                .from(dosir)
-                .where(inArray(dosir.id, dosirIds));
-            for (const row of rows) {
-                labels.set(crossReferenceEntityKey('dosir', row.id), {
-                    nomor: row.nomor, judul: row.judul, jenis: row.jenis,
-                });
-            }
+
+        const [smRows, skRows, arsipRows, dosirRows] = await Promise.all([
+            suratMasukIds.length > 0
+                ? db
+                    .select({
+                        id: suratMasuk.id,
+                        nomor: suratMasuk.nomorSurat,
+                        judul: suratMasuk.perihal,
+                        jenis: suratMasuk.jenisSurat,
+                    })
+                    .from(suratMasuk)
+                    .where(inArray(suratMasuk.id, suratMasukIds))
+                : Promise.resolve([]),
+            suratKeluarIds.length > 0
+                ? db
+                    .select({
+                        id: suratKeluar.id,
+                        nomor: suratKeluar.nomorSurat,
+                        judul: suratKeluar.perihal,
+                        jenis: suratKeluar.naskahDinas,
+                    })
+                    .from(suratKeluar)
+                    .where(inArray(suratKeluar.id, suratKeluarIds))
+                : Promise.resolve([]),
+            arsipIds.length > 0
+                ? db
+                    .select({
+                        id: arsip.id,
+                        nomorBerkas: arsip.nomorBerkas,
+                        nomorSuratOriginal: arsip.nomorSuratOriginal,
+                        uraianBerkas: arsip.uraianBerkas,
+                        perihalOriginal: arsip.perihalOriginal,
+                        jenisArsip: arsip.jenisArsip,
+                    })
+                    .from(arsip)
+                    .where(inArray(arsip.id, arsipIds))
+                : Promise.resolve([]),
+            dosirIds.length > 0
+                ? db
+                    .select({ id: dosir.id, nomor: dosir.kode, judul: dosir.judul, jenis: dosir.kategori })
+                    .from(dosir)
+                    .where(inArray(dosir.id, dosirIds))
+                : Promise.resolve([]),
+        ]);
+
+        for (const row of smRows) {
+            labels.set(crossReferenceEntityKey('surat_masuk', row.id), {
+                nomor: row.nomor, judul: row.judul, jenis: row.jenis,
+            });
+        }
+        for (const row of skRows) {
+            labels.set(crossReferenceEntityKey('surat_keluar', row.id), {
+                nomor: row.nomor, judul: row.judul, jenis: row.jenis,
+            });
+        }
+        for (const row of arsipRows) {
+            labels.set(crossReferenceEntityKey('arsip', row.id), {
+                nomor: row.nomorBerkas || row.nomorSuratOriginal || null,
+                judul: row.uraianBerkas || row.perihalOriginal || null,
+                jenis: row.jenisArsip,
+            });
+        }
+        for (const row of dosirRows) {
+            labels.set(crossReferenceEntityKey('dosir', row.id), {
+                nomor: row.nomor, judul: row.judul, jenis: row.jenis,
+            });
         }
 
         return labels;

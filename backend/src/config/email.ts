@@ -24,6 +24,12 @@ export function buildEmailConfig(source: NodeJS.ProcessEnv = process.env): Email
     const port = Number(portRaw);
     const timeoutRaw = source.SMTP_TIMEOUT_MS?.trim() || '10000';
     const timeoutMs = Number(timeoutRaw);
+    const secureRaw = source.SMTP_SECURE?.trim().toLowerCase();
+    const secure = secureRaw === 'true';
+
+    if (secureRaw !== undefined && secureRaw !== '' && secureRaw !== 'true' && secureRaw !== 'false') {
+        errors.push('SMTP_SECURE must be true or false');
+    }
 
     if (!Number.isInteger(port) || port < 1 || port > 65535) {
         errors.push('SMTP_PORT must be an integer between 1 and 65535');
@@ -55,7 +61,7 @@ export function buildEmailConfig(source: NodeJS.ProcessEnv = process.env): Email
         ready: configured && errors.length === 0,
         host,
         port: Number.isInteger(port) ? port : 587,
-        secure: source.SMTP_SECURE?.trim().toLowerCase() === 'true',
+        secure,
         user,
         password,
         from,

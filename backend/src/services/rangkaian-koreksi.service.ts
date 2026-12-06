@@ -155,7 +155,7 @@ export const rangkaianKoreksiService = {
                 }
                 await assertUnitDalamJangkauan(tx, rangkaianId, berkas.unit_pengolah_id, input.unitPengolahBaru);
                 const [klasifikasi] = await rows<{ id: number }>(tx,
-                    sql`SELECT id FROM klasifikasi_arsip WHERE id = ${input.klasifikasiBaru}`);
+                    sql`SELECT id FROM klasifikasi_arsip WHERE id = ${input.klasifikasiBaru} AND is_active IS TRUE AND is_selectable IS TRUE`);
                 if (!klasifikasi) throw new ValidationError('Klasifikasi arsip tidak ditemukan.');
                 const [koreksi] = await rows<KoreksiRow>(tx, sql`
                     INSERT INTO rangkaian_koreksi_berkas

@@ -11,7 +11,7 @@ import { pengawasUntukKonteks } from './rangkaian/deps.js';
 import { anggotaMemblokirSql, disposisiTerbukaSql, type RangkaianStatus } from './rangkaian.service.js';
 import { BLOCKING_APPROVAL_STATUSES } from './rangkaian-status.js';
 import { readRefKey, recordAccessService, type ReadAccessResult, type ReadExecutor, type ReadRef } from './record-access.service.js';
-import { lingkupRangkaianSql } from './rangkaian-daftar.service.js';
+import { evaluasiTierDanAnggotaBatch, lingkupRangkaianSql } from './rangkaian-daftar.service.js';
 import { judulRangkaianTampil } from './rangkaian-judul.js';
 import { tingkatAksesRangkaian } from './rangkaian-read.service.js';
 import { jakartaDate } from '../utils/jakarta-date.js';
@@ -358,9 +358,30 @@ type DapatDibuka = Map<string, boolean>;
  */
 async function dapatDibukaHalaman(rows: BarisPerluDilengkapi[], k: KonteksPd, tx: ReadExecutor): Promise<DapatDibuka> {
     const hasil: DapatDibuka = new Map();
+    const batchKandidat = new Map<string, { id: string; unit_pencatat_id: string }>();
+    const fallbackIds: string[] = [];
+
     for (const row of rows) {
-        if (!row.rangkaian_id || hasil.has(row.rangkaian_id)) continue;
-        hasil.set(row.rangkaian_id, (await tingkatAksesRangkaian(k.user, row.rangkaian_id, tx, k.ctx)) !== null);
+        if (!row.rangkaian_id || batchKandidat.has(row.rangkaian_id) || hasil.has(row.rangkaian_id)) continue;
+        if (row.rangkaian_pencatat && row.rangkaian_status && row.rangkaian_status !== 'digabung') {
+            batchKandidat.set(row.rangkaian_id, {
+                id: row.rangkaian_id,
+                unit_pencatat_id: row.rangkaian_pencatat,
+            });
+        } else if (!fallbackIds.includes(row.rangkaian_id)) {
+            fallbackIds.push(row.rangkaian_id);
+        }
+    }
+
+    if (batchKandidat.size > 0) {
+        const { tingkat } = await evaluasiTierDanAnggotaBatch(k.user, k.ctx, [...batchKandidat.values()], tx);
+        for (const id of batchKandidat.keys()) {
+            hasil.set(id, (tingkat.get(id) ?? null) !== null);
+        }
+    }
+
+    for (const id of fallbackIds) {
+        hasil.set(id, (await tingkatAksesRangkaian(k.user, id, tx, k.ctx)) !== null);
     }
     return hasil;
 }

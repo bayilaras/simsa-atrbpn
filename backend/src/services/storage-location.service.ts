@@ -82,9 +82,11 @@ export class StorageLocationService {
     private async hitungArsipPerLokasi(
         unitKerjaId: RecordUnitScope,
         securityClassifications: string[] | null | undefined,
+        locationIds?: string[],
     ): Promise<Map<string, JumlahArsipLokasi>> {
         const hasil = new Map<string, JumlahArsipLokasi>();
         if (securityClassifications !== null && !securityClassifications?.length) return hasil;
+        if (locationIds && locationIds.length === 0) return hasil;
         const rows: Array<{ id: string | null; jenis: string | null; jumlah: number }> = await db
             .select({
                 id: arsip.storageLocationId,
@@ -93,7 +95,7 @@ export class StorageLocationService {
             })
             .from(arsip)
             .where(and(
-                isNotNull(arsip.storageLocationId),
+                locationIds ? inArray(arsip.storageLocationId, locationIds) : isNotNull(arsip.storageLocationId),
                 unitKerjaId === null ? undefined : eq(arsip.unitKerjaId, unitKerjaId),
                 securityClassifications === null ? undefined : inArray(
                     sql<string>`lower(coalesce(${arsip.klasifikasiKeamanan}, 'biasa'))`,
@@ -229,10 +231,11 @@ export class StorageLocationService {
                     .map(anak => susun(anak, dilihat)),
             };
         };
-        const cabang = susun(location.id, new Set());
+        const dilihat = new Set<string>();
+        const cabang = susun(location.id, dilihat);
         this.denganJumlahArsip(
             cabang,
-            await this.hitungArsipPerLokasi(location.unitKerjaId, securityClassifications),
+            await this.hitungArsipPerLokasi(location.unitKerjaId, securityClassifications, [...dilihat]),
         );
         const { id: _id, children: _children, ...jumlah } = cabang as any;
         return { ...location, ...jumlah };

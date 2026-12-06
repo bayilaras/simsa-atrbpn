@@ -462,26 +462,28 @@ export class ArsipService {
         }
 
 
-        const [{ count }] = await db
-            .select({ count: sql<number>`count(*)::int` })
-            .from(arsip)
-            .where(and(...conditions));
-
-        const rows = await db
-            .select(ARCHIVE_LIST_WITH_RULE_SNAPSHOT)
-            .from(arsip)
-            .leftJoin(arsipRuleSnapshots, and(
-                eq(arsipRuleSnapshots.id, arsip.currentRuleSnapshotId),
-                eq(arsipRuleSnapshots.arsipId, arsip.id),
-            ))
-            .leftJoin(retentionTriggerEvents, CURRENT_RETENTION_TRIGGER_JOIN)
-            .leftJoin(retentionTriggerVerifications, CURRENT_RETENTION_VERIFICATION_JOIN)
-            .leftJoin(jraAppraisalDecisions, CURRENT_APPRAISAL_DECISION_JOIN)
-            .leftJoin(jraAppraisalCases, CURRENT_APPRAISAL_CASE_JOIN)
-            .where(and(...conditions))
-            .orderBy(desc(arsip.createdAt), desc(arsip.id))
-            .limit(limit)
-            .offset(offset);
+        const whereClause = and(...conditions);
+        const [[{ count }], rows] = await Promise.all([
+            db
+                .select({ count: sql<number>`count(*)::int` })
+                .from(arsip)
+                .where(whereClause),
+            db
+                .select(ARCHIVE_LIST_WITH_RULE_SNAPSHOT)
+                .from(arsip)
+                .leftJoin(arsipRuleSnapshots, and(
+                    eq(arsipRuleSnapshots.id, arsip.currentRuleSnapshotId),
+                    eq(arsipRuleSnapshots.arsipId, arsip.id),
+                ))
+                .leftJoin(retentionTriggerEvents, CURRENT_RETENTION_TRIGGER_JOIN)
+                .leftJoin(retentionTriggerVerifications, CURRENT_RETENTION_VERIFICATION_JOIN)
+                .leftJoin(jraAppraisalDecisions, CURRENT_APPRAISAL_DECISION_JOIN)
+                .leftJoin(jraAppraisalCases, CURRENT_APPRAISAL_CASE_JOIN)
+                .where(whereClause)
+                .orderBy(desc(arsip.createdAt), desc(arsip.id))
+                .limit(limit)
+                .offset(offset),
+        ]);
         const data = rows.map((row) => this.toCanonicalReadModel(row as ArchiveWithRuleSnapshot));
 
 
@@ -1552,8 +1554,10 @@ export class ArsipService {
                 archiveSecurityCondition(securityClassifications),
                 eq(arsip.legalHold, false),
                 eq(arsip.ruleProvenanceStatus, 'verified'),
-                isNotNull(arsip.currentRetentionTriggerEventId)
-            ));
+                isNotNull(arsip.currentRetentionTriggerEventId),
+                isNotNull(arsip.retentionTriggerDate),
+            ))
+            .limit(5000);
 
         return rows.flatMap(row => {
             // The cache check is only an additional fail-closed invariant; all
@@ -1583,7 +1587,8 @@ export class ArsipService {
                 archiveSecurityCondition(securityClassifications),
                 eq(arsip.legalHold, true),
             ))
-            .orderBy(desc(arsip.legalHoldPlacedAt), desc(arsip.updatedAt));
+            .orderBy(desc(arsip.legalHoldPlacedAt), desc(arsip.updatedAt))
+            .limit(2000);
     }
 
     async placeLegalHold(
@@ -2056,6 +2061,10 @@ export class ArsipService {
             .where(and(
                 eq(arsip.unitKerjaId, unitKerjaId),
                 archiveSecurityCondition(securityClassifications),
+                requestedIds ? inArray(arsip.id, requestedIds) : eq(arsip.legalHold, false),
+                requestedIds ? undefined : eq(arsip.ruleProvenanceStatus, 'verified'),
+                requestedIds ? undefined : eq(arsip.disposalStatus, 'active'),
+                requestedIds ? undefined : isNotNull(arsip.currentRetentionTriggerEventId),
             ));
 
         const wanted = requestedIds ? new Set(requestedIds) : null;

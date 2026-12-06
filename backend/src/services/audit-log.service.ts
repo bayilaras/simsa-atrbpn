@@ -1,10 +1,94 @@
 import { db } from '../config/database';
 import { auditLog, users } from '../db/schema';
-import { eq, and, desc, sql, gte, lt, lte, ilike, or, exists } from 'drizzle-orm';
+import { eq, and, desc, sql, gte, lt, lte, or, exists } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { createLogger } from '../utils/logger';
+import { memuatTeks } from '../utils/cari-teks.js';
+import { escapeLike, LIKE_ESCAPE } from '../utils/nomor-surat.js';
+import { KOLOM_ARSIP, KOLOM_SURAT_KELUAR, KOLOM_SURAT_MASUK } from './access/kolom-rekaman.js';
+import { normalizeSecurityClassification } from './access/visibility-spec.js';
 
 const log = createLogger('AuditLogService');
+
+const ISI_COLUMNS = new Set(
+    Object.entries({ ...KOLOM_ARSIP, ...KOLOM_SURAT_MASUK, ...KOLOM_SURAT_KELUAR })
+        .filter(([, cat]) => cat === 'isi')
+        .map(([key]) => key),
+);
+const INTERNAL_AUDIT_KEYS = new Set([
+    'driveFolderId',
+    'driveUploadFolderId',
+    'objectGeneration',
+    'sourceDocumentObjectGeneration',
+    'fileLampiranObjectGeneration',
+    'tandaTanganDigital',
+    'firebaseUid',
+    'identityProvider',
+    'authMigratedAt',
+    'password',
+    'pembaca',
+]);
+const CONTROLLED_TEXT_KEYS = new Set([
+    'perihal',
+    'uraianIsi',
+    'dasarHukum',
+    'alasanPenetapan',
+    'lokasiBackup',
+    'catatan',
+    'catatanKonversi',
+    'catatanVerifikasi',
+    'keterangan',
+    'uraianBerkas',
+    'perihalOriginal',
+]);
+const ALWAYS_CONTROLLED_ENTITIES = new Set(['arsip_terjaga', 'arsip_vital', 'arsip_elektronik']);
+
+function isControlledAuditSnapshot(entityType: string | null | undefined, record: Record<string, unknown>): boolean {
+    if (entityType && ALWAYS_CONTROLLED_ENTITIES.has(entityType)) return true;
+    const rawClass = (record.klasifikasiKeamanan ?? record.sifatSurat) as string | null | undefined;
+    if (rawClass === undefined) return false;
+    const norm = normalizeSecurityClassification(rawClass);
+    return norm === 'terbatas' || norm === 'rahasia' || norm === 'sangat_rahasia';
+}
+
+function sanitizeSnapshotObject(
+    value: unknown,
+    redactControlledText: boolean,
+    depth = 0,
+): unknown {
+    if (!value || typeof value !== 'object' || depth > 6) return value;
+    if (Array.isArray(value)) {
+        return value.map((item) => sanitizeSnapshotObject(item, redactControlledText, depth + 1));
+    }
+    const input = value as Record<string, unknown>;
+    const out: Record<string, unknown> = {};
+    for (const [key, entry] of Object.entries(input)) {
+        if (INTERNAL_AUDIT_KEYS.has(key) || ISI_COLUMNS.has(key)) continue;
+        if (redactControlledText && CONTROLLED_TEXT_KEYS.has(key) && typeof entry === 'string' && entry.length > 0) {
+            out[key] = '[Dirahasiakan]';
+            continue;
+        }
+        out[key] = sanitizeSnapshotObject(entry, redactControlledText, depth + 1);
+    }
+    return out;
+}
+
+export function sanitizeAuditChanges(entityType: string | null | undefined, changes: unknown): unknown {
+    if (!changes || typeof changes !== 'object' || Array.isArray(changes)) return changes;
+    const root = changes as Record<string, unknown>;
+    const beforeObj = root.before && typeof root.before === 'object' && !Array.isArray(root.before)
+        ? (root.before as Record<string, unknown>)
+        : null;
+    const afterObj = root.after && typeof root.after === 'object' && !Array.isArray(root.after)
+        ? (root.after as Record<string, unknown>)
+        : null;
+    const controlled = Boolean(
+        (beforeObj && isControlledAuditSnapshot(entityType, beforeObj))
+        || (afterObj && isControlledAuditSnapshot(entityType, afterObj))
+        || (entityType && ALWAYS_CONTROLLED_ENTITIES.has(entityType)),
+    );
+    return sanitizeSnapshotObject(root, controlled, 0);
+}
 
 export interface LogActionData {
     userId?: string;
@@ -54,19 +138,26 @@ export const auditLogService = {
      * Log an action to audit trail
      */
     async logActionOrThrow(
-        data: LogActionData,
+        data: LogActionData | LogActionData[],
         executor: AuditInsertExecutor = db,
     ): Promise<void> {
+        const entries = Array.isArray(data) ? data : [data];
+        if (entries.length === 0) return;
         try {
-            await executor.insert(auditLog).values({
-                userId: data.userId || null,
-                userEmail: data.userEmail || null,
-                action: data.action,
-                entityType: data.entityType,
-                entityId: data.entityId || null,
-                changes: data.changes || null,
-                ipAddress: data.ipAddress || null,
-            });
+            const values = entries.map((entry) => ({
+                userId: entry.userId || null,
+                userEmail: entry.userEmail || null,
+                action: entry.action,
+                entityType: entry.entityType,
+                entityId: entry.entityId || null,
+                changes: entry.changes || null,
+                ipAddress: entry.ipAddress || null,
+            }));
+            if (Array.isArray(data)) {
+                await executor.insert(auditLog).values(values);
+            } else {
+                await executor.insert(auditLog).values(values[0]);
+            }
             // Reset failure counter on success
             auditLogService._consecutiveFailures = 0;
         } catch (error) {
@@ -111,16 +202,17 @@ export const auditLogService = {
             // Nama pengguna dicari lewat subquery agar kueri hitungan tidak
             // perlu ikut join ke users.
             const searchUser = alias(users, 'audit_search_user');
+            const prefixPola = `${escapeLike(search)}%`;
             conditions.push(
                 or(
-                    ilike(auditLog.userEmail, `%${search}%`),
-                    ilike(auditLog.action, `%${search}%`),
-                    ilike(auditLog.entityType, `%${search}%`),
+                    memuatTeks(auditLog.userEmail, search),
+                    memuatTeks(auditLog.action, search),
+                    memuatTeks(auditLog.entityType, search),
                     exists(db
                         .select({ id: searchUser.id })
                         .from(searchUser)
-                        .where(and(eq(searchUser.id, auditLog.userId), ilike(searchUser.name, `%${search}%`)))),
-                    ilike(sql`${auditLog.entityId}::text`, `${search}%`),
+                        .where(and(eq(searchUser.id, auditLog.userId), memuatTeks(searchUser.name, search)))),
+                    sql`${auditLog.entityId}::text ILIKE ${prefixPola} ${LIKE_ESCAPE}`,
                 )
             );
         }
@@ -139,36 +231,38 @@ export const auditLogService = {
 
         const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
 
-        // Get total count
-        const [{ count }] = await db
-            .select({ count: sql<number>`count(*)::int` })
-            .from(auditLog)
-            .where(whereClause);
-
-        // Get logs with user info
-        const logs = await db
-            .select({
-                id: auditLog.id,
-                userId: auditLog.userId,
-                userEmail: auditLog.userEmail,
-                userName: users.name,
-                userImage: users.image,
-                action: auditLog.action,
-                entityType: auditLog.entityType,
-                entityId: auditLog.entityId,
-                changes: auditLog.changes,
-                ipAddress: auditLog.ipAddress,
-                createdAt: auditLog.createdAt,
-            })
-            .from(auditLog)
-            .leftJoin(users, eq(auditLog.userId, users.id))
-            .where(whereClause)
-            .orderBy(desc(auditLog.createdAt), desc(auditLog.id))
-            .limit(limit)
-            .offset(offset);
+        const [[{ count }], logs] = await Promise.all([
+            db
+                .select({ count: sql<number>`count(*)::int` })
+                .from(auditLog)
+                .where(whereClause),
+            db
+                .select({
+                    id: auditLog.id,
+                    userId: auditLog.userId,
+                    userEmail: auditLog.userEmail,
+                    userName: users.name,
+                    userImage: users.image,
+                    action: auditLog.action,
+                    entityType: auditLog.entityType,
+                    entityId: auditLog.entityId,
+                    changes: auditLog.changes,
+                    ipAddress: auditLog.ipAddress,
+                    createdAt: auditLog.createdAt,
+                })
+                .from(auditLog)
+                .leftJoin(users, eq(auditLog.userId, users.id))
+                .where(whereClause)
+                .orderBy(desc(auditLog.createdAt), desc(auditLog.id))
+                .limit(limit)
+                .offset(offset),
+        ]);
 
         return {
-            data: logs,
+            data: logs.map((row) => ({
+                ...row,
+                changes: sanitizeAuditChanges(row.entityType, row.changes) as Record<string, unknown> | null,
+            })),
             pagination: {
                 page,
                 limit,
@@ -182,7 +276,7 @@ export const auditLogService = {
      * Get audit history for a specific entity
      */
     async getEntityHistory(entityType: string, entityId: string) {
-        return db
+        const rows = await db
             .select({
                 id: auditLog.id,
                 userId: auditLog.userId,
@@ -201,7 +295,12 @@ export const auditLogService = {
                     eq(auditLog.entityId, entityId)
                 )
             )
-            .orderBy(desc(auditLog.createdAt), desc(auditLog.id));
+            .orderBy(desc(auditLog.createdAt), desc(auditLog.id))
+            .limit(200);
+        return rows.map((row) => ({
+            ...row,
+            changes: sanitizeAuditChanges(entityType, row.changes) as Record<string, unknown> | null,
+        }));
     },
 };
 

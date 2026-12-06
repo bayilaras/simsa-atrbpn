@@ -142,6 +142,8 @@ describe('POST /api/retention/disposal-report', () => {
 
     it('passes the requested ids to the report', async () => {
         const { arsipService } = await import('../services/arsip.service');
+        const { auditLogService } = await import('../services/audit-log.service');
+        vi.spyOn(auditLogService, 'logActionOrThrow').mockResolvedValue(undefined as any);
         const spy = vi.spyOn(arsipService, 'generateDisposalReportData').mockResolvedValue({} as any);
         const id = '20000000-0000-4000-8000-000000000001';
         await request(app).post('/api/retention/disposal-report').send({ unitKerjaId: 'dir_bppt', archiveIds: [id] }).expect(200);

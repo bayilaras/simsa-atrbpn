@@ -196,12 +196,20 @@ class GlobalSearchService {
         const likePattern = `%${searchTerms.map(escapeLike).join('%')}%`;
 
         const arsipResults = await db
-            .select()
+            .select({
+                id: arsip.id,
+                nomorSuratOriginal: arsip.nomorSuratOriginal,
+                uraianBerkas: arsip.uraianBerkas,
+                excerptSource: sql<string | null>`left(${arsip.extractedText}, 300)`,
+                createdAt: arsip.createdAt,
+                kodeKlasifikasi: arsip.kodeKlasifikasi,
+                jenisArsip: arsip.jenisArsip,
+            })
             .from(arsip)
             .where(and(
                 sql`${arsip.extractedText} ILIKE ${likePattern} ${LIKE_ESCAPE}`,
                 unitKerjaId ? eq(arsip.unitKerjaId, unitKerjaId) : undefined,
-                this.arsipClassificationCondition(securityClassifications),
+                user ? undefined : this.arsipClassificationCondition(securityClassifications),
                 bacaArsipSql(user, 'arsip'),
             ))
             .limit(50);
@@ -211,7 +219,7 @@ class GlobalSearchService {
             id: row.id,
             title: row.nomorSuratOriginal || 'Arsip',
             subtitle: row.uraianBerkas || '',
-            excerpt: this.highlightExcerpt(row.extractedText || '', searchTerms),
+            excerpt: this.highlightExcerpt(row.excerptSource || (row as any).extractedText || '', searchTerms),
             matchedIn: ['content'],
             createdAt: row.createdAt,
             metadata: {
@@ -268,7 +276,18 @@ class GlobalSearchService {
                     .where(whereClause)
                 : null,
             db
-                .select()
+                .select({
+                    id: suratMasuk.id,
+                    noUrut: suratMasuk.noUrut,
+                    tahun: suratMasuk.tahun,
+                    nomorSurat: suratMasuk.nomorSurat,
+                    perihal: suratMasuk.perihal,
+                    dari: suratMasuk.dari,
+                    createdAt: suratMasuk.createdAt,
+                    tanggalSurat: suratMasuk.tanggalSurat,
+                    status: suratMasuk.status,
+                    jenisSurat: suratMasuk.jenisSurat,
+                })
                 .from(suratMasuk)
                 .where(whereClause)
                 .orderBy(terbaruDulu(suratMasuk.createdAt), desc(suratMasuk.id))
@@ -352,7 +371,17 @@ class GlobalSearchService {
                     .where(whereClause)
                 : null,
             db
-                .select()
+                .select({
+                    id: suratKeluar.id,
+                    noUrut: suratKeluar.noUrut,
+                    tahun: suratKeluar.tahun,
+                    nomorSurat: suratKeluar.nomorSurat,
+                    perihal: suratKeluar.perihal,
+                    kepada: suratKeluar.kepada,
+                    createdAt: suratKeluar.createdAt,
+                    tanggalSurat: suratKeluar.tanggalSurat,
+                    naskahDinas: suratKeluar.naskahDinas,
+                })
                 .from(suratKeluar)
                 .where(whereClause)
                 .orderBy(terbaruDulu(suratKeluar.createdAt), desc(suratKeluar.id))
@@ -416,7 +445,16 @@ class GlobalSearchService {
                     .where(whereClause)
                 : null,
             db
-                .select()
+                .select({
+                    id: arsip.id,
+                    nomorSuratOriginal: arsip.nomorSuratOriginal,
+                    kodeKlasifikasi: arsip.kodeKlasifikasi,
+                    uraianBerkas: arsip.uraianBerkas,
+                    perihalOriginal: arsip.perihalOriginal,
+                    createdAt: arsip.createdAt,
+                    jenisArsip: arsip.jenisArsip,
+                    tingkatPerkembangan: arsip.tingkatPerkembangan,
+                })
                 .from(arsip)
                 .where(whereClause)
                 .orderBy(terbaruDulu(arsip.createdAt), desc(arsip.id))
@@ -475,7 +513,15 @@ class GlobalSearchService {
                     .where(whereClause)
                 : null,
             db
-                .select()
+                .select({
+                    id: dosir.id,
+                    judul: dosir.judul,
+                    kode: dosir.kode,
+                    deskripsi: dosir.deskripsi,
+                    createdAt: dosir.createdAt,
+                    kategori: dosir.kategori,
+                    status: dosir.status,
+                })
                 .from(dosir)
                 .where(whereClause)
                 .orderBy(terbaruDulu(dosir.createdAt), desc(dosir.id))

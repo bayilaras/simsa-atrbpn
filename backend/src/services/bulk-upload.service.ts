@@ -1,5 +1,7 @@
 import crypto from 'node:crypto';
+import { generateClientTokenFromReadWriteToken } from '@vercel/blob/client';
 import { ARCHIVE_UPLOAD_MAX_BYTES } from '../config/archive-upload.js';
+import { buildBlobStorageConfig } from '../config/blob-storage.js';
 import { Readable } from 'node:stream';
 import { db } from '../config/database.js';
 import {
@@ -23,7 +25,15 @@ import {
     type OcrCapacityCoordinator,
     type OcrCapacityLease,
 } from './ocr-capacity.service.js';
-import { requireImmutableObjectGeneration, bulkUploadObjectName, assertBulkObjectLocator } from '../storage/locator.js';
+import {
+    requireImmutableObjectGeneration,
+    bulkUploadObjectName,
+    assertBulkObjectLocator,
+    describeLocatorForLog,
+} from '../storage/locator.js';
+import { AppError, ServiceUnavailableError } from '../utils/errors.js';
+import { sanitizeMultiBaris, sanitizeSatuBaris } from '../middlewares/sanitize.middleware.js';
+import { hasUnsafeFileNameChars, sanitizeUploadFileName } from '../utils/upload-security.js';
 
 const log = createLogger('BulkUploadService');
 
@@ -226,7 +236,9 @@ export class BulkUploadService {
         const expiresAt = new Date(createdAt.getTime() + this.BATCH_TTL_MS);
         const storedItems: Array<{
             id: string;
-            file: BulkUploadFile;
+            fileName: string;
+            mimeType: string;
+            sizeBytes: number;
             blobUrl: string;
             objectGeneration: string | null;
             sha256: string;
@@ -240,27 +252,37 @@ export class BulkUploadService {
                 totalFiles: files.length, processedFiles: 0, expiresAt,
                 createdAt, updatedAt: createdAt,
             });
-            // Persist every source bitstream before returning a batch ID. OCR is
-            // subsequently recoverable from Blob even if this process exits.
-            for (const [index, file] of files.entries()) {
-                const itemId = crypto.randomUUID();
-                const stored = await blobStorageService.uploadUntrustedFile({
-                    fileName: `${itemId}-${safeBlobFileName(file.fileName)}`,
-                    mimeType: file.mimeType,
-                    buffer: file.buffer,
-                    folder: `bulk-upload/${batchId}`,
-                    reservedObjectName: bulkUploadObjectName(batchId, index),
-                });
-                storedItems.push({
-                    id: itemId,
-                    file,
-                    blobUrl: stored.url,
-                    objectGeneration: requireImmutableObjectGeneration(
-                        stored.url,
-                        stored.generation,
-                    ),
-                    sha256: crypto.createHash('sha256').update(file.buffer).digest('hex'),
-                });
+            // Persist every source bitstream before returning a batch ID with bounded
+            // concurrency, dropping buffer references immediately to bound peak RSS.
+            const UPLOAD_CONCURRENCY = 5;
+            for (let start = 0; start < files.length; start += UPLOAD_CONCURRENCY) {
+                const chunk = files.slice(start, start + UPLOAD_CONCURRENCY);
+                const uploadedChunk = await Promise.all(chunk.map(async (file, offset) => {
+                    const index = start + offset;
+                    const itemId = crypto.randomUUID();
+                    const sha256 = crypto.createHash('sha256').update(file.buffer).digest('hex');
+                    const sizeBytes = file.buffer.length;
+                    const stored = await blobStorageService.uploadUntrustedFile({
+                        fileName: `${itemId}-${safeBlobFileName(file.fileName)}`,
+                        mimeType: file.mimeType,
+                        buffer: file.buffer,
+                        folder: `bulk-upload/${batchId}`,
+                        reservedObjectName: bulkUploadObjectName(batchId, index),
+                    });
+                    return {
+                        id: itemId,
+                        fileName: file.fileName,
+                        mimeType: file.mimeType,
+                        sizeBytes,
+                        blobUrl: stored.url,
+                        objectGeneration: requireImmutableObjectGeneration(
+                            stored.url,
+                            stored.generation,
+                        ),
+                        sha256,
+                    };
+                }));
+                storedItems.push(...uploadedChunk);
             }
 
             await db.transaction(async (tx) => {
@@ -271,16 +293,18 @@ export class BulkUploadService {
                 }
                 await tx.insert(bulkUploadItems).values(storedItems.map(({
                     id,
-                    file,
+                    fileName,
+                    mimeType,
+                    sizeBytes,
                     blobUrl,
                     objectGeneration,
                     sha256,
                 }) => ({
                     id,
                     batchId,
-                    fileName: file.fileName,
-                    mimeType: file.mimeType,
-                    sizeBytes: file.buffer.length,
+                    fileName,
+                    mimeType,
+                    sizeBytes,
                     sha256,
                     blobUrl,
                     objectGeneration,
@@ -322,13 +346,294 @@ export class BulkUploadService {
             status: 'pending',
             createdAt,
             expiresAt,
-            items: storedItems.map(({ id, file }) => ({
+            items: storedItems.map(({ id, fileName }) => ({
                 id,
-                fileName: file.fileName,
+                fileName,
                 status: 'pending',
                 progress: 0,
             })),
         };
+    }
+
+    async initDirectBatch(
+        filesMeta: Array<{ fileName: string; mimeType: string; sizeBytes: number }>,
+        unitKerjaId: string,
+        createdBy: string,
+    ): Promise<{
+        batchId: string;
+        totalFiles: number;
+        uploads: Array<{ index: number; pathname: string; clientToken: string }>;
+    }> {
+        const blobConfig = buildBlobStorageConfig();
+        if (!blobConfig.ready || !process.env.BLOB_READ_WRITE_TOKEN?.trim()) {
+            throw new ServiceUnavailableError('Unggah langsung ke penyimpanan berkas tidak tersedia pada lingkungan ini.');
+        }
+
+        const errors: string[] = [];
+        if (filesMeta.length === 0) errors.push('Tidak ada file yang diupload.');
+        if (filesMeta.length > BULK_UPLOAD_LIMITS.maxFiles) {
+            errors.push(`Maksimal ${BULK_UPLOAD_LIMITS.maxFiles} file per batch.`);
+        }
+        let totalBytes = 0;
+        for (const item of filesMeta) {
+            const cleanName = item.fileName.trim();
+            if (!cleanName || cleanName.length > 200 || cleanName.includes('..') || hasUnsafeFileNameChars(cleanName) || !/\.pdf$/i.test(cleanName)) {
+                errors.push(`Nama berkas "${sanitizeSatuBaris(cleanName).slice(0, 60)}" tidak valid (harus .pdf, maks 200 karakter).`);
+            }
+            if (item.mimeType !== 'application/pdf') {
+                errors.push(`Berkas "${sanitizeSatuBaris(cleanName).slice(0, 60)}" harus berformat PDF.`);
+            }
+            if (!Number.isInteger(item.sizeBytes) || item.sizeBytes <= 0 || item.sizeBytes > BULK_UPLOAD_LIMITS.maxFileBytes) {
+                errors.push(`Ukuran berkas "${sanitizeSatuBaris(cleanName).slice(0, 60)}" melebihi batas 10 MiB.`);
+            }
+            totalBytes += item.sizeBytes;
+        }
+        if (totalBytes > BULK_UPLOAD_LIMITS.maxBatchBytes) {
+            errors.push('Ukuran total satu batch tidak boleh melebihi 100 MiB.');
+        }
+        if (errors.length > 0) {
+            throw new BulkUploadError(errors.join('; '), 400);
+        }
+
+        await this.expireStaleOwnerBatches(createdBy, unitKerjaId);
+        const existing = await this.getLatestActiveBatch(createdBy, unitKerjaId);
+        if (existing) {
+            throw new BulkUploadError('Masih ada batch aktif untuk unit kerja ini', 409, existing.batchId);
+        }
+
+        const batchId = crypto.randomUUID();
+        const createdAt = new Date();
+        const expiresAt = new Date(createdAt.getTime() + this.BATCH_TTL_MS);
+
+        try {
+            await db.insert(bulkUploadBatches).values({
+                id: batchId,
+                unitKerjaId,
+                createdBy,
+                status: 'pending',
+                totalFiles: filesMeta.length,
+                processedFiles: 0,
+                expiresAt,
+                createdAt,
+                updatedAt: createdAt,
+            });
+        } catch (error) {
+            if (isActiveBatchUniqueConflict(error)) {
+                const active = await this.getLatestActiveBatch(createdBy, unitKerjaId);
+                throw new BulkUploadError('Masih ada batch aktif untuk unit kerja ini', 409, active?.batchId);
+            }
+            throw error;
+        }
+
+        try {
+            const validUntil = Date.now() + 15 * 60 * 1000;
+            const uploads = await Promise.all(filesMeta.map(async (_file, index) => {
+                const pathname = bulkUploadObjectName(batchId, index);
+                const clientToken = await generateClientTokenFromReadWriteToken({
+                    pathname,
+                    allowedContentTypes: ['application/pdf'],
+                    maximumSizeInBytes: BULK_UPLOAD_LIMITS.maxFileBytes,
+                    addRandomSuffix: false,
+                    allowOverwrite: false,
+                    validUntil,
+                });
+                return { index, pathname, clientToken };
+            }));
+            return { batchId, totalFiles: filesMeta.length, uploads };
+        } catch (error) {
+            await db.update(bulkUploadBatches)
+                .set({ status: 'expired', updatedAt: new Date() })
+                .where(and(eq(bulkUploadBatches.id, batchId), eq(bulkUploadBatches.status, 'pending')))
+                .catch((cleanupError) => {
+                    log.error({ err: cleanupError, batchId }, 'Failed to expire direct bulk batch after token error');
+                });
+            throw error;
+        }
+    }
+
+    async finalizeDirectBatch(
+        batchId: string,
+        itemsMeta: Array<{ index: number; fileName: string; mimeType: string }>,
+        actorId: string,
+        unitKerjaId: string,
+    ): Promise<BulkUploadBatch> {
+        const [batchRow] = await db.select().from(bulkUploadBatches)
+            .where(eq(bulkUploadBatches.id, batchId)).limit(1);
+        if (!batchRow || batchRow.unitKerjaId !== unitKerjaId || batchRow.createdBy !== actorId) {
+            throw new BulkUploadError('Batch tidak ditemukan', 404);
+        }
+        if (batchRow.status !== 'pending' || batchRow.expiresAt <= new Date()) {
+            throw new BulkUploadError('Batch unggahan telah dibatalkan atau kedaluwarsa', 409);
+        }
+
+        const existingItems = await db.select({ id: bulkUploadItems.id }).from(bulkUploadItems)
+            .where(eq(bulkUploadItems.batchId, batchId)).limit(1);
+        if (existingItems.length > 0) {
+            const existingBatch = await this.getBatch(batchId);
+            if (existingBatch) return existingBatch;
+        }
+
+        if (itemsMeta.length !== batchRow.totalFiles) {
+            throw new BulkUploadError('Jumlah berkas finalisasi tidak sesuai dengan batch yang dipesan.', 400);
+        }
+        const sorted = [...itemsMeta].sort((a, b) => a.index - b.index);
+        for (let i = 0; i < sorted.length; i += 1) {
+            if (sorted[i].index !== i) {
+                throw new BulkUploadError('Indeks berkas finalisasi tidak valid.', 400);
+            }
+        }
+
+        const storedItems: Array<{
+            id: string;
+            fileName: string;
+            mimeType: string;
+            sizeBytes: number;
+            blobUrl: string;
+            objectGeneration: string | null;
+            sha256: string;
+        }> = [];
+        let aggregateBytes = 0;
+
+        try {
+            const VERIFY_CONCURRENCY = 5;
+            for (let start = 0; start < sorted.length; start += VERIFY_CONCURRENCY) {
+                const chunk = sorted.slice(start, start + VERIFY_CONCURRENCY);
+                const verifiedChunk = await Promise.all(chunk.map(async (item) => {
+                    const objectName = bulkUploadObjectName(batchId, item.index);
+                    const stored = await blobStorageService.getUntrustedFileByName(objectName);
+                    if (!stored) {
+                        throw new BulkUploadError('Sebagian berkas belum tersimpan di penyimpanan. Unggah ulang batch.', 400);
+                    }
+                    const controller = new AbortController();
+                    const timer = setTimeout(
+                        () => controller.abort(new Error('Bulk direct upload verification timed out')),
+                        OCR_PROCESSING_BUDGETS.blobDownloadTimeoutMs,
+                    );
+                    timer.unref?.();
+                    let downloadStream: Readable | undefined;
+                    try {
+                        const download = await blobStorageService.downloadFile(stored.url, {
+                            abortSignal: controller.signal,
+                            throwOnError: true,
+                        });
+                        if (!download) {
+                            throw new BulkUploadError('Berkas yang diunggah tidak dapat diverifikasi.', 400);
+                        }
+                        downloadStream = download.stream;
+                        const digest = crypto.createHash('sha256');
+                        let sizeBytes = 0;
+                        let prefix = Buffer.alloc(0);
+                        for await (const rawChunk of download.stream) {
+                            const bytes = Buffer.isBuffer(rawChunk) ? rawChunk : Buffer.from(rawChunk);
+                            sizeBytes += bytes.length;
+                            if (sizeBytes > BULK_UPLOAD_LIMITS.maxFileBytes) {
+                                download.stream.destroy();
+                                throw new BulkUploadError('Ukuran satu file tidak boleh melebihi 10 MiB', 400);
+                            }
+                            if (prefix.length < 5) {
+                                prefix = Buffer.concat([prefix, bytes.subarray(0, 5 - prefix.length)]);
+                            }
+                            digest.update(bytes);
+                        }
+                        if (sizeBytes <= 0 || !prefix.subarray(0, 5).equals(Buffer.from('%PDF-'))) {
+                            throw new BulkUploadError('Berkas yang diunggah tidak memiliki signature PDF yang valid.', 400);
+                        }
+                        const cleanName = sanitizeUploadFileName(item.fileName, `arsip-${item.index + 1}.pdf`);
+                        return {
+                            id: crypto.randomUUID(),
+                            fileName: cleanName,
+                            mimeType: 'application/pdf',
+                            sizeBytes,
+                            blobUrl: stored.url,
+                            objectGeneration: requireImmutableObjectGeneration(stored.url, stored.generation),
+                            sha256: digest.digest('hex'),
+                        };
+                    } finally {
+                        clearTimeout(timer);
+                        if (downloadStream && !downloadStream.destroyed) {
+                            downloadStream.destroy();
+                        }
+                    }
+                }));
+                for (const verified of verifiedChunk) {
+                    aggregateBytes += verified.sizeBytes;
+                    if (aggregateBytes > BULK_UPLOAD_LIMITS.maxBatchBytes) {
+                        throw new BulkUploadError('Ukuran total satu batch tidak boleh melebihi 100 MiB', 400);
+                    }
+                    storedItems.push(verified);
+                }
+            }
+
+            const now = new Date();
+            await db.transaction(async (tx) => {
+                const [intent] = await tx.select().from(bulkUploadBatches)
+                    .where(eq(bulkUploadBatches.id, batchId)).for('update');
+                if (!intent || intent.status !== 'pending' || intent.expiresAt <= new Date()) {
+                    throw new BulkUploadError('Batch unggahan telah dibatalkan atau kedaluwarsa', 409);
+                }
+                const alreadyInserted = await tx.select({ id: bulkUploadItems.id }).from(bulkUploadItems)
+                    .where(eq(bulkUploadItems.batchId, batchId)).limit(1);
+                if (alreadyInserted.length > 0) return;
+                await tx.insert(bulkUploadItems).values(storedItems.map(({
+                    id, fileName, mimeType, sizeBytes, blobUrl, objectGeneration, sha256,
+                }) => ({
+                    id,
+                    batchId,
+                    fileName,
+                    mimeType,
+                    sizeBytes,
+                    sha256,
+                    blobUrl,
+                    objectGeneration,
+                    status: 'pending' as const,
+                    progress: 0,
+                    createdAt: now,
+                    updatedAt: now,
+                })));
+            });
+        } catch (error) {
+            await this.compensateBlobs(storedItems.map(({ blobUrl, objectGeneration }) => ({
+                locator: blobUrl,
+                objectGeneration,
+            })), 'direct batch finalization');
+            try {
+                await db.update(bulkUploadBatches).set({ status: 'expired', updatedAt: new Date() })
+                    .where(and(eq(bulkUploadBatches.id, batchId), eq(bulkUploadBatches.status, 'pending')));
+            } catch (cleanupError) {
+                log.error({ err: cleanupError, batchId }, 'Failed to expire direct bulk batch after verification failure');
+            }
+            throw error;
+        }
+
+        return {
+            batchId,
+            unitKerjaId,
+            createdBy: actorId,
+            totalFiles: storedItems.length,
+            processedFiles: 0,
+            status: 'pending',
+            createdAt: batchRow.createdAt,
+            expiresAt: batchRow.expiresAt,
+            items: storedItems.map(({ id, fileName }) => ({
+                id,
+                fileName,
+                status: 'pending',
+                progress: 0,
+            })),
+        };
+    }
+
+    async getBatchAccessMeta(batchId: string): Promise<{ batchId: string; unitKerjaId: string; createdBy: string } | null> {
+        const [batch] = await db
+            .select({
+                batchId: bulkUploadBatches.id,
+                unitKerjaId: bulkUploadBatches.unitKerjaId,
+                createdBy: bulkUploadBatches.createdBy,
+            })
+            .from(bulkUploadBatches)
+            .where(eq(bulkUploadBatches.id, batchId))
+            .limit(1);
+        return batch ?? null;
     }
 
     async getBatch(batchId: string): Promise<BulkUploadBatch | null> {
@@ -551,7 +856,9 @@ export class BulkUploadService {
                             .where(activeClaimFence);
                         continue;
                     }
-                    const message = error instanceof Error ? error.message : 'Pemrosesan berkas gagal.';
+                    const message = error instanceof BulkUploadError || (error instanceof AppError && error.isOperational)
+                        ? error.message
+                        : 'Pemrosesan berkas gagal.';
                     log.error({ err: error, itemId: claimed.id }, 'Bulk OCR item failed');
                     const [failed] = await db.update(bulkUploadItems)
                         .set({
@@ -619,16 +926,23 @@ export class BulkUploadService {
             if (item.status !== 'completed' || item.arsipId) {
                 throw new BulkUploadError(`Item ${item.id} belum siap atau sudah dikonfirmasi`, 409);
             }
-            const objectGeneration = requireImmutableObjectGeneration(
-                item.blobUrl,
-                item.objectGeneration,
-            );
-            const stored = await blobStorageService.getFile(item.blobUrl, {
-                generation: objectGeneration || undefined,
-            });
-            if (!stored || stored.size !== item.sizeBytes) {
-                throw new BulkUploadError(`Bitstream ${item.fileName} tidak tersedia atau berubah`, 409);
-            }
+            requireImmutableObjectGeneration(item.blobUrl, item.objectGeneration);
+        }
+        const VERIFY_CONCURRENCY = 5;
+        for (let i = 0; i < sourceRows.length; i += VERIFY_CONCURRENCY) {
+            const chunk = sourceRows.slice(i, i + VERIFY_CONCURRENCY);
+            await Promise.all(chunk.map(async (item) => {
+                const objectGeneration = requireImmutableObjectGeneration(
+                    item.blobUrl,
+                    item.objectGeneration,
+                );
+                const stored = await blobStorageService.getFile(item.blobUrl, {
+                    generation: objectGeneration || undefined,
+                });
+                if (!stored || stored.size !== item.sizeBytes) {
+                    throw new BulkUploadError(`Bitstream ${item.fileName} tidak tersedia atau berubah`, 409);
+                }
+            }));
         }
 
         return db.transaction(async (tx) => {
@@ -664,26 +978,30 @@ export class BulkUploadService {
             }
 
             const rowById = new Map(lockedItems.map(item => [item.id, item]));
-            const arsipIds: string[] = [];
-            for (const confirmedItem of confirmedItems) {
+            const now = new Date();
+            const defaultYear = jakartaYearMonth().year;
+            const defaultDate = jakartaDate();
+            const arsipValues = confirmedItems.map((confirmedItem) => {
                 const item = rowById.get(confirmedItem.itemId)!;
                 const metadata = asMetadata(item.metadata);
-                const [newArsip] = await tx.insert(arsip).values({
+                const cleanNomorSurat = metadata?.nomorSurat ? sanitizeSatuBaris(metadata.nomorSurat).slice(0, 255) : null;
+                const cleanPerihal = metadata?.perihal ? sanitizeMultiBaris(metadata.perihal).slice(0, 2000) : null;
+                return {
                     unitKerjaId: batch.unitKerjaId,
                     jenisArsip: confirmedItem.jenisArsip || 'masuk',
-                    mediaType: 'elektronik',
-                    tahun: confirmedItem.tahun || jakartaYearMonth().year,
-                    nomorBerkas: confirmedItem.nomorBerkas || metadata?.nomorSurat,
-                    uraianBerkas: confirmedItem.uraianBerkas || metadata?.perihal,
+                    mediaType: 'elektronik' as const,
+                    tahun: confirmedItem.tahun || defaultYear,
+                    nomorBerkas: confirmedItem.nomorBerkas || (cleanNomorSurat ? cleanNomorSurat.slice(0, 100) : null),
+                    uraianBerkas: confirmedItem.uraianBerkas || cleanPerihal,
                     kodeKlasifikasi: confirmedItem.kodeKlasifikasi,
-                    tanggalArsip: metadata?.tanggalSurat || jakartaDate(),
-                    nomorSuratOriginal: metadata?.nomorSurat,
-                    perihalOriginal: metadata?.perihal,
+                    tanggalArsip: metadata?.tanggalSurat || defaultDate,
+                    nomorSuratOriginal: cleanNomorSurat,
+                    perihalOriginal: cleanPerihal,
                     tanggalSuratOriginal: metadata?.tanggalSurat,
                     extractedText: metadata?.extractedText,
-                    ocrStatus: 'completed',
-                    ocrProcessedAt: item.completedAt || new Date(),
-                    ruleProvenanceStatus: 'pending_jra',
+                    ocrStatus: 'completed' as const,
+                    ocrProcessedAt: item.completedAt || now,
+                    ruleProvenanceStatus: 'pending_jra' as const,
                     retentionTriggerType: null,
                     retentionTriggerLabel: null,
                     retentionTriggerDate: null,
@@ -691,55 +1009,76 @@ export class BulkUploadService {
                     tanggalKadaluarsa: null,
                     hasilAkhir: null,
                     createdBy: batch.createdBy,
-                }).returning();
-                if (!newArsip) throw new Error('Arsip gagal dibuat');
+                };
+            });
 
-                await tx.insert(fileAttachments).values({
-                    entityId: newArsip.id,
-                    entityType: 'arsip',
+            const createdArsip = arsipValues.length > 0
+                ? await tx.insert(arsip).values(arsipValues).returning({ id: arsip.id })
+                : [];
+            if (createdArsip.length !== confirmedItems.length) {
+                throw new Error('Arsip gagal dibuat');
+            }
+
+            const arsipIds = createdArsip.map((row) => row.id);
+            const attachmentValues = confirmedItems.map((confirmedItem, index) => {
+                const item = rowById.get(confirmedItem.itemId)!;
+                return {
+                    entityId: arsipIds[index],
+                    entityType: 'arsip' as const,
                     fileName: item.fileName,
                     fileUrl: item.blobUrl,
                     objectGeneration: item.objectGeneration,
                     mimeType: item.mimeType,
                     sizeBytes: item.sizeBytes,
                     sha256: item.sha256,
-                    storageAccess: 'private',
+                    storageAccess: 'private' as const,
                     uploadedBy: batch.createdBy,
-                    integrityStatus: 'baseline_recorded',
-                    malwareScanStatus: 'not_scanned',
-                });
+                    integrityStatus: 'baseline_recorded' as const,
+                    malwareScanStatus: 'not_scanned' as const,
+                };
+            });
+            if (attachmentValues.length > 0) {
+                await tx.insert(fileAttachments).values(attachmentValues);
+            }
 
-                const confirmedAt = new Date();
-                await tx.update(bulkUploadItems)
-                    .set({
-                        status: 'confirmed',
-                        progress: 100,
-                        arsipId: newArsip.id,
-                        confirmedAt,
-                        updatedAt: confirmedAt,
-                    })
-                    .where(and(
-                        eq(bulkUploadItems.id, item.id),
-                        eq(bulkUploadItems.status, 'completed'),
-                    ));
-                await auditLogService.logActionOrThrow({
-                    ...auditContext,
-                    action: 'create',
-                    entityType: 'arsip',
-                    entityId: newArsip.id,
-                    changes: {
-                        after: {
-                            id: newArsip.id,
-                            unitKerjaId: batch.unitKerjaId,
-                            source: 'bulk_upload',
-                            batchId,
-                            itemId: item.id,
-                            fileName: item.fileName,
-                            sha256: item.sha256,
+            const confirmedAt = new Date();
+            if (confirmedItems.length > 0) {
+                const updatePairs = confirmedItems.map((confirmedItem, index) =>
+                    sql`(${confirmedItem.itemId}::uuid, ${arsipIds[index]}::uuid)`,
+                );
+                await tx.execute(sql`
+                    UPDATE bulk_upload_items AS b
+                       SET status = 'confirmed',
+                           progress = 100,
+                           arsip_id = v.arsip_id,
+                           confirmed_at = ${confirmedAt},
+                           updated_at = ${confirmedAt}
+                      FROM (VALUES ${sql.join(updatePairs, sql`, `)}) AS v(id, arsip_id)
+                     WHERE b.id = v.id
+                       AND b.status = 'completed'`);
+
+                const auditEntries = confirmedItems.map((confirmedItem, index) => {
+                    const item = rowById.get(confirmedItem.itemId)!;
+                    const newArsipId = arsipIds[index];
+                    return {
+                        ...auditContext,
+                        action: 'create' as const,
+                        entityType: 'arsip' as const,
+                        entityId: newArsipId,
+                        changes: {
+                            after: {
+                                id: newArsipId,
+                                unitKerjaId: batch.unitKerjaId,
+                                source: 'bulk_upload',
+                                batchId,
+                                itemId: item.id,
+                                fileName: item.fileName,
+                                sha256: item.sha256,
+                            },
                         },
-                    },
-                }, tx);
-                arsipIds.push(newArsip.id);
+                    };
+                });
+                await auditLogService.logActionOrThrow(auditEntries, tx);
             }
 
             const remaining = await tx
@@ -748,17 +1087,18 @@ export class BulkUploadService {
                 .where(and(
                     eq(bulkUploadItems.batchId, batchId),
                     ne(bulkUploadItems.status, 'confirmed'),
-                ));
-            const now = new Date();
+                ))
+                .limit(1);
+            const batchNow = new Date();
             await tx.update(bulkUploadBatches)
                 .set(remaining.length === 0 ? {
                     status: 'confirmed',
-                    confirmedAt: now,
-                    updatedAt: now,
+                    confirmedAt: batchNow,
+                    updatedAt: batchNow,
                 } : {
                     status: 'partial',
                     confirmedAt: null,
-                    updatedAt: now,
+                    updatedAt: batchNow,
                 })
                 .where(eq(bulkUploadBatches.id, batchId));
 
@@ -831,11 +1171,14 @@ export class BulkUploadService {
     }
 
     private async cleanupBatchBlobs(batchId: string): Promise<Omit<BulkUploadCleanupResult, 'batchesExpired'>> {
-        return db.transaction(async tx => {
-            const result = { blobsDeleted: 0, blobsFailed: 0, blobsProtected: 0 };
+        const result = { blobsDeleted: 0, blobsFailed: 0, blobsProtected: 0 };
+        // Step 1: Read expired batch, items, protected references, and active OCR
+        // leases inside a short transaction so DB connections/locks are never held
+        // across slow remote Blob HTTP calls.
+        const snapshot = await db.transaction(async tx => {
             const [batch] = await tx.select().from(bulkUploadBatches)
                 .where(eq(bulkUploadBatches.id, batchId)).for('update');
-            if (!batch || batch.status !== 'expired') return result;
+            if (!batch || batch.status !== 'expired') return null;
             const items = await tx.select().from(bulkUploadItems)
                 .where(eq(bulkUploadItems.batchId, batchId));
             const locators = [...new Set(items.map(({ blobUrl }) => blobUrl))];
@@ -857,65 +1200,92 @@ export class BulkUploadService {
                     gt(ocrProcessingLeases.leaseExpiresAt, sql`now()`),
                 ));
             const leasedItemIds = new Set(leasedItems.map(({ itemId }) => itemId));
-            for (const item of items) {
-                const locator = item.blobUrl;
-                if (leasedItemIds.has(item.id) || protectedLocators.has(locator)) {
-                    result.blobsProtected++;
-                    continue;
-                }
-                if (item.blobDeletedAt) continue;
+            return { batch, items, locators, protectedLocators, leasedItemIds };
+        });
+
+        if (!snapshot) return result;
+        const { batch, items, locators, protectedLocators, leasedItemIds } = snapshot;
+
+        // Step 2: Delete expired item blobs outside any DB transaction with bounded concurrency.
+        const deletableItems = [];
+        for (const item of items) {
+            if (leasedItemIds.has(item.id) || protectedLocators.has(item.blobUrl)) {
+                result.blobsProtected++;
+                continue;
+            }
+            if (item.blobDeletedAt) continue;
+            deletableItems.push(item);
+        }
+
+        const deletedItemIds: string[] = [];
+        const DELETE_CONCURRENCY = 5;
+        for (let offset = 0; offset < deletableItems.length; offset += DELETE_CONCURRENCY) {
+            const chunk = deletableItems.slice(offset, offset + DELETE_CONCURRENCY);
+            const outcomes = await Promise.all(chunk.map(async (item) => {
                 const objectGeneration = requireImmutableObjectGeneration(
-                    locator,
+                    item.blobUrl,
                     item.objectGeneration,
                 );
                 const deleted = objectGeneration
-                    ? await blobStorageService.deleteFileGeneration(locator, objectGeneration)
-                    : await blobStorageService.deleteFile(locator);
-                if (deleted) {
+                    ? await blobStorageService.deleteFileGeneration(item.blobUrl, objectGeneration)
+                    : await blobStorageService.deleteFile(item.blobUrl);
+                return { id: item.id, deleted };
+            }));
+            for (const outcome of outcomes) {
+                if (outcome.deleted) {
                     result.blobsDeleted++;
-                    await tx.update(bulkUploadItems)
-                        .set({ blobDeletedAt: new Date(), updatedAt: new Date() })
-                        .where(and(
-                            eq(bulkUploadItems.id, item.id),
-                            isNull(bulkUploadItems.blobDeletedAt),
-                        ));
+                    deletedItemIds.push(outcome.id);
                 } else {
                     result.blobsFailed++;
                 }
             }
-            // Interrupted uploads can have provider objects but no item rows. A
-            // persisted batch owns at most 50 exact names; never enumerate storage.
-            if (items.length < batch.totalFiles) {
-                for (let index = 0; index < batch.totalFiles; index++) {
-                    try {
-                        const objectName = bulkUploadObjectName(batchId, index);
-                        const stored = await blobStorageService.getUntrustedFileByName(objectName);
-                        if (!stored) continue;
-                        assertBulkObjectLocator(stored.url, objectName);
-                        if (locators.includes(stored.url)) continue;
-                        const references = await tx.select({ id: fileAttachments.id }).from(fileAttachments)
+        }
+
+        // Step 3: Batch-mark deleted items in a single SQL statement.
+        if (deletedItemIds.length > 0) {
+            await db.update(bulkUploadItems)
+                .set({ blobDeletedAt: new Date(), updatedAt: new Date() })
+                .where(and(
+                    inArray(bulkUploadItems.id, deletedItemIds),
+                    isNull(bulkUploadItems.blobDeletedAt),
+                ));
+        }
+
+        // Interrupted uploads can have provider objects but no item rows. A
+        // persisted batch owns at most 50 exact names; never enumerate storage.
+        if (items.length < batch.totalFiles) {
+            const locatorSet = new Set(locators);
+            for (let index = 0; index < batch.totalFiles; index++) {
+                try {
+                    const objectName = bulkUploadObjectName(batchId, index);
+                    const stored = await blobStorageService.getUntrustedFileByName(objectName);
+                    if (!stored) continue;
+                    assertBulkObjectLocator(stored.url, objectName);
+                    if (locatorSet.has(stored.url)) continue;
+                    const [references, linkedItems] = await Promise.all([
+                        db.select({ id: fileAttachments.id }).from(fileAttachments)
                             .where(or(eq(fileAttachments.fileUrl, stored.url), eq(fileAttachments.driveFileId, stored.url)))
-                            .limit(1);
-                        const linkedItems = await tx.select({ id: bulkUploadItems.id }).from(bulkUploadItems)
-                            .where(eq(bulkUploadItems.blobUrl, stored.url)).limit(1);
-                        if (references.length || linkedItems.length) {
-                            result.blobsProtected++;
-                            continue;
-                        }
-                        const generation = requireImmutableObjectGeneration(stored.url, stored.generation);
-                        const deleted = generation
-                            ? await blobStorageService.deleteFileGeneration(stored.url, generation)
-                            : await blobStorageService.deleteFile(stored.url);
-                        if (deleted) result.blobsDeleted++;
-                        else result.blobsFailed++;
-                    } catch (error) {
-                        result.blobsFailed++;
-                        log.error({ err: error, batchId, index }, 'Reserved bulk object cleanup will retry');
+                            .limit(1),
+                        db.select({ id: bulkUploadItems.id }).from(bulkUploadItems)
+                            .where(eq(bulkUploadItems.blobUrl, stored.url)).limit(1),
+                    ]);
+                    if (references.length || linkedItems.length) {
+                        result.blobsProtected++;
+                        continue;
                     }
+                    const generation = requireImmutableObjectGeneration(stored.url, stored.generation);
+                    const deleted = generation
+                        ? await blobStorageService.deleteFileGeneration(stored.url, generation)
+                        : await blobStorageService.deleteFile(stored.url);
+                    if (deleted) result.blobsDeleted++;
+                    else result.blobsFailed++;
+                } catch (error) {
+                    result.blobsFailed++;
+                    log.error({ err: error, batchId, index }, 'Reserved bulk object cleanup will retry');
                 }
             }
-            return result;
-        });
+        }
+        return result;
     }
 
     private async refreshBatchProgress(batchId: string): Promise<void> {
@@ -1048,17 +1418,24 @@ export class BulkUploadService {
             if (aborted) return;
             aborted = true;
             stream?.destroy();
-            rejectAbort(reason instanceof Error ? reason : new Error('Pengunduhan bitstream dibatalkan'));
+            rejectAbort(reason instanceof Error ? reason : new BulkUploadError('Pengunduhan bitstream dibatalkan'));
         };
         const onCapacityAbort = () => abort(capacitySignal?.reason);
         if (capacitySignal?.aborted) onCapacityAbort();
         else capacitySignal?.addEventListener('abort', onCapacityAbort, { once: true });
 
+        const downloadController = new AbortController();
         const timeout = setTimeout(() => {
-            abort(new Error('Waktu pengunduhan bitstream sumber habis'));
+            const err = new BulkUploadError('Waktu pengunduhan bitstream sumber habis');
+            downloadController.abort(err);
+            abort(err);
         }, this.blobDownloadTimeoutMs);
         timeout.unref?.();
+        const combinedSignal = capacitySignal
+            ? AbortSignal.any([capacitySignal, downloadController.signal])
+            : downloadController.signal;
 
+        let drained = false;
         try {
             const objectGeneration = requireImmutableObjectGeneration(
                 item.blobUrl,
@@ -1066,18 +1443,19 @@ export class BulkUploadService {
             );
             const downloadPromise = blobStorageService.downloadFile(item.blobUrl, {
                 generation: objectGeneration || undefined,
+                abortSignal: combinedSignal,
             }).then((download) => {
                 if (aborted) download?.stream.destroy();
                 return download;
             });
             const download = await Promise.race([downloadPromise, abortPromise]);
-            if (!download) throw new Error('Bitstream sumber tidak dapat dibaca dari object storage');
+            if (!download) throw new BulkUploadError('Bitstream sumber tidak dapat dibaca dari object storage');
             stream = download.stream;
             if (aborted) {
                 stream.destroy();
-                throw capacitySignal?.reason || new Error('Pengunduhan bitstream dibatalkan');
+                throw capacitySignal?.reason || new BulkUploadError('Pengunduhan bitstream dibatalkan');
             }
-            if (download.mimeType !== 'application/pdf') throw new Error('Mime type bitstream bukan PDF');
+            if (download.mimeType !== 'application/pdf') throw new BulkUploadError('Mime type bitstream bukan PDF');
 
             const readStream = (async () => {
                 const chunks: Buffer[] = [];
@@ -1086,22 +1464,26 @@ export class BulkUploadService {
                     const bytes = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
                     total += bytes.length;
                     if (total > this.MAX_FILE_BYTES || total > item.sizeBytes) {
-                        throw new Error('Ukuran bitstream berubah atau melebihi batas');
+                        throw new BulkUploadError('Ukuran bitstream berubah atau melebihi batas');
                     }
                     chunks.push(bytes);
                 }
+                drained = true;
                 return Buffer.concat(chunks);
             })();
             const buffer = await Promise.race([readStream, abortPromise]);
             const actualHash = crypto.createHash('sha256').update(buffer).digest('hex');
             if (buffer.length !== item.sizeBytes || actualHash !== item.sha256) {
-                throw new Error('Integritas bitstream sumber tidak cocok');
+                throw new BulkUploadError('Integritas bitstream sumber tidak cocok');
             }
             return buffer;
         } finally {
             clearTimeout(timeout);
             capacitySignal?.removeEventListener('abort', onCapacityAbort);
-            if (aborted) stream?.destroy();
+            if (!drained) {
+                downloadController.abort();
+                stream?.destroy();
+            }
         }
     }
 
@@ -1137,7 +1519,7 @@ export class BulkUploadService {
                 ? await blobStorageService.deleteFileGeneration(locator, objectGeneration)
                 : await blobStorageService.deleteFile(locator);
             if (!deleted) {
-                log.error({ locator, context }, 'Blob compensation failed; manual cleanup required');
+                log.error({ object: describeLocatorForLog(locator), context }, 'Blob compensation failed; manual cleanup required');
             }
         }
     }

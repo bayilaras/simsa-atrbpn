@@ -1,11 +1,12 @@
 import { Router, Response } from 'express';
 import { arsipService } from '../services/arsip.service';
 import { authMiddleware, AuthRequest } from '../middlewares/auth.middleware';
-import { canWriteMiddleware } from '../middlewares/role.middleware';
+import { canWriteMiddleware, permissionMiddleware } from '../middlewares/role.middleware';
 import { canAccessUnit, Role } from '../config/permissions';
 import { validateBody, validateIdParam, validateQuery } from '../middlewares/validate.middleware';
 import { legalHoldActionSchema } from '../validators/schemas';
-import { sensitiveLimiter } from '../middlewares/rate-limiter.middleware';
+import { exportLimiter, sensitiveLimiter } from '../middlewares/rate-limiter.middleware';
+import { auditExport } from '../services/export-audit';
 import { createLogger } from '../utils/logger';
 import {
     allowedSecurityClassifications,
@@ -89,7 +90,7 @@ router.get('/candidates', validateQuery(daftarQuerySchema), async (req: AuthRequ
     }
 });
 
-router.post('/disposal-report', validateBody(disposalReportBodySchema), async (req: AuthRequest, res: Response, next) => {
+router.post('/disposal-report', permissionMiddleware('arsip', 'export'), validateBody(disposalReportBodySchema), exportLimiter, async (req: AuthRequest, res: Response, next) => {
     try {
         const unitKerjaId = resolveScopedUnit(req, res, 'body');
         if (!unitKerjaId) return;
@@ -100,6 +101,12 @@ router.post('/disposal-report', validateBody(disposalReportBodySchema), async (r
             archiveIds,
             allowedSecurityClassifications(req.user),
         );
+        await auditExport(req, {
+            source: 'retensi',
+            type: 'arsip',
+            format: 'json',
+            filters: { unitKerjaId, archiveCount: Array.isArray(archiveIds) ? archiveIds.length : 0 },
+        });
 
         res.json({ success: true, data: reportData });
     } catch (error) {

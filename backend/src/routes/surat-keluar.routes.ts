@@ -1,7 +1,8 @@
 import { scheduleMalwareScanWake } from '../services/malware-scan-dispatch.service.js';
-import { Router, Response } from 'express';
+import { Router, Request, Response, NextFunction } from 'express';
 import multer from 'multer';
 import { ARCHIVE_UPLOAD_MAX_BYTES, isPdfUploadMetadata } from '../config/archive-upload.js';
+import { boundedMulterLimits, sanitizeUploadFileName } from '../utils/upload-security.js';
 import { ValidationError } from '../utils/errors.js';
 import { suratKeluarService } from '../services/surat-keluar.service';
 import { authMiddleware, AuthRequest } from '../middlewares/auth.middleware';
@@ -39,13 +40,17 @@ import { approvalService } from '../services/approval.service.js';
 import { berkasHanyaTayang } from '../services/access/berkas-akses.js';
 import { fileValidationMiddleware } from '../middlewares/file-validation.middleware.js';
 import { sanitizeMultipartInput } from '../middlewares/sanitize.middleware.js';
+import { uploadLimiter } from '../middlewares/rate-limiter.middleware.js';
+
+const multipartUploadLimiter = (req: Request, res: Response, next: NextFunction) =>
+    req.is('multipart/form-data') ? uploadLimiter(req, res, next) : next();
 
 const log = createLogger('SuratKeluarRoutes');
 
 // Keep uploads in memory until the private Blob ingest path accepts them.
 const upload = multer({
     storage: multer.memoryStorage(),
-    limits: { fileSize: ARCHIVE_UPLOAD_MAX_BYTES },
+    limits: boundedMulterLimits({ fileSize: ARCHIVE_UPLOAD_MAX_BYTES, files: 1, fields: 40 }),
     fileFilter: (req, file, cb) => {
         if (isPdfUploadMetadata(file.originalname, file.mimetype)) {
             cb(null, true);
@@ -90,7 +95,7 @@ router.get('/', validateQuery(querySuratKeluarSchema), async (req: AuthRequest, 
     try {
         // Use validated query from res.locals (set by validateQuery middleware)
         const validatedQuery = res.locals.validatedQuery || {};
-        const { tahun, tanggalDari, tanggalSampai, naskahDinas, klasifikasiFasilitatif, klasifikasiSubstantif, search, persetujuan, urutan, page, limit } = validatedQuery;
+        const { tahun, tanggalDari, tanggalSampai, naskahDinas, status, klasifikasiFasilitatif, klasifikasiSubstantif, search, persetujuan, urutan, page, limit } = validatedQuery;
 
         // Resolve unitKerjaId based on user's role (enforces unit kerja isolation)
         const unitKerjaId = resolveListUnitKerjaId(req, validatedQuery.unitKerjaId);
@@ -101,6 +106,7 @@ router.get('/', validateQuery(querySuratKeluarSchema), async (req: AuthRequest, 
             tanggalDari,
             tanggalSampai,
             naskahDinas,
+            status,
             klasifikasiFasilitatif,
             klasifikasiSubstantif,
             search,
@@ -199,18 +205,19 @@ router.get('/:id', validateIdParam(), async (req: AuthRequest, res, next) => {
         }
 
         // P3 (§7): aksiDiizinkan/statusAlur dari server; hanya membaca.
-        const aksi = await suratAksiPayload(req.user!, 'surat_keluar', id, access);
-        const balasanUntuk = await balasanUntukTerbaca(req, result.balasanUntuk);
-        const arsipId = await arsipIdTerbaca(req, id);
-        // Hanya petunjuk tampilan: pembuat sudah tidak bertugas dan pengguna
-        // ini boleh mengajukan atas namanya. Rute pengajuan memeriksa ulang.
-        const pengajuanAtasNama = access.via === 'owner'
-            ? await approvalService.pengajuanAtasNamaUntuk(result as any, {
-                id: req.user!.id,
-                role: req.user!.role,
-                unitKerjaId: req.user!.unitKerjaId,
-            })
-            : null;
+        // pengajuanAtasNama hanya petunjuk tampilan; rute pengajuan memeriksa ulang.
+        const [aksi, balasanUntuk, arsipId, pengajuanAtasNama] = await Promise.all([
+            suratAksiPayload(req.user!, 'surat_keluar', id, access),
+            balasanUntukTerbaca(req, result.balasanUntuk),
+            arsipIdTerbaca(req, id),
+            access.via === 'owner'
+                ? approvalService.pengajuanAtasNamaUntuk(result as any, {
+                    id: req.user!.id,
+                    role: req.user!.role,
+                    unitKerjaId: req.user!.unitKerjaId,
+                })
+                : Promise.resolve(null),
+        ]);
         res.json({
             success: true,
             data: {
@@ -231,6 +238,7 @@ router.get('/:id', validateIdParam(), async (req: AuthRequest, res, next) => {
 // POST /api/surat-keluar
 router.post('/',
     canWriteMiddleware(),
+    multipartUploadLimiter,
     upload.single('file'),
     // sanitizeInput global berjalan sebelum multer; isi multipart disaring di sini.
     sanitizeMultipartInput,
@@ -274,8 +282,9 @@ router.post('/',
             // Multipart is a bounded server-side compatibility path.
             if (file && file.buffer && !filePath) {
                 try {
+                    const safeFileName = sanitizeUploadFileName(file.originalname, 'surat-keluar.pdf');
                     const blobFile = await blobStorageService.uploadUntrustedFile({
-                        fileName: file.originalname,
+                        fileName: safeFileName,
                         mimeType: file.mimetype,
                         buffer: file.buffer,
                         folder: 'surat-keluar',
@@ -283,7 +292,7 @@ router.post('/',
                     requestCreatedBlobUrl = blobFile.url;
                     requestCreatedObjectGeneration = blobFile.generation || null;
                     filePath = `blob:${blobFile.url}`;
-                    fileOriginalName = file.originalname;
+                    fileOriginalName = safeFileName;
                     log.info({ mimeType: file.mimetype, sizeBytes: file.size }, 'File uploaded to private object storage');
                 } catch (uploadError: any) {
                     log.error({ err: uploadError }, 'Failed to upload file to private object storage');
@@ -343,6 +352,7 @@ router.post('/',
 // PUT /api/surat-keluar/:id - Update (supports file upload)
 router.put('/:id', validateIdParam(),
     canWriteMiddleware(),
+    multipartUploadLimiter,
     upload.single('file'),
     // sanitizeInput global berjalan sebelum multer; isi multipart disaring di sini.
     sanitizeMultipartInput,
@@ -407,8 +417,9 @@ router.put('/:id', validateIdParam(),
             // Otherwise, if a file was uploaded via multipart (legacy), upload to Blob server-side
             if (file && file.buffer && !updateData.filePath) {
                 try {
+                    const safeFileName = sanitizeUploadFileName(file.originalname, 'surat-keluar.pdf');
                     const blobFile = await blobStorageService.uploadUntrustedFile({
-                        fileName: file.originalname,
+                        fileName: safeFileName,
                         mimeType: file.mimetype,
                         buffer: file.buffer,
                         folder: 'surat-keluar',
@@ -416,7 +427,7 @@ router.put('/:id', validateIdParam(),
                     requestCreatedBlobUrl = blobFile.url;
                     requestCreatedObjectGeneration = blobFile.generation || null;
                     updateData.filePath = `blob:${blobFile.url}`;
-                    updateData.fileOriginalName = file.originalname;
+                    updateData.fileOriginalName = safeFileName;
                     log.info({ mimeType: file.mimetype, sizeBytes: file.size }, 'File uploaded to private object storage (update)');
                 } catch (uploadError: any) {
                     log.error({ err: uploadError }, 'Failed to upload file to private object storage');
@@ -590,8 +601,8 @@ router.post('/:id/archive-full', validateIdParam(), canWriteMiddleware(), async 
         });
 
         res.json({ success: true, data: result, message: 'Surat keluar diarsipkan ke modul Arsip' });
-    } catch (error: any) {
-        if (error.message === 'Surat keluar sudah diarsipkan') {
+    } catch (error: unknown) {
+        if (error instanceof Error && error.message === 'Surat keluar sudah diarsipkan') {
             return res.status(400).json({ error: error.message });
         }
         next(error);
