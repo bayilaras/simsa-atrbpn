@@ -103,7 +103,7 @@ const config = {
             items: [
               { label: 'FAQ & Pemecahan Masalah', to: '/pemecahan-masalah' },
               { label: 'Kamus Istilah', to: '/glosarium' },
-              { label: 'Perubahan Desember 2026', to: '/perubahan-desember-2026' },
+              { label: 'Login Email & Kata Sandi', to: '/akses-simsa/login-email-password' },
               { label: 'Role & Hak Akses', to: '/tutorial-dasar/role-hak-akses' },
             ],
           },

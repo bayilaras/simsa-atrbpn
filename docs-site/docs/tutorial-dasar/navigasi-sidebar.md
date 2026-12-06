@@ -67,6 +67,10 @@ Bagi **Admin Unit Kerja** dan **Super Admin**, di bagian atas sidebar tersedia t
 3. Pilihan ini tersimpan otomatis di peramban Anda (tetap ringkas saat halaman dimuat ulang).
 4. Kapan saja Anda memerlukan menu lain (seperti Dosir, Lokasi Simpan, Laporan, atau Administrasi), klik tombol **Tampilkan semua menu** di tempat yang sama.
 
+<a href="/img/panduan/sidebar-mode-ringkas.png" target="_blank" rel="noopener"><img src="/img/panduan/sidebar-mode-ringkas.png" alt="Sidebar SIMSA saat Mode ringkas (4 menu) diaktifkan" width="262" /></a>
+
+*Contoh tampilan: sidebar setelah Mode ringkas (4 menu) diaktifkan — hanya menampilkan menu harian TU dan tombol Tampilkan semua menu di bagian atas.*
+
 :::tip Cocok untuk pegawai baru & tata usaha
 Gunakan Mode ringkas saat bekerja sehari-hari agar tidak bingung memilih di antara puluhan menu. Lihat juga [Mulai Cepat 5 Menit](/mulai-cepat).
 :::
