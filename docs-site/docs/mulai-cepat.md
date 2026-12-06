@@ -18,6 +18,14 @@ Baru pertama kali membuka SIMSA dan melihat banyak menu? **Anda tidak perlu meng
    - Sidebar akan langsung menyembunyikan menu lanjutan dan hanya menampilkan menu kerja harian Anda.
    - Pilihan ini tersimpan otomatis di peramban. Kapan saja Anda butuh menu lengkap, klik **Tampilkan semua menu**.
 
+[![Beranda SIMSA dengan kartu Mulai Cepat dan tombol pintasan harian](/img/panduan/dashboard.png)](/img/panduan/dashboard.png)
+
+*Contoh tampilan: Beranda SIMSA menampilkan kartu Mulai Cepat (4 Menu Harian), tombol Disposisi Masuk, tombol Lacak Surat, dan tombol Mode ringkas di sidebar kiri.*
+
+<a href="/img/panduan/sidebar-mode-ringkas.png" target="_blank" rel="noopener"><img src="/img/panduan/sidebar-mode-ringkas.png" alt="Tampilan sidebar setelah Mode ringkas (4 menu) diaktifkan" width="262" /></a>
+
+*Contoh tampilan: sidebar menjadi sangat ringkas (hanya 4 menu harian TU) setelah tombol Mode ringkas diklik.*
+
 :::tip Panel Mulai Cepat di Beranda
 Di halaman **Beranda (Dashboard)** tersedia kartu **Mulai Cepat** yang merangkum 4 langkah harian dengan tombol langsung menuju menunya. Setelah terbiasa, Anda dapat menyembunyikan kartu tersebut lalu memunculkannya kembali kapan saja.
 :::
@@ -76,6 +84,11 @@ Banyak pegawai baru bingung membedakan menu-menu yang mengandung kata *Arsip*. B
 
 1. **Isi formulir otomatis dari PDF surat:** Saat menambah Surat Masuk atau Surat Keluar, pilih berkas PDF di kotak **Punya PDF suratnya?** agar jenis, nomor, tanggal, perihal, pengirim, dan penerima langsung terisi otomatis.
    - **Tips Scanner Kantor:** Jika PDF hasil fotokopi/scan tidak terbaca (muncul pesan berkas tidak memuat teks), aktifkan opsi **Searchable PDF** atau **OCR** di pengaturan mesin scanner/fotokopi kantor. Hasil pindaian berikutnya akan langsung terbaca otomatis.
+
+[![Petunjuk Searchable PDF / OCR pada formulir surat](/img/panduan/isian-dari-pdf-scan-tip.png)](/img/panduan/isian-dari-pdf-scan-tip.png)
+
+*Contoh tampilan: petunjuk Searchable PDF / OCR yang muncul saat berkas PDF hasil pindai belum memuat lapisan teks.*
+
 2. **Gunakan tombol 1 langkah:**
    - Di Tambah Surat Masuk, gunakan **Simpan & Arsipkan** jika surat tidak perlu disposisi/balasan.
    - Di Tambah Surat Keluar, gunakan **Simpan & Ajukan Persetujuan** untuk langsung memilih penyetuju begitu disimpan.
@@ -83,6 +96,14 @@ Banyak pegawai baru bingung membedakan menu-menu yang mengandung kata *Arsip*. B
    - Ekspor daftar naskah masuk atau keluar dari **SRIKANDI** (atau Excel kantor) sebagai `.csv` atau `.xlsx`.
    - Buka **Surat Masuk** atau **Surat Keluar** → klik **Impor CSV/XLSX**.
    - SIMSA otomatis mengenali nama kolom ekspor SRIKANDI (seperti *Nomor Naskah*, *Tanggal Naskah*, *Hal*, *Instansi Pengirim*, *Sifat Naskah*). Anda juga bisa menekan **Unduh Template CSV** langsung di dalam dialog impor sebagai contoh format.
+
+[![Dialog Impor CSV/XLSX dengan tombol Unduh Template CSV](/img/panduan/impor-csv.png)](/img/panduan/impor-csv.png)
+
+*Contoh tampilan: dialog Impor CSV/XLSX menyediakan tombol Unduh Template CSV siap pakai.*
+
+[![Pratinjau pemetaan otomatis kolom ekspor SRIKANDI](/img/panduan/impor-srikandi-pratinjau.png)](/img/panduan/impor-srikandi-pratinjau.png)
+
+*Contoh tampilan: layar Pratinjau secara otomatis memetakan judul kolom ekspor SRIKANDI ke kolom SIMSA sebelum disimpan.*
 
 ---
 

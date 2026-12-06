@@ -107,6 +107,10 @@ Hal yang perlu diketahui:
 - **PDF hasil pindai (foto atau scan tanpa teks)** tidak dapat dibaca otomatis. Tampil keterangan bahwa berkas tidak memuat teks beserta **tips mengaktifkan Searchable PDF / OCR** di pengaturan scanner kantor agar pindaian berikutnya langsung terbaca otomatis. Untuk berkas sekarang, tetap isi formulir seperti biasa dan lampirkan berkasnya.
 - Fitur ini hanya ada saat menambah surat, tidak saat mengedit.
 
+[![Petunjuk Searchable PDF / OCR saat PDF hasil pindai tidak memuat teks](/img/panduan/isian-dari-pdf-scan-tip.png)](/img/panduan/isian-dari-pdf-scan-tip.png)
+
+*Contoh tampilan: keterangan dan tips Searchable PDF / OCR yang muncul bila berkas PDF belum memuat lapisan teks.*
+
 ### Langkah 3: Lampiran (Opsional)
 
 1. Isi **Link Dokumen**, atau klik area **Upload Berkas** lalu pilih berkas. Berkas juga dapat diseret ke area tersebut.

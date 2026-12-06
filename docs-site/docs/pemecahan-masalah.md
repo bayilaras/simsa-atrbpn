@@ -50,6 +50,10 @@ Fitur **Punya PDF suratnya?** membaca lapisan teks di dalam PDF. Jika PDF dibuat
 - **Untuk surat saat ini:** tetap lanjutkan pengisian formulir secara manual (berkas PDF tetap bisa dilampirkan).
 - **Untuk surat berikutnya agar otomatis terisi:** aktifkan opsi **Searchable PDF** atau **OCR** pada pengaturan mesin scanner/fotokopi kantor.
 
+[![Petunjuk Searchable PDF / OCR pada formulir surat](/img/panduan/isian-dari-pdf-scan-tip.png)](/img/panduan/isian-dari-pdf-scan-tip.png)
+
+*Contoh tampilan: petunjuk yang muncul di formulir surat saat PDF hasil scan belum memuat lapisan teks.*
+
 ### Kenapa tombol "Arsipkan" tidak muncul di Surat Keluar?
 Surat keluar **wajib disetujui oleh administrator aktif lain** terlebih dahulu sebelum dapat diarsipkan.
 - Jika surat masih berstatus **Draft**, klik **Ajukan Persetujuan** (atau saat membuat surat baru, langsung klik **Simpan & Ajukan Persetujuan**) dan pilih penyetuju.
@@ -85,6 +89,10 @@ Ya, khusus oleh **Super Admin**. Minta Super Admin membuka tab **Surat Terhapus*
 2. Di SIMSA, buka **Surat Masuk** atau **Surat Keluar**, pilih satu unit kerja (bila Super Admin), lalu klik **Impor CSV/XLSX**.
 3. Unggah berkas ekspor tersebut lalu klik **Pratinjau**. SIMSA otomatis mengenali kolom ekspor SRIKANDI (*Nomor Naskah*, *Tanggal Naskah*, *Tanggal Registrasi*, *Jenis Naskah Dinas*, *Sifat Naskah*, *Instansi Pengirim*, *Tujuan Naskah*, *Hal Naskah*, *Kode Klasifikasi Arsip*).
 4. Jika ingin membuat daftar manual di Excel, klik **Unduh Template CSV** langsung dari dialog impor.
+
+[![Contoh pratinjau pemetaan otomatis kolom ekspor SRIKANDI](/img/panduan/impor-srikandi-pratinjau.png)](/img/panduan/impor-srikandi-pratinjau.png)
+
+*Contoh tampilan: pratinjau pemetaan otomatis kolom ekspor SRIKANDI ke data SIMSA.*
 
 ### Baris impor ditolak karena tanggal tidak valid
 SIMSA membaca tanggal dengan urutan **hari-bulan-tahun** (contoh benar: `03/11/2026`, `3 November 2026`, atau `2026-11-03`). Tanggal bergaya Amerika seperti `11/25/2026` atau angka tanpa pemisah seperti `031126` akan ditolak saat pratinjau. Perbaiki di berkas sumber lalu klik **Pratinjau** lagi.

@@ -21,7 +21,11 @@ Admin membuka **Manajemen Surat → Surat → Surat Masuk** atau **Surat Keluar*
 
 [![Dialog Impor Surat Masuk dari CSV/XLSX](/img/panduan/impor-csv.png)](/img/panduan/impor-csv.png)
 
-*Contoh tampilan: dialog Impor CSV/XLSX pada halaman Surat Masuk.*
+*Contoh tampilan: dialog Impor CSV/XLSX dengan keterangan pemetaan SRIKANDI dan tombol Unduh Template CSV.*
+
+[![Pratinjau pemetaan otomatis kolom ekspor SRIKANDI](/img/panduan/impor-srikandi-pratinjau.png)](/img/panduan/impor-srikandi-pratinjau.png)
+
+*Contoh tampilan: layar Pratinjau otomatis memetakan judul kolom ekspor SRIKANDI ke data SIMSA.*
 
 [![Dialog Impor Surat Masuk dari Google Sheets](/img/panduan/impor-google-sheets.png)](/img/panduan/impor-google-sheets.png)
 
