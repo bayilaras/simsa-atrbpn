@@ -27,12 +27,14 @@ function collectPlanIndexNames(node: any, out: string[] = []): string[] {
     return out;
 }
 
-describe('Konkurensi PostgreSQL nyata (SKIP LOCKED, double-borrow, advisory lock) & indeks migrasi 0059', () => {
+const adaPostgres = Boolean(process.env.TEST_POSTGRES_URL);
+
+describe.skipIf(!adaPostgres)('Konkurensi PostgreSQL nyata (SKIP LOCKED, double-borrow, advisory lock) & indeks migrasi 0059', () => {
     let h: RangkaianTestDatabase;
     let tu: TestUser;
 
     beforeAll(async () => {
-        h = await createRangkaianTestDatabase('concur0059');
+        h = await createRangkaianTestDatabase('concurrencylocks');
         dbState.db = h.db;
         await h.seedUnits();
         tu = await h.seedUser('admin_unit', UNIT);
@@ -74,11 +76,9 @@ describe('Konkurensi PostgreSQL nyata (SKIP LOCKED, double-borrow, advisory lock
         };
 
         const config = {
-            enabled: true,
             batchSize: 1,
             intervalSeconds: 86_400,
             retrySeconds: 300,
-            leaseSeconds: 300,
             maximumBytes: 50 * 1024 * 1024,
             timeoutMs: 10_000,
         };
@@ -179,20 +179,25 @@ describe('Konkurensi PostgreSQL nyata (SKIP LOCKED, double-borrow, advisory lock
         expect(fill[0].reloptions).toContain('fillfactor=70');
 
         const expectedIndexes = [
-            'idx_surat_masuk_nomor_trgm',
-            'idx_surat_masuk_perihal_trgm',
-            'idx_surat_masuk_dari_trgm',
-            'idx_surat_keluar_nomor_trgm',
-            'idx_surat_keluar_perihal_trgm',
-            'idx_surat_keluar_kepada_trgm',
-            'idx_dosir_judul_trgm',
-            'idx_dosir_kode_trgm',
-            'idx_arsip_nomor_berkas_trgm',
-            'idx_arsip_uraian_berkas_trgm',
-            'idx_arsip_nomor_surat_orig_trgm',
-            'idx_arsip_perihal_orig_trgm',
-            'idx_arsip_extracted_text_trgm',
-            'idx_file_attachments_pending_scan_queue',
+            'surat_masuk_perihal_trgm_idx',
+            'surat_masuk_dari_trgm_idx',
+            'surat_keluar_perihal_trgm_idx',
+            'surat_keluar_kepada_trgm_idx',
+            'idx_perf_trgm_surat_masuk_nomor_raw',
+            'idx_perf_trgm_surat_masuk_kepada',
+            'idx_perf_trgm_surat_masuk_keterangan',
+            'idx_perf_trgm_surat_keluar_nomor_raw',
+            'idx_perf_trgm_dosir_judul',
+            'idx_perf_trgm_dosir_kode',
+            'idx_perf_trgm_dosir_deskripsi',
+            'idx_perf_trgm_arsip_nomor_berkas',
+            'idx_perf_trgm_arsip_uraian_berkas',
+            'idx_perf_trgm_arsip_nomor_surat_orig',
+            'idx_perf_trgm_arsip_perihal_orig',
+            'idx_perf_trgm_arsip_kode_klasifikasi',
+            'idx_perf_trgm_arsip_keterangan',
+            'arsip_fulltext_fts_gin_idx',
+            'idx_file_attachments_scan_work_queue',
         ];
         const existing = await h.query<{ indexname: string }>(
             `SELECT indexname FROM pg_indexes WHERE schemaname = 'public' AND indexname = ANY($1::text[])`,
@@ -200,7 +205,12 @@ describe('Konkurensi PostgreSQL nyata (SKIP LOCKED, double-borrow, advisory lock
         );
         expect(existing.map((r) => r.indexname).sort()).toEqual([...expectedIndexes].sort());
 
-        // Verifikasi planner Postgres menggunakan indeks trigram 0059 pada kueri ILIKE
+        const droppedQueueIndex = await h.query<{ indexname: string }>(
+            `SELECT indexname FROM pg_indexes WHERE schemaname = 'public' AND indexname = 'idx_file_attachments_pending_scan_queue'`,
+        );
+        expect(droppedQueueIndex).toHaveLength(0);
+
+        // Verifikasi planner Postgres menggunakan indeks trigram 0049/0059 pada kueri ILIKE
         const client = await h.pool.connect();
         try {
             await client.query('BEGIN');
@@ -213,8 +223,8 @@ describe('Konkurensi PostgreSQL nyata (SKIP LOCKED, double-borrow, advisory lock
             );
             await client.query('ROLLBACK');
 
-            expect(collectPlanIndexNames(smExplain.rows[0]['QUERY PLAN'][0].Plan)).toContain('idx_surat_masuk_perihal_trgm');
-            expect(collectPlanIndexNames(arsipExplain.rows[0]['QUERY PLAN'][0].Plan)).toContain('idx_arsip_uraian_berkas_trgm');
+            expect(collectPlanIndexNames(smExplain.rows[0]['QUERY PLAN'][0].Plan)).toContain('surat_masuk_perihal_trgm_idx');
+            expect(collectPlanIndexNames(arsipExplain.rows[0]['QUERY PLAN'][0].Plan)).toContain('idx_perf_trgm_arsip_uraian_berkas');
         } finally {
             client.release();
         }

@@ -7,9 +7,6 @@ export default defineConfig({
     test: {
         globals: true,
         environment: 'jsdom',
-        // Run worker threads instead of OS child forks so worker startup and
-        // jsdom setup stay fast while keeping full Node module hook support.
-        pool: 'threads',
         // Node 24's native Web Storage is not a browser origin. Let jsdom
         // provide localStorage/sessionStorage independently in each worker.
         execArgv: ['--no-experimental-webstorage'],
