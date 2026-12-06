@@ -12,7 +12,7 @@ Panduan ini membantu pegawai mempelajari **Sistem Informasi Manajemen Surat & Ar
 
 > **Batas penggunaan:** SIMSA adalah aplikasi internal/beta untuk membantu pengelolaan administrasi dan arsip di lingkungan Direktorat Jenderal Pengadaan Tanah dan Pengembangan Pertanahan. Aplikasi ini bukan sertifikasi kepatuhan, bukan pengganti penetapan pejabat berwenang, dan bukan pengganti pemeriksaan Unit Kearsipan atau ketentuan hukum yang berlaku.
 
-Ringkasan pembaruan terbaru ada di [Perubahan Desember 2026](./perubahan-desember-2026.md) (dan arsip [Perubahan November 2026](./perubahan-november-2026.md)). Untuk pegawai baru yang ingin langsung bekerja dalam 5 menit, baca [Mulai Cepat 5 Menit](./mulai-cepat.md).
+Untuk pegawai baru yang ingin langsung bekerja dalam 5 menit, baca [Mulai Cepat 5 Menit](./mulai-cepat.md). Catatan arsip perubahan sebelumnya tersedia di [Perubahan November 2026](./perubahan-november-2026.md).
 
 ## 1. Akses cepat untuk pengguna baru
 

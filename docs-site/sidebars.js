@@ -6,7 +6,6 @@ const sidebars = {
     'mulai-inventaris-internal',
     'pemecahan-masalah',
     'glosarium',
-    'perubahan-desember-2026',
     {
       type: 'category',
       label: '🔐 Akses SIMSA',

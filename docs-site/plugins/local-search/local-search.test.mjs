@@ -21,7 +21,6 @@ test('indeks pencarian mencakup seluruh halaman utama dan halaman baru ramah awa
     '/mulai-cepat',
     '/pemecahan-masalah',
     '/glosarium',
-    '/perubahan-desember-2026',
     '/manajemen-surat/surat-masuk',
     '/manajemen-surat/surat-keluar',
   ]) {
@@ -33,7 +32,7 @@ test('pencarian kata kunci awam mengembalikan halaman yang relevan di posisi ter
   const cases = [
     { query: 'lupa password', expectUrls: ['/pemecahan-masalah', '/akses-simsa/login-email-password'] },
     { query: 'mode ringkas 4 menu', expectUrls: ['/tutorial-dasar/navigasi-sidebar', '/mulai-cepat'] },
-    { query: 'simpan & arsipkan', expectUrls: ['/manajemen-surat/surat-masuk', '/mulai-cepat', '/perubahan-desember-2026'] },
+    { query: 'simpan & arsipkan', expectUrls: ['/manajemen-surat/surat-masuk', '/mulai-cepat'] },
     { query: 'impor srikandi template csv', expectUrls: ['/mulai-inventaris-internal', '/pemecahan-masalah', '/mulai-cepat'] },
     { query: 'pdf hasil scan tidak terbaca', expectUrls: ['/pemecahan-masalah', '/manajemen-surat/surat-masuk', '/mulai-cepat'] },
     { query: 'beda arsip aktif dan dosir', expectUrls: ['/mulai-cepat', '/pemecahan-masalah', '/glosarium'] },

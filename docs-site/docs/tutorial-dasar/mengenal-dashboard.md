@@ -8,7 +8,7 @@ Setelah berhasil login, halaman pertama yang Anda lihat adalah **Dashboard (Bera
 
 [![Dashboard SIMSA untuk Admin Unit Kerja](/img/panduan/dashboard.png)](/img/panduan/dashboard.png)
 
-*Contoh tampilan: Dashboard seorang Admin Unit Kerja, dari salam dan tombol tindakan utama sampai kartu statistik dan grafik trend surat.*
+*Contoh tampilan: Beranda (Dashboard) seorang Admin Unit Kerja, menampilkan tombol Disposisi Masuk & Lacak Surat, kartu Mulai Cepat (4 Menu Harian), kartu statistik, dan grafik tren surat.*
 
 :::tip Tampilan Dashboard
 Dashboard SIMSA terdiri dari beberapa bagian utama (dari atas ke bawah):

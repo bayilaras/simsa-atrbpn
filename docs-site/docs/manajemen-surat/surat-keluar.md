@@ -44,7 +44,7 @@ Kolom ekspor **Asal Naskah** mencatat pilihan ini.
 
 [![Form Tambah Surat Keluar yang sudah diisi](/img/panduan/surat-keluar-tambah.png)](/img/panduan/surat-keluar-tambah.png)
 
-*Contoh tampilan: form Tambah Surat Keluar. Nomor surat dibiarkan kosong agar terisi otomatis.*
+*Contoh tampilan: form Tambah Surat Keluar dengan kotak Punya PDF suratnya? di bagian atas serta tombol Batal, Simpan & Ajukan Persetujuan, dan Simpan di bagian bawah.*
 
 | Kolom | Keterangan | Wajib |
 |-------|-----------|:-----:|

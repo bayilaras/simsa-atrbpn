@@ -13,8 +13,8 @@ title: 👋 Selamat Datang
 
 Panduan ini disusun agar pegawai baru maupun pengelola tata usaha dapat menggunakan SIMSA dengan cepat, tanpa bingung memilih menu dan tanpa mengetik data dua kali. Gunakan tombol **Cari panduan…** (`Ctrl+K`) di kanan atas untuk langsung mencari topik atau pesan error.
 
-:::tip Baru di Desember 2026
-SIMSA kini memiliki kartu **Mulai Cepat** di Beranda, **Mode ringkas (4 menu)** di sidebar, tombol **Simpan & Arsipkan** / **Simpan & Ajukan Persetujuan**, serta **Impor CSV/XLSX otomatis untuk berkas ekspor SRIKANDI** + **Unduh Template CSV**. [Baca ringkasan Perubahan Desember 2026](/perubahan-desember-2026) · [Arsip Perubahan November 2026](/perubahan-november-2026).
+:::tip Tips Cepat untuk Pegawai Baru
+Aktifkan **Mode ringkas (4 menu)** di sidebar, gunakan kartu **Mulai Cepat** di Beranda, pakai tombol 1-langkah **Simpan & Arsipkan** / **Simpan & Ajukan Persetujuan**, atau impor langsung berkas CSV/XLSX dari **SRIKANDI** tanpa mengetik ulang. [Pelajari di Mulai Cepat 5 Menit](/mulai-cepat).
 :::
 
 :::important Profil aplikasi internal
