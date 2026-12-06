@@ -1,6 +1,6 @@
 import { tautanDokumenAman } from '@/lib/surat-form-payload'
 import { useState, useEffect, useCallback, useRef } from 'react'
-import { useParams, useNavigate, Link } from 'react-router-dom'
+import { useParams, useNavigate, useLocation, Link } from 'react-router-dom'
 import { useKembali } from '@/hooks/use-kembali'
 import {
     Calendar, Building, FileText,
@@ -39,10 +39,17 @@ import {
 export default function SuratKeluarDetail() {
     const { id } = useParams()
     const navigate = useNavigate()
+    const location = useLocation()
     const kembali = useKembali('/surat/keluar')
     const { toast } = useToast()
     const { canWrite, user } = useAuth()
+    const currentUserId = user?.id
     const { capabilities } = useAppConfig()
+    const bukaAjukanRef = useRef(Boolean(location.state?.bukaAjukanPersetujuan))
+    const aksiOtomatisRef = useRef({ canWrite, currentUserId, pathname: location.pathname, navigate })
+    useEffect(() => {
+        aksiOtomatisRef.current = { canWrite, currentUserId, pathname: location.pathname, navigate }
+    }, [canWrite, currentUserId, location.pathname, navigate])
 
     const [surat, setSurat] = useState(null)
     const aksesMelalui = surat?.aksesMelalui ?? 'owner'
@@ -84,6 +91,22 @@ export default function SuratKeluarDetail() {
             setPerluAkses(null)
             setGalatMuat(null)
             termuatRef.current = true
+            if (bukaAjukanRef.current) {
+                bukaAjukanRef.current = false
+                const { canWrite: bolehTulis, currentUserId: uid, pathname, navigate: pindah } = aksiOtomatisRef.current
+                const status = data?.approvalStatus || 'draft'
+                const bolehEdit = Array.isArray(data?.aksiDiizinkan) ? data.aksiDiizinkan.includes('edit') : ((data?.aksesMelalui ?? 'owner') === 'owner' && bolehTulis(data?.unitKerjaId))
+                const bolehAjukan = bolehEdit
+                    && !data?.isArchived
+                    && ['draft', 'rejected'].includes(status)
+                    && (data?.createdBy === uid || Boolean(data?.pengajuanAtasNama?.namaPembuat))
+                if (bolehAjukan) {
+                    setApprovalAction('submit')
+                    setApprovalNotes('')
+                    setSelectedApproverId('')
+                }
+                pindah(pathname, { replace: true, state: {} })
+            }
         } catch (error) {
             const perlu = rekamanPerluPersetujuan(error, 'surat_keluar', id)
             if (perlu) {

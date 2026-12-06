@@ -359,8 +359,8 @@ export default function TambahSuratMasuk() {
         setFieldErrors(prev => ({ ...prev, [field]: galat }));
     });
 
-    const handleSubmit = async (e) => {
-        e.preventDefault();
+    const handleSubmit = async (e, { lanjutArsipkan = false } = {}) => {
+        e?.preventDefault?.();
         if (saveLockedRef.current || menungguKonfirmasiRef.current) return;
         simpanSekarang();
 
@@ -418,6 +418,7 @@ export default function TambahSuratMasuk() {
             const dataToSubmit = buildSuratFormPayload({ ...formData, sifatSurat }, resolvedUnitKerjaId, filesEnabled);
             const { disposisiPj, disposisiBatasWaktu, disposisiInstruksi, disposisi: pilihan, noUrut: noAgenda, ...dasar } = dataToSubmit;
 
+            let createdId = null;
             if (isEditMode) {
                 const identitasBerubah = Object.fromEntries(Object.entries(dasar)
                     .filter(([kolom]) => !KOLOM_IDENTITAS.includes(kolom) || formData[kolom] !== originalIdentitas[kolom]));
@@ -439,24 +440,35 @@ export default function TambahSuratMasuk() {
                     labelTambahan: labels,
                 } : labels;
                 const noUrut = nomorUrutDiketik(noAgenda);
-                await suratMasukService.create({
+                const created = await suratMasukService.create({
                     ...dasar,
                     disposisi,
                     ...(referensi ? { referensi: { jenis: 'surat_keluar', id: referensi.suratId } } : {}),
                     ...(noUrut !== undefined ? { noUrut } : {}),
                     tahun: Number(formData.tanggalSurat.slice(0, 4)) || new Date().getFullYear(),
                 }, berkasDiunggah, ...opsiUnggah);
+                createdId = created?.data?.id ?? created?.id ?? null;
             }
             if (!mountedRef.current) return;
             resetDirty();
             hapusDraf();
             setSuccess(true);
 
+            const keArsipkan = !isEditMode && lanjutArsipkan && Boolean(createdId);
             navigationTimerRef.current = setTimeout(() => {
+                if (keArsipkan) {
+                    navigate(`/surat/masuk/${createdId}`, {
+                        state: {
+                            message: 'Surat masuk tersimpan. Lengkapi metadata arsip untuk mengarsipkan.',
+                            bukaArsipkan: true,
+                        },
+                    });
+                    return;
+                }
                 navigate('/surat/masuk', {
                     state: { message: isEditMode ? 'Surat masuk berhasil diperbarui' : 'Surat masuk berhasil ditambahkan' }
                 });
-            }, 1500);
+            }, keArsipkan ? 600 : 1500);
         } catch (err) {
             if (!mountedRef.current) return;
             saveLockedRef.current = false;
@@ -675,6 +687,8 @@ export default function TambahSuratMasuk() {
                     isSubmitting={isSubmitting}
                     success={success}
                     isEditMode={isEditMode}
+                    labelSimpanDanLanjut="Simpan & Arsipkan"
+                    onSimpanDanLanjut={() => void handleSubmit(null, { lanjutArsipkan: true })}
                 />
             </form>
 

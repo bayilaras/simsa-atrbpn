@@ -15,21 +15,21 @@ const nomorUrut = (label: string): Column => ({
 const common: Record<string, Column> = {
     id: { label: 'ID sumber', aliases: ['id'], stored: false },
     noUrut: nomorUrut('No. Urut'),
-    nomorSurat: { label: 'Nomor surat', aliases: ['nomor surat', 'no surat', 'nomor'] },
-    tanggalSurat: { label: 'Tanggal surat', aliases: ['tanggal surat', 'tgl surat', 'tanggal', 'tgl'] },
-    perihal: { label: 'Perihal', aliases: ['perihal', 'subject', 'hal'] },
-    kepada: { label: 'Kepada', aliases: ['kepada', 'tujuan', 'penerima', 'to'] },
+    nomorSurat: { label: 'Nomor surat', aliases: ['nomor surat', 'no surat', 'nomor', 'nomor naskah', 'no naskah', 'nomor naskah dinas', 'no naskah dinas'] },
+    tanggalSurat: { label: 'Tanggal surat', aliases: ['tanggal surat', 'tgl surat', 'tanggal', 'tgl', 'tanggal naskah', 'tgl naskah', 'tanggal naskah dinas', 'tgl naskah dinas'] },
+    perihal: { label: 'Perihal', aliases: ['perihal', 'subject', 'hal', 'hal naskah', 'perihal naskah'] },
+    kepada: { label: 'Kepada', aliases: ['kepada', 'tujuan', 'penerima', 'to', 'tujuan naskah', 'tujuan surat', 'penerima naskah', 'unit tujuan'] },
 };
 const columns: Record<GoogleSheetsImportType, Record<string, Column>> = {
     'surat-masuk': {
         ...common,
         noUrut: nomorUrut('No. Agenda'),
-        jenisSurat: { label: 'Jenis surat', aliases: ['jenis surat', 'jenis naskah', 'naskah dinas', 'jenis'] },
-        sifatSurat: { label: 'Sifat surat', aliases: ['sifat surat', 'sifat', 'urgency'] },
-        dari: { label: 'Pengirim', aliases: ['dari', 'asal', 'pengirim', 'from'] },
+        jenisSurat: { label: 'Jenis surat', aliases: ['jenis surat', 'jenis naskah', 'naskah dinas', 'jenis naskah dinas', 'jenis'] },
+        sifatSurat: { label: 'Sifat surat', aliases: ['sifat surat', 'sifat naskah', 'sifat naskah dinas', 'sifat', 'urgency'] },
+        dari: { label: 'Pengirim', aliases: ['dari', 'asal', 'pengirim', 'from', 'instansi pengirim', 'asal naskah', 'asal surat', 'pengirim naskah', 'unit pengirim'] },
         tanggalDiterima: {
             label: 'Tanggal diterima',
-            aliases: ['tanggal diterima', 'tgl diterima', 'tanggal terima', 'tgl terima', 'diterima', 'tanggal masuk', 'tgl masuk'],
+            aliases: ['tanggal diterima', 'tgl diterima', 'tanggal terima', 'tgl terima', 'diterima', 'tanggal masuk', 'tgl masuk', 'tanggal registrasi', 'tgl registrasi', 'tanggal penerimaan'],
         },
         // An imported letter always starts as not yet answered.
         status: { label: 'Status sumber', aliases: ['status', 'disposisi status'], stored: false },
@@ -37,11 +37,11 @@ const columns: Record<GoogleSheetsImportType, Record<string, Column>> = {
     },
     'surat-keluar': {
         ...common,
-        naskahDinas: { label: 'Jenis naskah', aliases: ['jenis surat', 'naskah dinas', 'jenis naskah', 'jenis'] },
-        sifatSurat: { label: 'Sifat surat', aliases: ['sifat surat', 'sifat', 'urgency'] },
+        naskahDinas: { label: 'Jenis naskah', aliases: ['jenis surat', 'naskah dinas', 'jenis naskah', 'jenis naskah dinas', 'jenis'] },
+        sifatSurat: { label: 'Sifat surat', aliases: ['sifat surat', 'sifat naskah', 'sifat naskah dinas', 'sifat', 'urgency'] },
         linkDokumen: { label: 'Tautan dokumen', aliases: ['link dokumen', 'link', 'url', 'get link'] },
         klasifikasiArsip: { label: 'Klasifikasi arsip', aliases: ['klasifikasi arsip', 'klasifikasi'] },
-        klasifikasiKode: { label: 'Kode klasifikasi', aliases: ['klasifikasi kode', 'kode klasifikasi', 'kode'] },
+        klasifikasiKode: { label: 'Kode klasifikasi', aliases: ['klasifikasi kode', 'kode klasifikasi', 'kode klasifikasi arsip', 'kode'] },
         klasifikasiJenis: { label: 'Jenis klasifikasi', aliases: ['klasifikasi jenis', 'jenis klasifikasi'] },
     },
 };

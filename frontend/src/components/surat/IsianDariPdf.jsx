@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button'
 import { keadaanUsulan, usulanIsian } from '@/lib/isian-dari-pdf'
 
 const PESAN_TANPA_HASIL = {
-    'tanpa-teks': 'Berkas ini tidak memuat teks yang dapat dibaca (biasanya hasil pindai), jadi isian tidak dapat diisi dari berkas. Isi formulir seperti biasa.',
+    'tanpa-teks': 'Berkas ini tidak memuat teks yang dapat dibaca (biasanya hasil pindai), jadi isian tidak dapat diisi dari berkas. Tip: aktifkan opsi "Searchable PDF / OCR" pada mesin scanner kantor agar pindaian berikutnya terisi otomatis. Isi formulir seperti biasa.',
     gagal: 'Isian tidak dapat dibaca dari berkas ini. Isi formulir seperti biasa.',
     kosong: 'Tidak ada isian yang terbaca dari berkas ini. Isi formulir seperti biasa.',
 }

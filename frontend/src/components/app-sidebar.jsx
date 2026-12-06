@@ -28,6 +28,7 @@ import {
     Settings2,
     Search,
     FileText,
+    SlidersHorizontal,
 } from 'lucide-react'
 
 import {
@@ -320,20 +321,68 @@ function SidebarSection({ label, primary, active, pathname, compact, children })
     </Collapsible>
 }
 
+const SIDEBAR_RINGKAS_STORAGE_KEY = 'simsa_sidebar_mode_ringkas'
+
+function bacaModeRingkas() {
+    try {
+        return window.localStorage.getItem(SIDEBAR_RINGKAS_STORAGE_KEY) === '1'
+    } catch {
+        return false
+    }
+}
+
+const menuRingkasHarian = [
+    {
+        label: 'Utama',
+        items: [
+            { title: NAMA_HALAMAN['/'], url: '/', icon: LayoutDashboard },
+        ],
+    },
+    {
+        label: '4 Menu Harian TU',
+        items: [
+            { title: NAMA_HALAMAN['/surat/masuk'], url: '/surat/masuk', icon: MailOpen, allowedRoles: ALL_PROVISIONED_ROLES },
+            { title: NAMA_HALAMAN['/surat/keluar'], url: '/surat/keluar', icon: Send, allowedRoles: ALL_PROVISIONED_ROLES, badge: 'persetujuanMenunggu' },
+            { title: NAMA_HALAMAN['/surat/lacak'], url: '/surat/lacak', icon: Search, allowedRoles: ALL_PROVISIONED_ROLES, badge: 'perluDilengkapi' },
+            { title: NAMA_HALAMAN['/distribusi'], url: '/distribusi', icon: ArrowLeftRight, allowedRoles: ADMIN_ROLES },
+            { title: NAMA_HALAMAN['/arsip'], url: '/arsip/masuk', activePrefix: '/arsip', icon: Archive, allowedRoles: ALL_PROVISIONED_ROLES },
+        ],
+    },
+]
+
 export function AppSidebar() {
     const { features, capabilities } = useAppConfig()
     const location = useLocation()
     const { setOpenMobile, state, isMobile } = useSidebar()
     const { user } = useAuth()
     const userRole = user?.role || 'user'
+    const isAdminRole = ADMIN_ROLES.includes(userRole)
+    const [modeRingkas, setModeRingkas] = useState(bacaModeRingkas)
+    const aktifRingkas = isAdminRole && modeRingkas
+
+    const ubahModeRingkas = () => {
+        const next = !modeRingkas
+        setModeRingkas(next)
+        try {
+            window.localStorage.setItem(SIDEBAR_RINGKAS_STORAGE_KEY, next ? '1' : '0')
+        } catch {
+            // Abaikan bila penyimpanan browser tidak tersedia.
+        }
+    }
     // D7: hanya FULL_ADMIN yang memicu request ringkasan (role read-only tidak punya aksi di daftar kerja).
-    const perluDilengkapi = usePerluDilengkapiCount({ enabled: ADMIN_ROLES.includes(userRole) })
+    const perluDilengkapi = usePerluDilengkapiCount({ enabled: isAdminRole })
     // Hanya administrator yang dapat menjadi penyetuju surat keluar.
-    const persetujuanMenunggu = usePersetujuanMenungguCount({ enabled: ADMIN_ROLES.includes(userRole) })
+    const persetujuanMenunggu = usePersetujuanMenungguCount({ enabled: isAdminRole })
     // Permohonan akses dan akun baru diputuskan Super Admin; email dimatikan,
     // jadi lencana inilah yang memberi tahu ada yang menunggu.
     const menungguKeputusan = useMenungguKeputusanCount({ enabled: userRole === 'super_admin' })
     const lencanaMenu = (item) => {
+        if (item.badge === 'persetujuanMenunggu') {
+            return { jumlah: persetujuanMenunggu.total, keterangan: 'menunggu keputusan Anda', tautan: item.url }
+        }
+        if (item.badge === 'perluDilengkapi') {
+            return { jumlah: perluDilengkapi.total, keterangan: 'perlu dilengkapi', tautan: item.url }
+        }
         if (item.badge === 'permohonanAkses') {
             return { jumlah: menungguKeputusan.permohonanAkses, keterangan: 'permohonan menunggu keputusan', tautan: TAUTAN_PERMOHONAN_AKSES }
         }
@@ -365,8 +414,10 @@ export function AppSidebar() {
         if (item.subItems) {
             return (item.url && isActive(item.url)) || item.subItems.some(sub => isActive(sub.url))
         }
-        return isActive(item.url)
+        return isActive(item.activePrefix || item.url)
     }
+
+    const daftarGrup = aktifRingkas ? menuRingkasHarian : menuGroups
 
     return (
         <Sidebar collapsible="icon">
@@ -386,7 +437,20 @@ export function AppSidebar() {
 
             <SidebarContent>
                 <nav aria-label="Navigasi utama" className="flex min-h-0 flex-1 flex-col">
-                {menuGroups
+                {isAdminRole && (
+                    <div className="px-2 pt-2 group-data-[collapsible=icon]:hidden">
+                        <button
+                            type="button"
+                            aria-pressed={aktifRingkas}
+                            onClick={ubahModeRingkas}
+                            className="flex w-full items-center gap-2 rounded-md border border-sidebar-border/80 bg-sidebar-accent/40 px-2.5 py-1.5 text-xs font-medium text-sidebar-foreground transition-colors hover:bg-sidebar-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        >
+                            <SlidersHorizontal className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />
+                            <span className="truncate">{aktifRingkas ? 'Tampilkan semua menu' : 'Mode ringkas (4 menu)'}</span>
+                        </button>
+                    </div>
+                )}
+                {daftarGrup
                     .filter(group => !group.allowedRoles || group.allowedRoles.includes(userRole))
                     .map((group, groupIndex) => {
                         const visibleItems = group.items
@@ -442,10 +506,10 @@ export function AppSidebar() {
                                                 </CollapsiblePerHalaman>
                                             ) : (
                                                 <SidebarMenuItem key={item.title}>
-                                                    <SidebarMenuButton asChild tooltip={item.title} isActive={isActive(item.url)}>
+                                                    <SidebarMenuButton asChild tooltip={item.title} isActive={isParentActive(item)}>
                                                         <Link
                                                             to={lencanaMenu(item).jumlah > 0 ? lencanaMenu(item).tautan : item.url}
-                                                            aria-current={isActive(item.url) ? 'page' : undefined}
+                                                            aria-current={isParentActive(item) ? 'page' : undefined}
                                                             aria-label={lencanaMenu(item).jumlah > 0 ? `${item.title} (${lencanaMenu(item).jumlah} ${lencanaMenu(item).keterangan})` : undefined}
                                                         >
                                                             <item.icon className="h-4 w-4" />

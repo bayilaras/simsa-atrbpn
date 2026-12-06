@@ -28,8 +28,10 @@ import { useAppConfig } from '@/context/app-config-context'
 import {
     ALAMAT_PANDUAN_LENGKAP,
     ALL_ROLES,
+    BEDA_MENU_ARSIP,
     CATEGORIES,
     GLOSSARY,
+    MENU_HARIAN_TU,
     ROLE_FLOWS,
     ROLE_LABELS,
     TROUBLESHOOTING,
@@ -214,6 +216,53 @@ export default function UserGuide() {
                         </li>
                     ))}
                 </ol>
+            </section>
+
+            <section aria-labelledby="empat-menu-harian" className="grid gap-4 lg:grid-cols-2">
+                <Card className="border-primary/25 print:break-inside-avoid print:shadow-none">
+                    <CardHeader className="pb-3">
+                        <CardTitle as="h2" id="empat-menu-harian" className="text-lg">
+                            Cukup 4 Menu untuk Kerja Harian TU
+                        </CardTitle>
+                        <CardDescription>
+                            Pengguna baru tidak perlu membuka semua menu di sidebar. Anda juga dapat menyalakan <strong>Mode ringkas</strong> di sidebar agar hanya menu harian yang tampil.
+                        </CardDescription>
+                    </CardHeader>
+                    <CardContent className="space-y-3">
+                        {MENU_HARIAN_TU.map((item, idx) => (
+                            <div key={item.menu} className="flex items-start justify-between gap-3 rounded-lg border bg-muted/20 p-3">
+                                <div className="min-w-0 space-y-1">
+                                    <p className="text-sm font-semibold text-foreground">{idx + 1}. {item.menu}</p>
+                                    <p className="text-xs leading-relaxed text-muted-foreground">{item.kapanDipakai}</p>
+                                </div>
+                                <Button asChild variant="outline" size="sm" className="shrink-0 print:hidden">
+                                    <Link to={item.tujuan}>Buka</Link>
+                                </Button>
+                            </div>
+                        ))}
+                    </CardContent>
+                </Card>
+
+                <Card className="border-border/60 print:break-inside-avoid print:shadow-none">
+                    <CardHeader className="pb-3">
+                        <CardTitle as="h2" className="text-lg">
+                            Bedanya Menu-Menu Arsip
+                        </CardTitle>
+                        <CardDescription>
+                            Panduan singkat agar tidak tertukar saat memilih menu kearsipan.
+                        </CardDescription>
+                    </CardHeader>
+                    <CardContent>
+                        <dl className="space-y-3">
+                            {BEDA_MENU_ARSIP.map(([nama, arti]) => (
+                                <div key={nama} className="rounded-lg border bg-card p-3">
+                                    <dt className="text-sm font-semibold text-foreground">{nama}</dt>
+                                    <dd className="mt-1 text-xs leading-relaxed text-muted-foreground">{arti}</dd>
+                                </div>
+                            ))}
+                        </dl>
+                    </CardContent>
+                </Card>
             </section>
 
             <nav aria-label="Daftar topik panduan" className="rounded-lg border bg-muted/20 p-4 print:hidden">

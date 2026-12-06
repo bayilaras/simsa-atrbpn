@@ -1,5 +1,5 @@
 import { useCallback, useState, useEffect, useRef } from 'react'
-import { useParams, useNavigate } from 'react-router-dom'
+import { useParams, useNavigate, useLocation } from 'react-router-dom'
 import { useKembali } from '@/hooks/use-kembali'
 import { CheckCircle2, Loader2 } from 'lucide-react'
 import { Card, CardContent } from '@/components/ui/card'
@@ -30,9 +30,15 @@ import { KartuTunjukSilang } from '@/components/tunjuk-silang/KartuTunjukSilang'
 export default function SuratMasukDetail() {
     const { id } = useParams()
     const navigate = useNavigate()
+    const location = useLocation()
     const kembali = useKembali('/surat/masuk')
     const { toast } = useToast()
     const { canWrite, user } = useAuth()
+    const bukaArsipkanRef = useRef(Boolean(location.state?.bukaArsipkan))
+    const aksiOtomatisRef = useRef({ canWrite, pathname: location.pathname, navigate })
+    useEffect(() => {
+        aksiOtomatisRef.current = { canWrite, pathname: location.pathname, navigate }
+    }, [canWrite, location.pathname, navigate])
 
     const [surat, setSurat] = useState(null)
     const aksesMelalui = surat?.aksesMelalui ?? 'owner'
@@ -68,6 +74,17 @@ export default function SuratMasukDetail() {
             setPerluAkses(null)
             setGalatMuat(null)
             termuatRef.current = true
+            if (bukaArsipkanRef.current) {
+                bukaArsipkanRef.current = false
+                const { canWrite: bolehTulis, pathname, navigate: pindah } = aksiOtomatisRef.current
+                const bolehArsipkan = (data?.aksesMelalui ?? 'owner') === 'owner'
+                    && bolehTulis(data?.unitKerjaId)
+                    && !data?.isArchived
+                if (bolehArsipkan) {
+                    setArchiveDialogOpen(true)
+                }
+                pindah(pathname, { replace: true, state: {} })
+            }
         } catch (error) {
             const perlu = rekamanPerluPersetujuan(error, 'surat_masuk', id)
             if (perlu) {

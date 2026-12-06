@@ -390,8 +390,8 @@ export default function TambahSuratKeluar({ mode: modeProp } = {}) {
         return null;
     };
 
-    const handleSubmit = async (e) => {
-        e.preventDefault();
+    const handleSubmit = async (e, { lanjutAjukan = false } = {}) => {
+        e?.preventDefault?.();
         if (saveLockedRef.current || menungguKonfirmasiRef.current) return;
         simpanSekarang();
 
@@ -438,28 +438,40 @@ export default function TambahSuratKeluar({ mode: modeProp } = {}) {
             };
 
             const { balasanUntuk: _balasanLama, noUrut: noUrutIsian, ...tanpaBalasan } = dataToSubmit;
+            let createdId = null;
             if (isEditMode) {
                 await suratKeluarService.update(id, { ...tanpaBalasan, ...versiDimuat(dimuat?.updatedAt) }, berkasDiunggah, ...opsiUnggah);
             } else {
                 const noUrut = nomorUrutDiketik(noUrutIsian);
-                await suratKeluarService.create({
+                const created = await suratKeluarService.create({
                     ...tanpaBalasan,
                     ...buildOutgoingNumberingPayload(formData.nomorSurat),
                     ...(noUrut !== undefined ? { noUrut } : {}),
                     tahun: Number(formData.tanggalSurat?.slice(0, 4)) || new Date().getFullYear(),
                     ...(referensi && mode !== 'inisiatif' ? { tindakLanjut: toTindakLanjutPayload(referensi) } : { asalNaskah: 'inisiatif' }),
                 }, berkasDiunggah, ...opsiUnggah);
+                createdId = created?.data?.id ?? created?.id ?? null;
             }
             if (!mountedRef.current) return;
             resetDirty();
             hapusDraf();
             setSuccess(true);
 
+            const keAjukan = !isEditMode && lanjutAjukan && Boolean(createdId);
             navigationTimerRef.current = setTimeout(() => {
+                if (keAjukan) {
+                    navigate(`/surat/keluar/${createdId}`, {
+                        state: {
+                            message: 'Draf surat keluar tersimpan. Pilih penyetuju untuk mengajukan persetujuan.',
+                            bukaAjukanPersetujuan: true,
+                        },
+                    });
+                    return;
+                }
                 navigate('/surat/keluar', {
                     state: { message: isEditMode ? 'Surat keluar berhasil diperbarui' : 'Surat keluar berhasil ditambahkan' }
                 });
-            }, 1500);
+            }, keAjukan ? 600 : 1500);
         } catch (err) {
             if (!mountedRef.current) return;
             saveLockedRef.current = false;
@@ -672,6 +684,9 @@ export default function TambahSuratKeluar({ mode: modeProp } = {}) {
                     isSubmitting={isSubmitting}
                     success={success}
                     isEditMode={isEditMode}
+                    labelSimpanDanLanjut="Simpan & Ajukan Persetujuan"
+                    onSimpanDanLanjut={() => void handleSubmit(null, { lanjutAjukan: true })}
+                    ikonSimpanDanLanjut={Send}
                     kelasTombolSimpan="min-w-[140px] rounded-full px-8 shadow-lg shadow-primary/20 hover:shadow-primary/40 transition-all"
                 />
             </form>
