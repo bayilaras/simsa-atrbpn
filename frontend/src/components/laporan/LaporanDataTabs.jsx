@@ -14,7 +14,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { TabsContent } from '@/components/ui/tabs';
 
 const STATUS_BADGE_VARIANTS = {
-    belum_dibalas: 'bg-yellow-100 dark:bg-yellow-500/15 text-yellow-800 dark:text-yellow-300',
+    belum_dibalas: 'bg-red-100 dark:bg-red-500/15 text-red-800 dark:text-red-300',
     sudah_dibalas: 'bg-green-100 dark:bg-green-500/15 text-green-800 dark:text-green-300',
     borrowed: 'bg-orange-100 dark:bg-orange-500/15 text-orange-800 dark:text-orange-300',
     returned: 'bg-green-100 dark:bg-green-500/15 text-green-800 dark:text-green-300',

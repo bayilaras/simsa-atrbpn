@@ -353,6 +353,34 @@ html[data-text-size="large"] {
   }
 }
 
+/*
+  Tindak lanjut surat masuk: garis hijau di tepi kiri baris yang sudah
+  ditindaklanjuti, merah bila belum. Lencana di kolom Status tetap memuat
+  teksnya, jadi warna tidak pernah menjadi satu-satunya penanda.
+*/
+tbody tr[data-tindak-lanjut] > td:first-child {
+  box-shadow: inset 4px 0 0 var(--success);
+}
+
+tbody tr[data-tindak-lanjut="belum"] > td:first-child {
+  box-shadow: inset 4px 0 0 var(--destructive);
+}
+
+/* Sebagai kartu (layar sempit) garisnya pindah ke tepi kartu. */
+@media (max-width: 639px) {
+  table[data-responsive="true"] tbody tr[data-tindak-lanjut] > td:first-child {
+    box-shadow: none;
+  }
+
+  table[data-responsive="true"] tbody tr[data-tindak-lanjut] {
+    border-left: 4px solid var(--success);
+  }
+
+  table[data-responsive="true"] tbody tr[data-tindak-lanjut="belum"] {
+    border-left-color: var(--destructive);
+  }
+}
+
 @layer utilities {
   .skip-link {
     @apply fixed left-3 top-3 z-[200] inline-flex min-h-11 -translate-y-20 items-center rounded-md bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground shadow-lg transition-transform focus:translate-y-0;
