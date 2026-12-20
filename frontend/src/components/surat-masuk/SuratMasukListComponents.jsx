@@ -63,8 +63,10 @@ function warnaLencanaSifat(sifatSurat) {
 // Satu baris tabel. memo: mengetik di kotak pencarian tidak merender ulang
 // seluruh baris surat masuk.
 export const BarisSuratMasuk = memo(function BarisSuratMasuk({ row, nomor, isAdmin, tampilkanKolomUnit, onAksi }) {
+    const sudahDitindaklanjuti = row.status === 'sudah_dibalas';
     return (
-        <TableRow className="group hover:bg-muted/30 transition-colors">
+        // data-tindak-lanjut memberi garis tepi kiri hijau/merah (index.css).
+        <TableRow data-tindak-lanjut={sudahDitindaklanjuti ? 'sudah' : 'belum'} className="group hover:bg-muted/30 transition-colors">
             <TableCell data-label="No." className="text-center font-medium text-muted-foreground text-xs">
                 {nomor}
             </TableCell>
@@ -106,8 +108,8 @@ export const BarisSuratMasuk = memo(function BarisSuratMasuk({ row, nomor, isAdm
             </TableCell>
             <TableCell data-label="Status">
                 <div className="flex flex-wrap justify-end gap-1.5 sm:justify-start">
-                    <Badge variant={row.status === 'sudah_dibalas' ? 'success' : 'warning'}>
-                        {row.status === 'sudah_dibalas' ? 'Sudah Dibalas' : 'Belum Diproses'}
+                    <Badge variant={sudahDitindaklanjuti ? 'success' : 'danger'}>
+                        {sudahDitindaklanjuti ? 'Sudah Dibalas' : 'Belum Diproses'}
                     </Badge>
                     {row.isArchived && (
                         <Badge variant="info">
@@ -167,13 +169,13 @@ export function SuratMasukStatsSection({ stats, statsLoading, onRetryStats }) {
                         </div>
                     </CardContent>
                 </Card>
-                <Card className="shadow-sm border-l-4 border-l-orange-500 card-hover">
+                <Card className="shadow-sm border-l-4 border-l-red-500 card-hover">
                     <CardContent className="p-4 flex items-center justify-between">
                         <div className="space-y-0.5">
                             <p className="text-xs text-muted-foreground font-medium uppercase tracking-wider">Perlu Tindakan</p>
-                            <p className="text-2xl font-bold text-orange-600 dark:text-orange-400">{stats?.belumDibalas ?? '—'}</p>
+                            <p className="text-2xl font-bold text-red-600 dark:text-red-400">{stats?.belumDibalas ?? '—'}</p>
                         </div>
-                        <div className="p-2.5 bg-orange-100 dark:bg-orange-500/15 rounded-full text-orange-600 dark:text-orange-400">
+                        <div className="p-2.5 bg-red-100 dark:bg-red-500/15 rounded-full text-red-600 dark:text-red-400">
                             <AlertCircle className="h-5 w-5" />
                         </div>
                     </CardContent>

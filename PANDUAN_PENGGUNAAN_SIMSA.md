@@ -363,7 +363,7 @@ Halaman **Surat Masuk** menampilkan daftar semua surat yang diterima oleh unit k
    - **Tanggal** — Tanggal surat
    - **Nomor Surat** — Nomor identifikasi surat
    - **Perihal & Pengirim** — Subjek surat dan instansi/perorangan pengirim
-   - **Status** — **Belum Diproses** atau **Sudah Dibalas**; surat yang sudah diarsipkan bertanda **Arsip**
+   - **Status** — **Belum Diproses** (merah) atau **Sudah Dibalas** (hijau), dengan garis berwarna sama di tepi kiri baris; surat yang sudah diarsipkan bertanda **Arsip**
    - **Aksi** — Menu tiga titik (⋯)
 
 3. Gunakan **kolom pencarian** di bagian atas untuk mencari berdasarkan nomor surat, perihal, atau pengirim.

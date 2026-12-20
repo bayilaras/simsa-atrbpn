@@ -370,7 +370,7 @@ export default function Laporan() {
                                     <CardContent>
                                         <div className="text-3xl font-bold text-foreground">{currentSummaryData.suratMasuk?.total || 0}</div>
                                         <p className="text-xs text-muted-foreground mt-1 font-medium">
-                                            <span className="text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-500/15 px-1.5 py-0.5 rounded-md">
+                                            <span className="text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-500/15 px-1.5 py-0.5 rounded-md">
                                                 {currentSummaryData.suratMasuk?.belumDibalas || 0} belum diproses
                                             </span>
                                         </p>

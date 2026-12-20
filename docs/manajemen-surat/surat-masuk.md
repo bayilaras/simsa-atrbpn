@@ -24,7 +24,7 @@ Kamu akan melihat tabel daftar surat masuk:
 > - **Tabel data** dengan kolom: No., Tanggal, Nomor Surat, Perihal & Pengirim, Status, dan Aksi
 > - **Pagination** di bagian bawah tabel
 
-Kolom **Status** berisi **Belum Diproses** atau **Sudah Dibalas**. Surat yang sudah diarsipkan mendapat tanda tambahan **Arsip**. Di bawah tanggal surat tampil **Diterima …** bila tanggal diterima surat itu dicatat.
+Kolom **Status** berisi **Belum Diproses** (merah) atau **Sudah Dibalas** (hijau). Warna yang sama tampil sebagai garis di tepi kiri baris, sehingga surat yang belum ditindaklanjuti langsung terlihat. Surat yang sudah diarsipkan mendapat tanda tambahan **Arsip**. Di bawah tanggal surat tampil **Diterima …** bila tanggal diterima surat itu dicatat.
 
 Super Admin yang memilih **Semua Unit Kerja** melihat kolom tambahan **Unit Kerja** berisi nama unit. Super Admin juga melihat tab **Daftar Surat** dan **Surat Terhapus** di atas tabel; lihat [Memulihkan Surat yang Terhapus](#memulihkan-surat-yang-terhapus).
 
