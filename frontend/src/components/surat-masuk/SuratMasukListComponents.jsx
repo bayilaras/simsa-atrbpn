@@ -47,7 +47,7 @@ import { kunciSifatSuratMasuk, labelSifatSuratMasuk } from '@/lib/sifat-surat-ma
 import { JENIS_NASKAH_DINAS } from '@/lib/jenis-naskah';
 import { PILIHAN_URUTAN_SURAT_MASUK } from '@/lib/urutan-daftar-surat';
 import { formatTanggalSingkat } from '@/lib/format-tanggal';
-import { keadaanTindakLanjut } from '@/lib/tindak-lanjut-surat-masuk';
+import { keadaanTindakLanjut, labelUmurSuratMasuk } from '@/lib/tindak-lanjut-surat-masuk';
 
 const currentYear = new Date().getFullYear();
 const YEAR_OPTIONS = Array.from({ length: 10 }, (_, i) => currentYear - i);
@@ -76,6 +76,8 @@ const TINDAK_LANJUT = {
 // seluruh baris surat masuk.
 export const BarisSuratMasuk = memo(function BarisSuratMasuk({ row, nomor, isAdmin, tampilkanKolomUnit, onAksi }) {
     const keadaan = keadaanTindakLanjut(row);
+    // Hanya surat yang belum selesai: sudah berapa lama menunggu.
+    const umur = labelUmurSuratMasuk(row);
     return (
         // data-tindak-lanjut memberi garis tepi kiri merah/kuning/hijau (index.css).
         <TableRow data-tindak-lanjut={keadaan} className="group hover:bg-muted/30 transition-colors">
@@ -128,6 +130,15 @@ export const BarisSuratMasuk = memo(function BarisSuratMasuk({ row, nomor, isAdm
                             <FolderArchive className="h-3 w-3 mr-1" />
                             Arsip
                         </Badge>
+                    )}
+                    {umur && (
+                        <span
+                            data-umur-surat
+                            className="basis-full text-right text-xs text-muted-foreground sm:text-left"
+                            title="Dihitung dari tanggal diterima, atau tanggal surat bila tanggal diterima kosong"
+                        >
+                            {umur}
+                        </span>
                     )}
                 </div>
             </TableCell>

@@ -363,11 +363,11 @@ Halaman **Surat Masuk** menampilkan daftar semua surat yang diterima oleh unit k
    - **Tanggal** — Tanggal surat
    - **Nomor Surat** — Nomor identifikasi surat
    - **Perihal & Pengirim** — Subjek surat dan instansi/perorangan pengirim
-   - **Status** — **Belum Diproses** (merah), **Sedang Diproses** (kuning: sudah didisposisikan atau ditindaklanjuti tetapi belum selesai), atau **Sudah Dibalas** (hijau), dengan garis berwarna sama di tepi kiri baris; surat yang sudah diarsipkan bertanda **Arsip**
+   - **Status** — **Belum Diproses** (merah), **Sedang Diproses** (kuning: sudah didisposisikan atau ditindaklanjuti tetapi belum selesai), atau **Sudah Dibalas** (hijau), dengan garis berwarna sama di tepi kiri baris; surat yang belum selesai juga memuat lamanya menunggu, misalnya **Sudah 12 hari** (dihitung dari tanggal diterima, atau tanggal surat bila kosong); surat yang sudah diarsipkan bertanda **Arsip**
    - **Aksi** — Menu tiga titik (⋯)
 
 3. Gunakan **kolom pencarian** di bagian atas untuk mencari berdasarkan nomor surat, perihal, atau pengirim.
-4. Pilih **Urutkan**: **Terakhir dicatat**, **Tanggal surat (terbaru)**, atau **Tanggal surat (terlama)**. Urutan ini juga dipakai saat **Export**.
+4. Pilih **Urutkan**: **Terakhir dicatat**, **Tanggal surat (terbaru)**, **Tanggal surat (terlama)**, **Tanggal diterima (terbaru)**, **Tanggal diterima (terlama)**, atau **Paling lama belum diproses** (surat merah dulu, lalu kuning, lalu yang sudah dibalas; di tiap kelompok yang paling lama menunggu di atas). Urutan ini juga dipakai saat **Export**.
 5. Klik **Filter** untuk menyaring berdasarkan Tahun, Jenis Surat, Status, Sifat Surat, Rentang Tanggal, atau Disposisi Ke. **Disposisi Ke** memuat nama unit kerja tujuan disposisi serta **Kabag Program dan Hukum** dan **Kabag Kepegawaian Keuangan dan Umum**.
 6. Menu tiga titik (⋯) pada tiap baris berisi **Detail & File**, **Edit Surat**, **Distribusi**, **Arsipkan**, dan **Hapus Surat**. Selain **Detail & File**, pilihan hanya tampil bagi admin.
 7. Super Admin yang memilih **Semua Unit Kerja** melihat kolom **Unit Kerja**, serta tab **Daftar Surat** dan **Surat Terhapus** di atas tabel.
@@ -481,7 +481,7 @@ Halaman **Surat Keluar** mengelola semua surat yang dikirim dari unit kerja Anda
 
 1. Klik menu **Surat** > **Surat Keluar** pada sidebar.
 2. Tabel menampilkan informasi serupa dengan Surat Masuk, dengan kolom **Perihal & Tujuan** (penerima surat). Kolom **Status** menampilkan status persetujuan: **Draft**, **Menunggu Persetujuan**, **Disetujui**, atau **Perlu Perbaikan**.
-3. Klik **Filter**; di panelnya, penyaring **Persetujuan** menyediakan pilihan **Semua surat**, **Menunggu keputusan saya**, dan **Buatan saya, belum diajukan**. Pilihan **Urutkan** sama dengan Surat Masuk.
+3. Klik **Filter**; di panelnya, penyaring **Persetujuan** menyediakan pilihan **Semua surat**, **Menunggu keputusan saya**, dan **Buatan saya, belum diajukan**. Pilihan **Urutkan** menurut waktu dicatat dan tanggal surat sama dengan Surat Masuk.
 
 #### Menambah Surat Keluar Baru
 

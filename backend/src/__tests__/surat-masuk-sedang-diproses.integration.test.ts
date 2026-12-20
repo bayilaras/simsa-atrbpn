@@ -103,11 +103,13 @@ beforeAll(async () => {
         INSERT INTO users (id, email, role, unit_kerja_id) VALUES ('${PEMBATAL}', 'kuning@example.test', 'admin_unit', '${UNIT}')`);
     for (const [n, keadaan] of DIHARAPKAN) {
         const status = keadaan === 'sudah' ? 'sudah_dibalas' : n === 9 ? null : 'belum_dibalas';
+        // Tanggal surat makin lama untuk nomor makin besar; surat 1 baru diterima sebulan kemudian.
         await database.query(
             `INSERT INTO surat_masuk (id, unit_kerja_id, no_urut, tahun, sifat_surat, nomor_surat, perihal, dari,
-                tanggal_surat, status, is_archived, is_deleted)
-             VALUES ($1, $2, $3, $4, 'biasa', $5, $6, 'Instansi Uji', '2026-09-01', $7, false, false)`,
-            [sm(n), UNIT, n, TAHUN, `SM-KNG-${n}/${TAHUN}`, `Perihal ${n}`, status],
+                tanggal_surat, tanggal_diterima, status, is_archived, is_deleted)
+             VALUES ($1, $2, $3, $4, 'biasa', $5, $6, 'Instansi Uji', $7, $8, $9, false, false)`,
+            [sm(n), UNIT, n, TAHUN, `SM-KNG-${n}/${TAHUN}`, `Perihal ${n}`,
+                `2026-09-${String(30 - n).padStart(2, '0')}`, n === 1 ? '2026-10-05' : null, status],
         );
     }
     await disposisi(2, 'sent');
@@ -145,6 +147,16 @@ describe('penanda sedang diproses surat masuk', () => {
         expect(await dengan('sudah_dibalas')).toEqual(idDengan('sudah'));
         // Nilai lama tetap membandingkan kolom status: merah dan kuning, tanpa status kosong.
         expect(await dengan('belum_dibalas')).toEqual(sorted(DIHARAPKAN.filter(([n, k]) => k !== 'sudah' && n !== 9).map(([n]) => sm(n))));
+    });
+
+    it('urutan paling lama belum diproses: merah, lalu kuning, lalu selesai; tiap kelompok dari yang paling lama menunggu', async () => {
+        const urut = async (limit: number, page = 1) => (await suratMasukService.findAll({
+            unitKerjaId: UNIT, securityClassifications: KELAS, urutan: 'belum_diproses_terlama', limit, page,
+        })).data.map(row => row.id);
+        // Umur dihitung dari tanggal diterima bila ada (surat 1), selain itu dari tanggal surat.
+        const diharapkan = [10, 6, 5, 3, 1, 9, 7, 4, 2, 8].map(sm);
+        expect(await urut(100)).toEqual(diharapkan);
+        expect([...await urut(4, 1), ...await urut(4, 2), ...await urut(4, 3)]).toEqual(diharapkan);
     });
 
     it('statistik menghitung yang sedang diproses sebagai bagian dari belumDibalas', async () => {

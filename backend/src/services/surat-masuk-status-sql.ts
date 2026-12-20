@@ -63,6 +63,11 @@ export function belumDiprosesSql(): SQL {
     return sql`(${BELUM_SELESAI} AND NOT ${adaProsesSql()})`;
 }
 
+/** Peringkat untuk urutan daftar: 0 belum diproses, 1 sedang diproses, 2 sudah selesai. */
+export function peringkatTindakLanjutSql(): SQL {
+    return sql`(CASE WHEN NOT ${BELUM_SELESAI} THEN 2 WHEN ${adaProsesSql()} THEN 1 ELSE 0 END)`;
+}
+
 /** Nilai filter status daftar yang dihitung dari fakta tindak lanjut, bukan dari kolom status. */
 export const STATUS_TINDAK_LANJUT_TERHITUNG = ['belum_diproses', 'sedang_diproses'] as const;
 
