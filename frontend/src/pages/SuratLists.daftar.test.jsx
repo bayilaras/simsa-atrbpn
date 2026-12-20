@@ -110,9 +110,13 @@ describe.each(daftar)('urutan daftar surat $jenis', ({ Component, jenis }) => {
         const urutan = screen.getByLabelText('Urutkan')
         expect([...urutan.options].map(option => option.textContent)).toEqual([
             'Terakhir dicatat', 'Tanggal surat (terbaru)', 'Tanggal surat (terlama)',
-            // Hanya surat masuk yang mencatat tanggal diterima.
-            ...(jenis === 'masuk' ? ['Tanggal diterima (terbaru)', 'Tanggal diterima (terlama)'] : []),
+            // Hanya surat masuk yang mencatat tanggal diterima dan punya penanda tindak lanjut.
+            ...(jenis === 'masuk' ? ['Tanggal diterima (terbaru)', 'Tanggal diterima (terlama)', 'Paling lama belum diproses'] : []),
         ])
+        if (jenis === 'masuk') {
+            fireEvent.change(urutan, { target: { value: 'belum_diproses_terlama' } })
+            await waitFor(() => expect(mocks[jenis].getAll).toHaveBeenLastCalledWith(expect.objectContaining({ urutan: 'belum_diproses_terlama', page: 1 })))
+        }
         fireEvent.change(urutan, { target: { value: 'tanggal_terlama' } })
         await waitFor(() => expect(mocks[jenis].getAll).toHaveBeenLastCalledWith(expect.objectContaining({ urutan: 'tanggal_terlama', page: 1 })))
         fireEvent.change(urutan, { target: { value: 'dicatat_terbaru' } })

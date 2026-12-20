@@ -28,7 +28,7 @@ Halaman ini menampilkan:
 - **Pagination** di bagian bawah tabel
 :::
 
-Kolom **Status** berisi **Belum Diproses** (merah), **Sedang Diproses** (kuning), atau **Sudah Dibalas** (hijau). Surat menjadi **Sedang Diproses** setelah didisposisikan atau setelah ada balasan maupun tindak lanjut yang belum selesai; disposisi yang ditolak tidak dihitung. Warna yang sama tampil sebagai garis di tepi kiri baris, sehingga surat yang belum ditindaklanjuti langsung terlihat. Surat yang sudah diarsipkan mendapat tanda tambahan **Arsip**. Di bawah tanggal surat tampil **Diterima …** bila tanggal diterima surat itu dicatat.
+Kolom **Status** berisi **Belum Diproses** (merah), **Sedang Diproses** (kuning), atau **Sudah Dibalas** (hijau). Surat menjadi **Sedang Diproses** setelah didisposisikan atau setelah ada balasan maupun tindak lanjut yang belum selesai; disposisi yang ditolak tidak dihitung. Warna yang sama tampil sebagai garis di tepi kiri baris, sehingga surat yang belum ditindaklanjuti langsung terlihat. Pada surat yang belum selesai (merah atau kuning), di bawah statusnya tertulis sudah berapa lama surat menunggu, misalnya **Sudah 12 hari**, dihitung dari tanggal diterima atau dari tanggal surat bila tanggal diterima kosong. Surat yang sudah diarsipkan mendapat tanda tambahan **Arsip**. Di bawah tanggal surat tampil **Diterima …** bila tanggal diterima surat itu dicatat.
 
 Super Admin yang memilih **Semua Unit Kerja** melihat kolom tambahan **Unit Kerja** berisi nama unit. Super Admin juga melihat tab **Daftar Surat** dan **Surat Terhapus** di atas tabel; lihat [Memulihkan Surat yang Terhapus](#memulihkan-surat-yang-terhapus).
 
@@ -41,7 +41,7 @@ Super Admin yang memilih **Semua Unit Kerja** melihat kolom tambahan **Unit Kerj
 | Fitur | Keterangan |
 |-------|------------|
 | **Pencarian** 🔍 | Ketik kata kunci untuk mencari berdasarkan nomor surat, perihal, atau pengirim. Frasa tetap ditemukan walaupun teks aslinya terpotong baris baru |
-| **Urutkan** | **Terakhir dicatat** (bawaan), **Tanggal surat (terbaru)**, **Tanggal surat (terlama)**, **Tanggal diterima (terbaru)**, atau **Tanggal diterima (terlama)**. Urutan ini juga dipakai saat **Export** |
+| **Urutkan** | **Terakhir dicatat** (bawaan), **Tanggal surat (terbaru)**, **Tanggal surat (terlama)**, **Tanggal diterima (terbaru)**, **Tanggal diterima (terlama)**, atau **Paling lama belum diproses** (surat merah dulu, lalu kuning, lalu yang sudah dibalas; di tiap kelompok yang paling lama menunggu di atas). Urutan ini juga dipakai saat **Export** |
 | **Filter** | Klik **Filter** untuk menyaring menurut Tahun, Jenis Surat (daftar lengkap jenis naskah dinas), Status (Belum Diproses / Sedang Diproses / Sudah Dibalas), Sifat Surat, Rentang Tanggal, dan Disposisi Ke. Rentang Tanggal dapat dihitung **Menurut** tanggal surat (bawaan) atau tanggal diterima. **Disposisi Ke** memuat nama unit kerja tujuan disposisi serta **Kabag Program dan Hukum** dan **Kabag Kepegawaian Keuangan dan Umum**; disposisi yang ditolak unit tujuan tidak ikut tersaring |
 | **Menu tiga titik** (⋯) | Tindakan untuk satu surat: **Detail & File**, **Edit Surat**, **Distribusi**, **Arsipkan**, dan **Hapus Surat**. Selain **Detail & File**, pilihan hanya tampil bagi admin |
 | **Pagination** | Navigasi halaman jika data lebih dari 10 |

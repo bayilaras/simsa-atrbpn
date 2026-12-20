@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
 import { TindakLanjutMenu } from '@/components/surat/TindakLanjutMenu';
 import { useNamaUnitKerja } from '@/hooks/use-nama-unit-kerja';
-import { keadaanTindakLanjut } from '@/lib/tindak-lanjut-surat-masuk';
+import { keadaanTindakLanjut, labelUmurSuratMasuk } from '@/lib/tindak-lanjut-surat-masuk';
 
 // Tampilan kotak status menurut keadaan tindak lanjut: merah, kuning, hijau.
 const TAMPILAN_TINDAK_LANJUT = {
@@ -43,6 +43,7 @@ export function StatusSidebar({ surat, onEdit, onDistribute, onArchive, onTerima
     const keadaan = keadaanTindakLanjut(surat);
     const tampilan = TAMPILAN_TINDAK_LANJUT[keadaan];
     const IkonTindakLanjut = tampilan.Ikon;
+    const umur = labelUmurSuratMasuk(surat);
     const formatDate = (dateString) => {
         if (!dateString) return '-';
         try {
@@ -77,6 +78,7 @@ export function StatusSidebar({ surat, onEdit, onDistribute, onArchive, onTerima
                         <div>
                             <p className={`font-medium text-sm ${tampilan.teks}`}>{tampilan.label}</p>
                             <p className="text-xs text-muted-foreground">{tampilan.keterangan}</p>
+                            {umur && <p data-umur-surat className="text-xs text-muted-foreground">{umur}</p>}
                         </div>
                     </div>
 

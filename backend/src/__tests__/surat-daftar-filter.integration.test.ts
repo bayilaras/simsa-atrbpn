@@ -79,6 +79,9 @@ describe('urutan daftar surat', () => {
             expect(skema.safeParse({ urutan: 'nomor_surat' }).success).toBe(false);
             expect(skema.safeParse({ urutan: 'created_at desc' }).success).toBe(false);
         }
+        // Urutan menurut tindak lanjut hanya dikenal daftar surat masuk.
+        expect(querySuratMasukSchema.safeParse({ urutan: 'belum_diproses_terlama' }).success).toBe(true);
+        expect(querySuratKeluarSchema.safeParse({ urutan: 'belum_diproses_terlama' }).success).toBe(false);
         expect(urutanDaftarSuratDari('tanggal_terlama')).toBe('tanggal_terlama');
         expect(urutanDaftarSuratDari('perihal')).toBeUndefined();
         expect(urutanDaftarSuratDari(['tanggal_terlama'])).toBeUndefined();
@@ -124,6 +127,8 @@ describe('urutan daftar surat', () => {
         expect(await urut()).toEqual([SURAT.skBpptNull, SURAT.skBpptTunggal, SURAT.skBpptBiasa]);
         expect(await urut('tanggal_terbaru')).toEqual([SURAT.skBpptNull, SURAT.skBpptTunggal, SURAT.skBpptBiasa]);
         expect(await urut('tanggal_terlama')).toEqual([SURAT.skBpptBiasa, SURAT.skBpptTunggal, SURAT.skBpptNull]);
+        // Ekspor surat keluar bisa menerima nilai khusus surat masuk; urutannya jatuh ke bawaan.
+        expect(await urut('belum_diproses_terlama')).toEqual([SURAT.skBpptNull, SURAT.skBpptTunggal, SURAT.skBpptBiasa]);
     });
 });
 

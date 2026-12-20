@@ -3,6 +3,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { describe, it, expect } from 'vitest';
 import { BarisSuratMasuk, SuratMasukStatsSection } from '../SuratMasukListComponents';
 import { StatusSidebar } from '../StatusSidebar';
+import { tanggalHariIniJakarta } from '@/lib/format-tanggal';
 
 const surat = {
     id: 'a1',
@@ -14,12 +15,18 @@ const surat = {
     isArchived: false,
 };
 
-function tampilkan(status, sedangDiproses) {
+/** Tanggal `YYYY-MM-DD` sekian hari sebelum hari ini (WIB). */
+function hariLalu(jumlah) {
+    const [tahun, bulan, hari] = tanggalHariIniJakarta().split('-').map(Number);
+    return new Date(Date.UTC(tahun, bulan - 1, hari - jumlah)).toISOString().slice(0, 10);
+}
+
+function tampilkan(status, sedangDiproses, tambahan = {}) {
     render(
         <MemoryRouter>
             <table>
                 <tbody>
-                    <BarisSuratMasuk row={{ ...surat, status, sedangDiproses }} nomor={1} isAdmin={false} tampilkanKolomUnit={false} onAksi={() => {}} />
+                    <BarisSuratMasuk row={{ ...surat, status, sedangDiproses, ...tambahan }} nomor={1} isAdmin={false} tampilkanKolomUnit={false} onAksi={() => {}} />
                 </tbody>
             </table>
         </MemoryRouter>,
@@ -65,6 +72,36 @@ describe('BarisSuratMasuk: warna status tindak lanjut', () => {
 
     it('penanda proses yang bukan true (jawaban server lama) dibaca sebagai belum', () => {
         expect(tampilkan('belum_dibalas', 'true')).toHaveAttribute('data-tindak-lanjut', 'belum');
+    });
+});
+
+describe('umur surat di daftar dan detail', () => {
+    it('surat yang belum selesai menampilkan sudah berapa hari menunggu sejak diterima', () => {
+        const baris = tampilkan('belum_dibalas', false, { tanggalSurat: hariLalu(30), tanggalDiterima: hariLalu(12) });
+
+        expect(baris.querySelector('[data-umur-surat]')).toHaveTextContent('Sudah 12 hari');
+    });
+
+    it('tanpa tanggal diterima dihitung dari tanggal surat; surat hari ini ditandai baru', () => {
+        const baris = tampilkan('belum_dibalas', true, { tanggalSurat: hariLalu(0), tanggalDiterima: null });
+
+        expect(baris.querySelector('[data-umur-surat]')).toHaveTextContent('Baru hari ini');
+    });
+
+    it('surat yang sudah dibalas tidak diberi umur', () => {
+        const baris = tampilkan('sudah_dibalas', false, { tanggalSurat: hariLalu(40) });
+
+        expect(baris.querySelector('[data-umur-surat]')).toBeNull();
+    });
+
+    it('kotak status di halaman detail memuat umur yang sama', () => {
+        const { container } = render(
+            <MemoryRouter>
+                <StatusSidebar surat={{ ...surat, unitKerjaId: '', aksesMelalui: 'peserta', aksiDiizinkan: [], status: 'belum_dibalas', tanggalSurat: hariLalu(9), tanggalDiterima: hariLalu(7) }} isAdmin={false} />
+            </MemoryRouter>,
+        );
+
+        expect(container.querySelector('[data-umur-surat]')).toHaveTextContent('Sudah 7 hari');
     });
 });
 
