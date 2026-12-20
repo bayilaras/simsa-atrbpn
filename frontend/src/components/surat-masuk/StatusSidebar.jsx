@@ -46,22 +46,22 @@ export function StatusSidebar({ surat, onEdit, onDistribute, onArchive, onTerima
                     {/* Reply Status */}
                     <div className={`flex items-center gap-3 p-3 rounded-xl transition-colors ${surat.status === 'sudah_dibalas'
                         ? 'bg-green-50 dark:bg-green-950/30 border border-green-100 dark:border-green-900/50'
-                        : 'bg-orange-50 dark:bg-orange-950/30 border border-orange-100 dark:border-orange-900/50'
+                        : 'bg-red-50 dark:bg-red-950/30 border border-red-100 dark:border-red-900/50'
                         }`}>
                         <div className={`p-2 rounded-full ${surat.status === 'sudah_dibalas'
                             ? 'bg-green-100 dark:bg-green-900/50'
-                            : 'bg-orange-100 dark:bg-orange-900/50'
+                            : 'bg-red-100 dark:bg-red-900/50'
                             }`}>
                             {surat.status === 'sudah_dibalas' ? (
                                 <CheckCircle className="h-4 w-4 text-green-600 dark:text-green-400" />
                             ) : (
-                                <Clock className="h-4 w-4 text-orange-600 dark:text-orange-400" />
+                                <Clock className="h-4 w-4 text-red-600 dark:text-red-400" />
                             )}
                         </div>
                         <div>
                             <p className={`font-medium text-sm ${surat.status === 'sudah_dibalas'
                                 ? 'text-green-700 dark:text-green-300'
-                                : 'text-orange-700 dark:text-orange-300'
+                                : 'text-red-700 dark:text-red-300'
                                 }`}>
                                 {surat.status === 'sudah_dibalas' ? 'Sudah Dibalas' : 'Belum Dibalas'}
                             </p>
