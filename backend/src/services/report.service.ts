@@ -17,6 +17,7 @@ import { klasifikasiInSql } from './access/visibility-spec';
 import { archiveLendingService } from './archive-lending.service';
 import { periodeLaporanArsip, periodeLaporanSurat } from './laporan-periode';
 import { jakartaDate, jakartaYearMonth } from '../utils/jakarta-date.js';
+import { sedangDiprosesSql } from './surat-masuk-status-sql.js';
 import {
     archiveRuleAssignmentService,
     CURRENT_APPRAISAL_CASE_JOIN,
@@ -166,6 +167,7 @@ class ReportService {
                 jenisSurat: suratMasuk.jenisSurat,
                 sifatSurat: suratMasuk.sifatSurat,
                 status: suratMasuk.status,
+                sedangDiproses: sql<boolean>`${sedangDiprosesSql()}`,
                 isArchived: suratMasuk.isArchived,
                 createdAt: suratMasuk.createdAt,
             })
@@ -208,6 +210,8 @@ class ReportService {
                 total: sql<number>`count(*)::int`,
                 belumDibalas: sql<number>`count(*) filter (where ${suratMasuk.status} = 'belum_dibalas')::int`,
                 sudahDibalas: sql<number>`count(*) filter (where ${suratMasuk.status} = 'sudah_dibalas')::int`,
+                // Bagian dari belumDibalas (syarat status yang sama).
+                sedangDiproses: sql<number>`count(*) filter (where ${suratMasuk.status} = 'belum_dibalas' and ${sedangDiprosesSql()})::int`,
                 diarsipkan: sql<number>`count(*) filter (where ${suratMasuk.isArchived} = true)::int`,
             })
             .from(suratMasuk)
@@ -230,7 +234,7 @@ class ReportService {
         });
 
         return {
-            summary: stats[0] || { total: 0, belumDibalas: 0, sudahDibalas: 0, diarsipkan: 0 },
+            summary: stats[0] || { total: 0, belumDibalas: 0, sudahDibalas: 0, sedangDiproses: 0, diarsipkan: 0 },
             monthly: monthlyData,
         };
     }

@@ -371,8 +371,13 @@ export default function Laporan() {
                                         <div className="text-3xl font-bold text-foreground">{currentSummaryData.suratMasuk?.total || 0}</div>
                                         <p className="text-xs text-muted-foreground mt-1 font-medium">
                                             <span className="text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-500/15 px-1.5 py-0.5 rounded-md">
-                                                {currentSummaryData.suratMasuk?.belumDibalas || 0} belum diproses
+                                                {Math.max((currentSummaryData.suratMasuk?.belumDibalas || 0) - (currentSummaryData.suratMasuk?.sedangDiproses || 0), 0)} belum diproses
                                             </span>
+                                            {currentSummaryData.suratMasuk?.sedangDiproses > 0 && (
+                                                <span className="ml-1 text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-500/15 px-1.5 py-0.5 rounded-md">
+                                                    {currentSummaryData.suratMasuk.sedangDiproses} sedang diproses
+                                                </span>
+                                            )}
                                         </p>
                                     </CardContent>
                                 </Card>

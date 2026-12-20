@@ -37,6 +37,7 @@ import type { DisposisiRoutingInput } from '../validators/schemas.js';
 import type { RecordUser } from './record-access.service.js';
 import { klasifikasiInSql, sifatKunciSql } from './access/visibility-spec.js';
 import { SURAT_MASUK_KOLOM_DAFTAR, ARSIP_KOLOM_DAFTAR } from './access/kolom-rekaman.js';
+import { sedangDiprosesSql, syaratStatusTerhitungSql } from './surat-masuk-status-sql.js';
 import { disposisiKeUnitSql, disposisiLabelSql } from './disposisi-filter.js';
 import { urutanDaftarSuratSql } from './urutan-daftar-surat.js';
 import type { AcuanTanggalSuratMasuk, UrutanDaftarSurat } from './urutan-daftar-surat.constants.js';
@@ -132,7 +133,8 @@ export class SuratMasukService {
             conditions.push(eq(sifatKunciSql(suratMasuk.sifatSurat), sifatSurat));
         }
         if (status) {
-            conditions.push(eq(suratMasuk.status, status));
+            // belum_diproses dan sedang_diproses dihitung dari disposisi dan tindak lanjut.
+            conditions.push(syaratStatusTerhitungSql(status) ?? eq(suratMasuk.status, status));
         }
         if (disposisi) {
             conditions.push(disposisiLabelSql(disposisi));
@@ -163,6 +165,8 @@ export class SuratMasukService {
                 .select({
                     ...SURAT_MASUK_KOLOM_DAFTAR,
                     hasFile: sql<boolean>`(${suratMasuk.filePath} IS NOT NULL AND btrim(${suratMasuk.filePath}) <> '')`,
+                    // Penanda kuning di daftar: belum selesai, tetapi sudah didisposisikan atau ditindaklanjuti.
+                    sedangDiproses: sql<boolean>`${sedangDiprosesSql()}`,
                     // Rujukan baris luar ditulis lengkap: kolom di sql pilihan satu tabel ditulis Drizzle tanpa nama tabel.
                     unitKerjaNama: sql<string | null>`(SELECT uk.name FROM unit_kerja uk WHERE uk.id = surat_masuk.unit_kerja_id)`,
                 })
@@ -628,6 +632,8 @@ export class SuratMasukService {
                 total: sql<number>`count(*)::int`,
                 belumDibalas: sql<number>`count(*) filter (where ${suratMasuk.status} = 'belum_dibalas')::int`,
                 sudahDibalas: sql<number>`count(*) filter (where ${suratMasuk.status} = 'sudah_dibalas')::int`,
+                // Bagian dari belumDibalas (syarat status yang sama), sehingga rinciannya selalu berjumlah sama.
+                sedangDiproses: sql<number>`count(*) filter (where ${suratMasuk.status} = 'belum_dibalas' and ${sedangDiprosesSql()})::int`,
                 diarsipkan: sql<number>`count(*) filter (where ${suratMasuk.isArchived} = true)::int`,
             }).from(suratMasuk).where(and(...baseConditions));
 
@@ -635,6 +641,7 @@ export class SuratMasukService {
                 total: counts?.total ?? 0,
                 belumDibalas: counts?.belumDibalas ?? 0,
                 sudahDibalas: counts?.sudahDibalas ?? 0,
+                sedangDiproses: counts?.sedangDiproses ?? 0,
                 diarsipkan: counts?.diarsipkan ?? 0,
             };
 

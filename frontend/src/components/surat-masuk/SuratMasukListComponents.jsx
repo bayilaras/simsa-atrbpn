@@ -47,6 +47,7 @@ import { kunciSifatSuratMasuk, labelSifatSuratMasuk } from '@/lib/sifat-surat-ma
 import { JENIS_NASKAH_DINAS } from '@/lib/jenis-naskah';
 import { PILIHAN_URUTAN_SURAT_MASUK } from '@/lib/urutan-daftar-surat';
 import { formatTanggalSingkat } from '@/lib/format-tanggal';
+import { keadaanTindakLanjut } from '@/lib/tindak-lanjut-surat-masuk';
 
 const currentYear = new Date().getFullYear();
 const YEAR_OPTIONS = Array.from({ length: 10 }, (_, i) => currentYear - i);
@@ -60,13 +61,24 @@ function warnaLencanaSifat(sifatSurat) {
     return 'bg-blue-50 dark:bg-blue-500/15 text-blue-700 dark:text-blue-300 border-blue-200';
 }
 
+// Tiga keadaan tindak lanjut surat masuk: merah, kuning, hijau.
+const TINDAK_LANJUT = {
+    belum: { variant: 'danger', label: 'Belum Diproses' },
+    // Kuning yang jelas beda dari merah dan hijau; token warning bawaan terlalu kecokelatan di sini.
+    proses: {
+        variant: 'warning', label: 'Sedang Diproses',
+        className: 'border-amber-300 bg-amber-100 text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-300',
+    },
+    sudah: { variant: 'success', label: 'Sudah Dibalas' },
+};
+
 // Satu baris tabel. memo: mengetik di kotak pencarian tidak merender ulang
 // seluruh baris surat masuk.
 export const BarisSuratMasuk = memo(function BarisSuratMasuk({ row, nomor, isAdmin, tampilkanKolomUnit, onAksi }) {
-    const sudahDitindaklanjuti = row.status === 'sudah_dibalas';
+    const keadaan = keadaanTindakLanjut(row);
     return (
-        // data-tindak-lanjut memberi garis tepi kiri hijau/merah (index.css).
-        <TableRow data-tindak-lanjut={sudahDitindaklanjuti ? 'sudah' : 'belum'} className="group hover:bg-muted/30 transition-colors">
+        // data-tindak-lanjut memberi garis tepi kiri merah/kuning/hijau (index.css).
+        <TableRow data-tindak-lanjut={keadaan} className="group hover:bg-muted/30 transition-colors">
             <TableCell data-label="No." className="text-center font-medium text-muted-foreground text-xs">
                 {nomor}
             </TableCell>
@@ -108,8 +120,8 @@ export const BarisSuratMasuk = memo(function BarisSuratMasuk({ row, nomor, isAdm
             </TableCell>
             <TableCell data-label="Status">
                 <div className="flex flex-wrap justify-end gap-1.5 sm:justify-start">
-                    <Badge variant={sudahDitindaklanjuti ? 'success' : 'danger'}>
-                        {sudahDitindaklanjuti ? 'Sudah Dibalas' : 'Belum Diproses'}
+                    <Badge variant={TINDAK_LANJUT[keadaan].variant} className={TINDAK_LANJUT[keadaan].className}>
+                        {TINDAK_LANJUT[keadaan].label}
                     </Badge>
                     {row.isArchived && (
                         <Badge variant="info">
@@ -174,6 +186,13 @@ export function SuratMasukStatsSection({ stats, statsLoading, onRetryStats }) {
                         <div className="space-y-0.5">
                             <p className="text-xs text-muted-foreground font-medium uppercase tracking-wider">Perlu Tindakan</p>
                             <p className="text-2xl font-bold text-red-600 dark:text-red-400">{stats?.belumDibalas ?? '—'}</p>
+                            {Number.isSafeInteger(stats?.sedangDiproses) && (
+                                <p className="text-xs text-muted-foreground">
+                                    <span className="font-semibold text-red-600 dark:text-red-400">{Math.max(stats.belumDibalas - stats.sedangDiproses, 0)}</span> belum diproses
+                                    {' · '}
+                                    <span className="font-semibold text-amber-600 dark:text-amber-400">{stats.sedangDiproses}</span> sedang diproses
+                                </p>
+                            )}
                         </div>
                         <div className="p-2.5 bg-red-100 dark:bg-red-500/15 rounded-full text-red-600 dark:text-red-400">
                             <AlertCircle className="h-5 w-5" />
@@ -336,7 +355,8 @@ export function SuratMasukFilterPanel({
                                 </SelectTrigger>
                                 <SelectContent>
                                     <SelectItem value="all">Semua Status</SelectItem>
-                                    <SelectItem value="belum_dibalas">Belum Diproses</SelectItem>
+                                    <SelectItem value="belum_diproses">Belum Diproses</SelectItem>
+                                    <SelectItem value="sedang_diproses">Sedang Diproses</SelectItem>
                                     <SelectItem value="sudah_dibalas">Sudah Dibalas</SelectItem>
                                 </SelectContent>
                             </Select>

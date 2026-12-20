@@ -26,8 +26,9 @@ export function labelSifatSuratMasuk(nilai: string | null | undefined): string {
 }
 
 /** Status surat masuk seperti daftar Surat Masuk. */
-export function labelStatusSuratMasuk(status: string | null | undefined): string {
-    return status === 'sudah_dibalas' ? 'Sudah Dibalas' : 'Belum Diproses';
+export function labelStatusSuratMasuk(status: string | null | undefined, sedangDiproses?: boolean | null): string {
+    if (status === 'sudah_dibalas') return 'Sudah Dibalas';
+    return sedangDiproses === true ? 'Sedang Diproses' : 'Belum Diproses';
 }
 
 // Cermin pilihan Klasifikasi Keamanan pada formulir arsip.
