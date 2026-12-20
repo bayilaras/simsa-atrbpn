@@ -12,9 +12,11 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { TabsContent } from '@/components/ui/tabs';
+import { keadaanTindakLanjut } from '@/lib/tindak-lanjut-surat-masuk';
 
 const STATUS_BADGE_VARIANTS = {
     belum_dibalas: 'bg-red-100 dark:bg-red-500/15 text-red-800 dark:text-red-300',
+    sedang_diproses: 'bg-amber-100 dark:bg-amber-500/15 text-amber-800 dark:text-amber-300',
     sudah_dibalas: 'bg-green-100 dark:bg-green-500/15 text-green-800 dark:text-green-300',
     borrowed: 'bg-orange-100 dark:bg-orange-500/15 text-orange-800 dark:text-orange-300',
     returned: 'bg-green-100 dark:bg-green-500/15 text-green-800 dark:text-green-300',
@@ -23,6 +25,7 @@ const STATUS_BADGE_VARIANTS = {
 
 const STATUS_LABELS = {
     belum_dibalas: 'Belum Diproses',
+    sedang_diproses: 'Sedang Diproses',
     sudah_dibalas: 'Sudah Dibalas',
     borrowed: 'Dipinjam',
     returned: 'Dikembalikan',
@@ -146,7 +149,7 @@ export function LaporanDataTabs({
                                         <TableCell data-label="Tanggal">{formatTanggalLokal(item.tanggalSurat)}</TableCell>
                                         <TableCell data-label="Dari">{item.dari || '-'}</TableCell>
                                         <TableCell data-label="Perihal" className="max-w-xs truncate text-muted-foreground" title={item.perihal}>{item.perihal || '-'}</TableCell>
-                                        <TableCell data-label="Status"><StatusLaporanBadge status={item.status} /></TableCell>
+                                        <TableCell data-label="Status"><StatusLaporanBadge status={keadaanTindakLanjut(item) === 'proses' ? 'sedang_diproses' : item.status} /></TableCell>
                                     </TableRow>
                                 ))
                             ) : (

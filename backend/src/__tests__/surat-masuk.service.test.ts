@@ -537,16 +537,16 @@ describe('SuratMasukService', () => {
         });
 
         it('returns zero statistics when the aggregate succeeds with no matching records', async () => {
-            enqueue([{ total: 0, belumDibalas: 0, sudahDibalas: 0, diarsipkan: 0 }]);
+            enqueue([{ total: 0, belumDibalas: 0, sudahDibalas: 0, sedangDiproses: 0, diarsipkan: 0 }]);
             await expect(svc.getStats('u1', 2026, ['biasa'])).resolves.toEqual({
-                total: 0, belumDibalas: 0, sudahDibalas: 0, diarsipkan: 0,
+                total: 0, belumDibalas: 0, sudahDibalas: 0, sedangDiproses: 0, diarsipkan: 0,
             });
         });
 
         it('should return statistics for unit', async () => {
-            enqueue([{ total: 10, belumDibalas: 3, sudahDibalas: 5, diarsipkan: 2 }]);
+            enqueue([{ total: 10, belumDibalas: 3, sudahDibalas: 5, sedangDiproses: 1, diarsipkan: 2 }]);
             const res = await svc.getStats('u1', 2026);
-            expect(res).toEqual({ total: 10, belumDibalas: 3, sudahDibalas: 5, diarsipkan: 2 });
+            expect(res).toEqual({ total: 10, belumDibalas: 3, sudahDibalas: 5, sedangDiproses: 1, diarsipkan: 2 });
         });
     });
 });

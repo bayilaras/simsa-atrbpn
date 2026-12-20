@@ -355,8 +355,10 @@ html[data-text-size="large"] {
 
 /*
   Tindak lanjut surat masuk: garis hijau di tepi kiri baris yang sudah
-  ditindaklanjuti, merah bila belum. Lencana di kolom Status tetap memuat
-  teksnya, jadi warna tidak pernah menjadi satu-satunya penanda.
+  ditindaklanjuti, kuning bila sedang diproses (sudah didisposisikan atau
+  ditindaklanjuti tetapi belum selesai), merah bila belum. Lencana di kolom
+  Status tetap memuat teksnya, jadi warna tidak pernah menjadi satu-satunya
+  penanda.
 */
 tbody tr[data-tindak-lanjut] > td:first-child {
   box-shadow: inset 4px 0 0 var(--success);
@@ -364,6 +366,11 @@ tbody tr[data-tindak-lanjut] > td:first-child {
 
 tbody tr[data-tindak-lanjut="belum"] > td:first-child {
   box-shadow: inset 4px 0 0 var(--destructive);
+}
+
+/* Kuning terang (setara amber-400): token --warning terlalu gelap untuk garis ini. */
+tbody tr[data-tindak-lanjut="proses"] > td:first-child {
+  box-shadow: inset 4px 0 0 oklch(0.828 0.189 84.429);
 }
 
 /* Sebagai kartu (layar sempit) garisnya pindah ke tepi kartu. */
@@ -378,6 +385,10 @@ tbody tr[data-tindak-lanjut="belum"] > td:first-child {
 
   table[data-responsive="true"] tbody tr[data-tindak-lanjut="belum"] {
     border-left-color: var(--destructive);
+  }
+
+  table[data-responsive="true"] tbody tr[data-tindak-lanjut="proses"] {
+    border-left-color: oklch(0.828 0.189 84.429);
   }
 }
 

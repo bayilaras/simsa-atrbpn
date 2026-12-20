@@ -86,7 +86,11 @@ export default function SuratMasuk() {
     const [isAdvancedOpen, setIsAdvancedOpen] = useState(awal.lanjutan === true);
     const [tahun, setTahun] = useState(() => teksTersimpan(awal.tahun, 'all'));
     const [jenisSurat, setJenisSurat] = useState(() => teksTersimpan(awal.jenisSurat, 'all'));
-    const [status, setStatus] = useState(() => teksTersimpan(awal.status, 'all'));
+    // Pilihan lama "Belum Diproses" tersimpan sebagai belum_dibalas; kini berarti merah saja.
+    const [status, setStatus] = useState(() => pilihanTersimpan(
+        awal.status === 'belum_dibalas' ? 'belum_diproses' : awal.status,
+        ['all', 'belum_diproses', 'sedang_diproses', 'sudah_dibalas'], 'all',
+    ));
     const [sifatSurat, setSifatSurat] = useState(() => teksTersimpan(awal.sifatSurat, 'all'));
     const [disposisiKe, setDisposisiKe] = useState(() => teksTersimpan(awal.disposisiKe, 'all'));
     const [tanggalDari, setTanggalDari] = useState(() => tanggalTersimpan(awal.tanggalDari));

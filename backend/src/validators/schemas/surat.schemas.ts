@@ -158,7 +158,8 @@ export const querySuratMasukSchema = paginationSchema.extend({
     sifatSurat: z.enum([
         'biasa', 'segera', 'sangat_segera', 'terbatas', 'rahasia', 'sangat_rahasia', 'undangan', 'penting',
     ]).optional(),
-    status: z.enum(['pending', 'diproses', 'selesai', 'arsip', 'belum_dibalas', 'sudah_dibalas']).optional(),
+    // belum_diproses dan sedang_diproses memecah belum_dibalas menurut ada-tidaknya disposisi atau tindak lanjut.
+    status: z.enum(['pending', 'diproses', 'selesai', 'arsip', 'belum_dibalas', 'sudah_dibalas', 'belum_diproses', 'sedang_diproses']).optional(),
     disposisi: z.string().max(100).optional(),
     disposisiUnitId: z.string().trim().min(1).max(50).optional(),
     search: z.string().max(255).optional(),

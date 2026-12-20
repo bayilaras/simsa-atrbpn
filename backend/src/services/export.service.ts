@@ -147,7 +147,7 @@ export class ExportService {
                 item.perihal || '',
                 item.dari || '',
                 item.kepada || '',
-                labelStatusSuratMasuk(item.status),
+                labelStatusSuratMasuk(item.status, item.sedangDiproses),
                 Array.isArray(item.disposisi) ? item.disposisi.join(', ') : (item.disposisi || ''),
                 waktuWib(item.createdAt),
                 item.isArchived ? 'Diarsipkan' : 'Belum',
@@ -727,7 +727,7 @@ export class ExportService {
                 item.perihal || '',
                 item.dari || '',
                 item.kepada || '',
-                labelStatusSuratMasuk(item.status),
+                labelStatusSuratMasuk(item.status, item.sedangDiproses),
                 ...(namaUnit ? [namaUnitBaris(namaUnit, item.unitKerjaId)] : []),
             ];
 

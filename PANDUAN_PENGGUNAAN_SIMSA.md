@@ -358,12 +358,12 @@ Halaman **Surat Masuk** menampilkan daftar semua surat yang diterima oleh unit k
 #### Melihat Daftar Surat Masuk
 
 1. Klik menu **Surat** > **Surat Masuk** pada sidebar.
-2. Anda akan melihat empat kartu ringkasan (Total Surat, Perlu Tindakan, Sudah Dibalas, Diarsipkan) dan tabel dengan kolom:
+2. Anda akan melihat empat kartu ringkasan (Total Surat, Perlu Tindakan dengan rincian belum diproses dan sedang diproses, Sudah Dibalas, Diarsipkan) dan tabel dengan kolom:
    - **No.**
    - **Tanggal** — Tanggal surat
    - **Nomor Surat** — Nomor identifikasi surat
    - **Perihal & Pengirim** — Subjek surat dan instansi/perorangan pengirim
-   - **Status** — **Belum Diproses** (merah) atau **Sudah Dibalas** (hijau), dengan garis berwarna sama di tepi kiri baris; surat yang sudah diarsipkan bertanda **Arsip**
+   - **Status** — **Belum Diproses** (merah), **Sedang Diproses** (kuning: sudah didisposisikan atau ditindaklanjuti tetapi belum selesai), atau **Sudah Dibalas** (hijau), dengan garis berwarna sama di tepi kiri baris; surat yang sudah diarsipkan bertanda **Arsip**
    - **Aksi** — Menu tiga titik (⋯)
 
 3. Gunakan **kolom pencarian** di bagian atas untuk mencari berdasarkan nomor surat, perihal, atau pengirim.

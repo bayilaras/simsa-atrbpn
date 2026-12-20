@@ -1,12 +1,35 @@
 import { Link } from 'react-router-dom';
 import { format, formatDistanceToNow } from 'date-fns';
 import { id as localeId } from 'date-fns/locale';
-import { CheckCircle, Clock, Archive, Eye, Edit } from 'lucide-react';
+import { CheckCircle, Clock, Hourglass, Archive, Eye, Edit } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
 import { TindakLanjutMenu } from '@/components/surat/TindakLanjutMenu';
 import { useNamaUnitKerja } from '@/hooks/use-nama-unit-kerja';
+import { keadaanTindakLanjut } from '@/lib/tindak-lanjut-surat-masuk';
+
+// Tampilan kotak status menurut keadaan tindak lanjut: merah, kuning, hijau.
+const TAMPILAN_TINDAK_LANJUT = {
+    belum: {
+        Ikon: Clock, label: 'Belum Dibalas', keterangan: 'Status balasan',
+        kotak: 'bg-red-50 dark:bg-red-950/30 border border-red-100 dark:border-red-900/50',
+        latarIkon: 'bg-red-100 dark:bg-red-900/50', warnaIkon: 'text-red-600 dark:text-red-400',
+        teks: 'text-red-700 dark:text-red-300',
+    },
+    proses: {
+        Ikon: Hourglass, label: 'Sedang Diproses', keterangan: 'Sudah didisposisikan atau ditindaklanjuti',
+        kotak: 'bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900/50',
+        latarIkon: 'bg-amber-100 dark:bg-amber-900/50', warnaIkon: 'text-amber-600 dark:text-amber-400',
+        teks: 'text-amber-800 dark:text-amber-300',
+    },
+    sudah: {
+        Ikon: CheckCircle, label: 'Sudah Dibalas', keterangan: 'Status balasan',
+        kotak: 'bg-green-50 dark:bg-green-950/30 border border-green-100 dark:border-green-900/50',
+        latarIkon: 'bg-green-100 dark:bg-green-900/50', warnaIkon: 'text-green-600 dark:text-green-400',
+        teks: 'text-green-700 dark:text-green-300',
+    },
+};
 
 export function StatusSidebar({ surat, onEdit, onDistribute, onArchive, onTerima, onPenyelesaian, onTautkan, isAdmin }) {
     // Respons lama tanpa aksesMelalui berasal dari jalur pemilik.
@@ -17,6 +40,9 @@ export function StatusSidebar({ surat, onEdit, onDistribute, onArchive, onTerima
     const adaAksiCepat = bolehEdit || (bolehArsip && !surat.isArchived) || (surat.aksiDiizinkan || []).length > 0;
     // Unit pemilik ditampilkan dengan namanya, bukan kodenya.
     const namaUnit = useNamaUnitKerja(surat.unitKerjaId || '');
+    const keadaan = keadaanTindakLanjut(surat);
+    const tampilan = TAMPILAN_TINDAK_LANJUT[keadaan];
+    const IkonTindakLanjut = tampilan.Ikon;
     const formatDate = (dateString) => {
         if (!dateString) return '-';
         try {
@@ -44,28 +70,13 @@ export function StatusSidebar({ surat, onEdit, onDistribute, onArchive, onTerima
                 </CardHeader>
                 <CardContent className="space-y-3 pt-0">
                     {/* Reply Status */}
-                    <div className={`flex items-center gap-3 p-3 rounded-xl transition-colors ${surat.status === 'sudah_dibalas'
-                        ? 'bg-green-50 dark:bg-green-950/30 border border-green-100 dark:border-green-900/50'
-                        : 'bg-red-50 dark:bg-red-950/30 border border-red-100 dark:border-red-900/50'
-                        }`}>
-                        <div className={`p-2 rounded-full ${surat.status === 'sudah_dibalas'
-                            ? 'bg-green-100 dark:bg-green-900/50'
-                            : 'bg-red-100 dark:bg-red-900/50'
-                            }`}>
-                            {surat.status === 'sudah_dibalas' ? (
-                                <CheckCircle className="h-4 w-4 text-green-600 dark:text-green-400" />
-                            ) : (
-                                <Clock className="h-4 w-4 text-red-600 dark:text-red-400" />
-                            )}
+                    <div data-tindak-lanjut={keadaan} className={`flex items-center gap-3 p-3 rounded-xl transition-colors ${tampilan.kotak}`}>
+                        <div className={`p-2 rounded-full ${tampilan.latarIkon}`}>
+                            <IkonTindakLanjut className={`h-4 w-4 ${tampilan.warnaIkon}`} />
                         </div>
                         <div>
-                            <p className={`font-medium text-sm ${surat.status === 'sudah_dibalas'
-                                ? 'text-green-700 dark:text-green-300'
-                                : 'text-red-700 dark:text-red-300'
-                                }`}>
-                                {surat.status === 'sudah_dibalas' ? 'Sudah Dibalas' : 'Belum Dibalas'}
-                            </p>
-                            <p className="text-xs text-muted-foreground">Status balasan</p>
+                            <p className={`font-medium text-sm ${tampilan.teks}`}>{tampilan.label}</p>
+                            <p className="text-xs text-muted-foreground">{tampilan.keterangan}</p>
                         </div>
                     </div>
 

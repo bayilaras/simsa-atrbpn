@@ -1,4 +1,4 @@
-import { sql, type SQL } from 'drizzle-orm';
+import { sql } from 'drizzle-orm';
 import { db } from '../../config/database.js';
 import {
     dalamCakupanPengawasSql, deriveStatusAlur, isPengawas, isPengawasRecordUnit, pengawasUntukKonteks, pengawasUntukUnit, tingkatAksesRangkaian,
@@ -8,6 +8,7 @@ import { rangkaianStatusService } from './rangkaian-status.service.js';
 import { wewenangBatalRelasi } from './rangkaian-link.service.js';
 import { FULL_ADMIN_ROLES, isFullAdmin, unitEfektif } from './roles.js';
 import { rowsOf, uuidArraySql } from './sql-rows.js';
+import { adaDisposisiSql, adaTindakLanjutSql } from '../surat-masuk-status-sql.js';
 
 export type SuratAksi = 'edit' | 'hapus' | 'arsipkan' | 'saya_balas' | 'buat_nota_dinas' | 'buat_nd_penjelas'
     | 'disposisi' | 'tautkan' | 'terima' | 'penyelesaian';
@@ -105,34 +106,14 @@ interface MetaSurat {
     unit_pengolah_id: string | null;
     ada_disposisi: boolean;
     ada_tindak_lanjut: boolean;
-}
-
-/**
- * "Sudah ditindaklanjuti" (spec §656, D7): ada relasi aktif `balasan`/`tindak_lanjut`
- * ke anggota `a` dari surat keluar yang masih hidup (GC#29 — soft delete tidak
- * membatalkan relasi, jadi SK terhapus harus disaring di sini). Relasi `menjelaskan`/
- * `merujuk` bukan tindak lanjut. Sengaja tanpa syarat approval_status (spec: "hidup").
- *
- * Untuk surat masuk (`suratMasukId` diisi), `balasan_untuk` lama dari surat keluar
- * hidup juga dihitung (spec:656) — satu definisi dengan cabang D7
- * `sm_belum_ditindaklanjuti` (P4 Task 16 amandemen item 13). Surat keluar tetap
- * hanya memakai relasi. Fakta auto-selesai P1 (hanya balasan approved) sengaja berbeda.
- */
-function adaTindakLanjutSql(suratMasukId?: SQL): SQL {
-    const relasi = sql`EXISTS (SELECT 1 FROM rangkaian_relasi r
-                          JOIN rangkaian_anggota da ON da.id = r.dari_anggota_id
-                          JOIN surat_keluar k ON k.id = da.surat_keluar_id
-                         WHERE r.ke_anggota_id = a.id AND r.cancelled_at IS NULL
-                           AND r.jenis_relasi IN ('balasan', 'tindak_lanjut')
-                           AND k.is_deleted IS NOT TRUE)`;
-    if (!suratMasukId) return relasi;
-    return sql`(${relasi} OR EXISTS (SELECT 1 FROM surat_keluar bk
-                          WHERE bk.balasan_untuk = ${suratMasukId} AND bk.is_deleted IS NOT TRUE))`;
+    status_surat: string | null;
 }
 
 export interface SuratAksiPayload {
     aksiDiizinkan: SuratAksi[];
     statusAlur: StatusAlur;
+    /** Hanya surat masuk: belum selesai tetapi sudah didisposisikan atau ditindaklanjuti; sama dengan penanda di daftar. */
+    sedangDiproses?: boolean;
     distribusiUnitSaya: { id: string; status: StatusDistribusi } | null;
     rangkaian: { id: string; kode: string; status: RangkaianStatus } | null;
 }
@@ -149,8 +130,9 @@ export async function suratAksiPayload(
         db.execute(jenis === 'surat_masuk'
             ? sql`SELECT sm.is_archived, NULL::text AS naskah_dinas, rs.id::text AS rangkaian_id, rs.kode, rs.status,
                          rs.unit_pencatat_id, rs.unit_pengolah_id,
-                         EXISTS (SELECT 1 FROM surat_distributions d WHERE d.surat_masuk_id = sm.id AND d.status <> 'rejected') AS ada_disposisi,
-                         ${adaTindakLanjutSql(sql.raw('sm.id'))} AS ada_tindak_lanjut
+                         ${adaDisposisiSql(sql.raw('sm.id'))} AS ada_disposisi,
+                         ${adaTindakLanjutSql(sql.raw('sm.id'))} AS ada_tindak_lanjut,
+                         sm.status AS status_surat
                     FROM surat_masuk sm
                     LEFT JOIN rangkaian_anggota a ON a.surat_masuk_id = sm.id
                     LEFT JOIN rangkaian_surat rs ON rs.id = a.rangkaian_id
@@ -158,7 +140,8 @@ export async function suratAksiPayload(
             : sql`SELECT sk.is_archived, sk.naskah_dinas, rs.id::text AS rangkaian_id, rs.kode, rs.status,
                          rs.unit_pencatat_id, rs.unit_pengolah_id,
                          false AS ada_disposisi,
-                         ${adaTindakLanjutSql()} AS ada_tindak_lanjut
+                         ${adaTindakLanjutSql()} AS ada_tindak_lanjut,
+                         NULL::text AS status_surat
                     FROM surat_keluar sk
                     LEFT JOIN rangkaian_anggota a ON a.surat_keluar_id = sk.id
                     LEFT JOIN rangkaian_surat rs ON rs.id = a.rangkaian_id
@@ -206,6 +189,10 @@ export async function suratAksiPayload(
             adaDisposisi: meta?.ada_disposisi === true,
             adaTindakLanjut: meta?.ada_tindak_lanjut === true,
         }),
+        ...(jenis === 'surat_masuk' ? {
+            sedangDiproses: !!meta && meta.status_surat !== 'sudah_dibalas'
+                && (meta.ada_disposisi === true || meta.ada_tindak_lanjut === true),
+        } : {}),
         distribusiUnitSaya,
         rangkaian: rangkaian ? { id: rangkaian.id, kode: rangkaian.kode, status: rangkaian.status } : null,
     };
