@@ -28,6 +28,7 @@ import { rekamanPerluPersetujuan } from '@/lib/akses-rekaman'
 import { useAppConfig } from '@/context/app-config-context'
 import { AlurSuratPanel } from '@/components/surat/AlurSuratPanel'
 import { TautkanDialog } from '@/components/surat/AlurSuratActions'
+import { TombolSalin } from '@/components/surat/TombolSalin'
 import { KartuTunjukSilang } from '@/components/tunjuk-silang/KartuTunjukSilang'
 import { useNamaUnitKerja } from '@/hooks/use-nama-unit-kerja'
 import {
@@ -365,7 +366,10 @@ export default function SuratKeluarDetail() {
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                                 <div className="space-y-1 p-3 bg-muted/30 rounded-lg min-w-0">
                                     <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Nomor Surat</p>
-                                    <p className="font-mono text-sm bg-background px-3 py-2 rounded-md border break-all">{surat.nomorSurat}</p>
+                                    <div className="flex items-center gap-1">
+                                        <p className="min-w-0 flex-1 font-mono text-sm bg-background px-3 py-2 rounded-md border break-all">{surat.nomorSurat}</p>
+                                        <TombolSalin nilai={surat.nomorSurat} label="nomor surat" />
+                                    </div>
                                 </div>
                                 <div className="space-y-1 p-3 bg-muted/30 rounded-lg">
                                     <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Tanggal Surat</p>

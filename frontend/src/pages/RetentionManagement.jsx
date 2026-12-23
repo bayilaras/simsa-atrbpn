@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
@@ -27,6 +28,14 @@ const HASIL_AKHIR_OPTIONS = {
     'Permanen': { label: 'Permanen', color: 'bg-blue-500', badgeClass: 'bg-blue-100 dark:bg-blue-500/15 text-blue-700 dark:text-blue-300 border-blue-200' },
     'Dinilai Kembali': { label: 'Dinilai Kembali', color: 'bg-yellow-500', badgeClass: 'bg-yellow-100 dark:bg-yellow-500/15 text-yellow-700 dark:text-yellow-300 border-yellow-200' },
 }
+
+// Saringan daftar kandidat tertulis di alamat halaman
+// (`/retention?status=kadaluarsa&hasil=musnah`), sehingga daftar yang sudah
+// tersaring dapat ditautkan dari halaman lain. Nilai tak dikenal dibaca
+// sebagai "semua".
+const STATUS_SARINGAN = ['kadaluarsa', 'akan_kadaluarsa', 'inaktif']
+const HASIL_AKHIR_DI_ALAMAT = { musnah: 'Musnah', permanen: 'Permanen', dinilai_kembali: 'Dinilai Kembali' }
+const kunciHasilAkhir = (hasilAkhir) => Object.keys(HASIL_AKHIR_DI_ALAMAT).find(kunci => HASIL_AKHIR_DI_ALAMAT[kunci] === hasilAkhir)
 
 // Server hanya memuat arsip yang memenuhi syarat berikut; tanpa arsip, tidak ada draf.
 const PESAN_TANPA_ARSIP_LAYAK = {
@@ -60,9 +69,26 @@ export default function RetentionManagement() {
     const [candidatesError, setCandidatesError] = useState(false)
     const [holdsError, setHoldsError] = useState(false)
 
-    const [statusFilter, setStatusFilter] = useState('all')
-    const [hasilAkhirFilter, setHasilAkhirFilter] = useState('all')
+    const [searchParams, setSearchParams] = useSearchParams()
+    const statusDiAlamat = searchParams.get('status')
+    const statusFilter = STATUS_SARINGAN.includes(statusDiAlamat) ? statusDiAlamat : 'all'
+    const hasilAkhirFilter = HASIL_AKHIR_DI_ALAMAT[searchParams.get('hasil')] ?? 'all'
     const [page, setPage] = useState(1)
+    const aturSaringan = (parameter, nilai) => {
+        setSearchParams(prev => {
+            const next = new URLSearchParams(prev)
+            if (nilai) next.set(parameter, nilai)
+            else next.delete(parameter)
+            return next
+        }, { replace: true })
+    }
+    // Saringan berganti (dari pilihan di halaman ini atau dari tautan): mulai lagi dari halaman 1.
+    const kunciSaringan = `${statusFilter}|${hasilAkhirFilter}`
+    const [prevKunciSaringan, setPrevKunciSaringan] = useState(kunciSaringan)
+    if (prevKunciSaringan !== kunciSaringan) {
+        setPrevKunciSaringan(kunciSaringan)
+        setPage(1)
+    }
 
     const [selectedArchives, setSelectedArchives] = useState([])
     const [reportDialogOpen, setReportDialogOpen] = useState(false)
@@ -398,7 +424,7 @@ export default function RetentionManagement() {
                     </div>
 
                     <div className="flex flex-wrap items-center gap-3 mt-4">
-                        <Select value={statusFilter} onValueChange={(v) => { setStatusFilter(v); setPage(1); }}>
+                        <Select value={statusFilter} onValueChange={(v) => aturSaringan('status', v === 'all' ? null : v)}>
                             <SelectTrigger aria-label="Saring status retensi" className="w-full sm:w-[160px] h-8 text-xs bg-background">
                                 <SelectValue placeholder="Filter Status" />
                             </SelectTrigger>
@@ -409,7 +435,7 @@ export default function RetentionManagement() {
                                 <SelectItem value="inaktif">Inaktif</SelectItem>
                             </SelectContent>
                         </Select>
-                        <Select value={hasilAkhirFilter} onValueChange={(v) => { setHasilAkhirFilter(v); setPage(1); }}>
+                        <Select value={hasilAkhirFilter} onValueChange={(v) => aturSaringan('hasil', kunciHasilAkhir(v) ?? null)}>
                             <SelectTrigger aria-label="Saring hasil akhir" className="w-full sm:w-[160px] h-8 text-xs bg-background">
                                 <SelectValue placeholder="Filter Hasil Akhir" />
                             </SelectTrigger>
