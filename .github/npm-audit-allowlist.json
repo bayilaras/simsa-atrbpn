@@ -1,4 +1,27 @@
 {
   "description": "Pengecualian sementara gerbang npm audit (high/critical). Setiap entri wajib punya alasan dan tanggal kedaluwarsa; entri kedaluwarsa membuat CI gagal. Dibaca oleh .github/scripts/npm-audit-gate.mjs.",
-  "entries": []
+  "entries": [
+    {
+      "ghsa": "GHSA-42h4-gpjh-8xhf",
+      "projects": [
+        "docs-site"
+      ],
+      "packages": [
+        "domutils"
+      ],
+      "reason": "DoS (CPU) di removeSubsets() domutils <=4.0.2. Perbaikan hanya ada di 4.1.0, tanpa backport ke 2.x/3.x, dan domutils 4 menghapus isTag dkk. Dicoba 2026-12-23 lewat override ke 4.1.2: cheerio-select 2.1.0 (rilis terbaru) dan css-select 4/5 di bawah renderkid/pretty-error gagal dengan 'adapter.isTag is not a function'. Di docs-site paket ini hanya dipakai alat build Docusaurus atas isi repo sendiri untuk situs statis; tidak menerima masukan pengguna dan tidak ikut runtime. Cabut saat cheerio-select/css-select/Docusaurus mendukung domutils >=4.1.0 atau ada backport.",
+      "expires": "2027-01-31"
+    },
+    {
+      "ghsa": "GHSA-67qx-9g9r-35qr",
+      "projects": [
+        "docs-site"
+      ],
+      "packages": [
+        "domutils"
+      ],
+      "reason": "DoS (memori) di getFeed() domutils <=4.0.2 untuk feed dengan item bersarang. Perbaikan hanya ada di 4.1.0 yang belum bisa dipasang (lihat entri GHSA-42h4-gpjh-8xhf). docs-site tidak mengurai feed RSS/Atom: blog dimatikan dan getFeed() tidak dipanggil saat build; paket hanya dipakai alat build Docusaurus untuk situs statis, bukan runtime. Cabut bersama entri GHSA-42h4-gpjh-8xhf.",
+      "expires": "2027-01-31"
+    }
+  ]
 }
