@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { resolveEffectiveUnitKerjaId } from '@/lib/unit-kerja-scope';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { MailOpen, Plus, RefreshCw, AlertCircle, Inbox, Building2 } from 'lucide-react';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -13,6 +13,7 @@ import { KABAG_LABELS } from '@/lib/disposisi-labels';
 import { ACUAN_TANGGAL_BAWAAN, PILIHAN_URUTAN_SURAT_MASUK, URUTAN_BAWAAN, parameterAcuanTanggal, parameterUrutan } from '@/lib/urutan-daftar-surat';
 import { useKeadaanDaftarAwal, useSimpanKeadaanDaftar } from '@/hooks/use-keadaan-daftar';
 import { bilanganTersimpan, pilihanTersimpan, tanggalTersimpan, tanggalUntukDisimpan, teksTersimpan } from '@/lib/keadaan-daftar';
+import { keadaanAwalSuratMasuk, tulisSaringanSuratMasuk } from '@/lib/saringan-surat-masuk-alamat';
 import { ImportFileDialog, ImportFromGDrive } from '@/components/surat/ImporSuratTertunda';
 import { ArchiveDialog, DaftarSuratTerhapus, DistributeDialog } from '@/components/surat/DialogSuratTertunda';
 import {
@@ -63,7 +64,11 @@ export default function SuratMasuk() {
     const isSuperAdmin = user?.role === 'super_admin';
     // Filter, pencarian, dan halaman terakhir; hanya terisi saat pengguna
     // kembali ke daftar ini (mis. dari halaman detail), bukan saat membukanya dari menu.
-    const awal = useKeadaanDaftarAwal(user?.id, 'surat-masuk') || {};
+    // Saringan yang tertulis di alamat (tautan dari halaman lain) didahulukan
+    // bila berbeda dari keadaan tersimpan itu.
+    const awalTersimpan = useKeadaanDaftarAwal(user?.id, 'surat-masuk');
+    const [searchParams, setSearchParams] = useSearchParams();
+    const [awal] = useState(() => keadaanAwalSuratMasuk(awalTersimpan, searchParams));
 
     // Data state. Kembali ke daftar menampilkan baris terakhir sambil memuat
     // ulang; kerangka tabel hanya tampil pada pemuatan pertama.
@@ -112,6 +117,16 @@ export default function SuratMasuk() {
     const kunciKeadaan = useMemo(() => JSON.stringify(keadaanDaftar), [keadaanDaftar]);
     const kunciKeadaanRef = useRef(kunciKeadaan);
     useEffect(() => { kunciKeadaanRef.current = kunciKeadaan; }, [kunciKeadaan]);
+
+    // Alamat halaman mengikuti pilihan saringan, sehingga dapat disalin atau
+    // ditautkan dari halaman lain. Selama halaman terbuka, pilihan di halaman
+    // inilah yang menentukan alamat; alamat hanya dibaca saat halaman dipasang.
+    // replace: mengganti saringan tidak menambah riwayat peramban.
+    const alamatSaringan = tulisSaringanSuratMasuk(searchParams, { status, sifatSurat, tahun, jenisSurat, urutan }).toString();
+    const alamatSekarang = searchParams.toString();
+    useEffect(() => {
+        if (alamatSaringan !== alamatSekarang) setSearchParams(new URLSearchParams(alamatSaringan), { replace: true });
+    }, [alamatSaringan, alamatSekarang, setSearchParams]);
 
     // Dialog states
     const [archiveDialogOpen, setArchiveDialogOpen] = useState(false);

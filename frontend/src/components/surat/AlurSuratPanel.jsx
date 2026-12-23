@@ -10,6 +10,8 @@ import { id as localeId } from 'date-fns/locale'
 import rangkaianService from '@/services/rangkaian.service'
 import { TimelineItem } from '@/components/surat/TimelineItem'
 import { JENIS_RELASI_LABEL } from '@/lib/tindak-lanjut'
+import { formatTanggalPola } from '@/lib/format-tanggal'
+import { selisihWaktu } from '@/lib/selisih-waktu'
 import { AlurSuratActions, AjukanAksesButton, BatalRelasiButton, TutupDisposisiButton } from './AlurSuratActions'
 import KoreksiBerkasSection from './KoreksiBerkasSection'
 
@@ -62,6 +64,27 @@ function tanggalBatas(nilai) {
     if (!nilai) return '-'
     const tanggal = new Date(`${String(nilai).slice(0, 10)}T00:00:00`)
     return Number.isNaN(tanggal.getTime()) ? nilai : format(tanggal, 'dd MMM yyyy', { locale: localeId })
+}
+
+// Disposisi diterima oleh unit, bukan oleh orang: selisihnya adalah lama surat
+// menunggu sampai unit tujuan menerimanya. Payload lama tanpa sentAt tidak
+// menampilkan apa pun.
+const POLA_WAKTU_DISPOSISI = 'dd MMM yyyy, HH:mm'
+function WaktuDisposisi({ row }) {
+    const dikirim = formatTanggalPola(row.sentAt, POLA_WAKTU_DISPOSISI, '')
+    if (!dikirim) return null
+    const diterima = formatTanggalPola(row.receivedAt, POLA_WAKTU_DISPOSISI, '')
+    const selisih = diterima ? selisihWaktu(row.sentAt, row.receivedAt) : null
+    return (
+        <span className="mt-1 block text-xs text-muted-foreground">
+            <span className="block">Dikirim {dikirim}</span>
+            {diterima && (
+                <span className="block">
+                    Diterima {diterima}{selisih && <> <span className="whitespace-nowrap">(setelah {selisih})</span></>}
+                </span>
+            )}
+        </span>
+    )
 }
 
 export function AlurSuratPanel({ jenis, suratId, rangkaianId = null, aksesMelalui = 'owner', unitSendiriId = null, fallback = null, onChanged, muatUlangKe = 0 }) {
@@ -232,6 +255,7 @@ export function AlurSuratPanel({ jenis, suratId, rangkaianId = null, aksesMelalu
                                         <TableCell data-label="Status">
                                             {STATUS_DISPOSISI_LABEL[row.status] ?? row.status}
                                             {row.ditutupPengawas ? ' (ditutup pengawas)' : ''}
+                                            <WaktuDisposisi row={row} />
                                         </TableCell>
                                         <TableCell data-label="Penyelesaian" className="whitespace-pre-line">
                                             {row.masked

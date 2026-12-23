@@ -29,6 +29,7 @@ import { pesanGalat } from '@/lib/pesan-galat'
 import { usePaginatedResource } from '@/hooks/use-paginated-resource'
 import { ResourcePagination } from '@/components/ResourcePagination'
 import { canExportReports } from '@/lib/provisioning-access'
+import { selisihWaktu } from '@/lib/selisih-waktu'
 
 const statusConfig = {
     sent: { label: 'Menunggu', variant: 'outline', icon: Clock, className: 'text-yellow-600 dark:text-yellow-400 border-yellow-200 dark:border-yellow-500/30 bg-yellow-50 dark:bg-yellow-500/15' },
@@ -213,6 +214,9 @@ export default function DistributionInbox() {
         setRejectReason('')
         setRejectDialogOpen(true)
     }
+
+    // Kotak keluar: berapa lama unit tujuan baru menerima disposisi ini.
+    const lamaDiterima = (item) => (item.receivedAt ? selisihWaktu(item.sentAt, item.receivedAt) : null)
 
     const formatDate = (dateString) => {
         if (!dateString) return '-'
@@ -544,6 +548,7 @@ export default function DistributionInbox() {
                                             </TableCell>
                                             <TableCell data-label="Tanggal Kirim" className="text-xs text-muted-foreground whitespace-nowrap">
                                                 {formatDate(item.sentAt)}
+                                                {lamaDiterima(item) && <span className="block">Diterima setelah {lamaDiterima(item)}</span>}
                                             </TableCell>
                                             <TableCell data-label="Status">{renderStatusBadge(item.status)}</TableCell>
                                         </TableRow>

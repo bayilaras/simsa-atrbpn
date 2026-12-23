@@ -201,4 +201,19 @@ describe('Kotak Disposisi', () => {
         expect(screen.getByPlaceholderText(/Cari surat di kotak masuk/))
             .toHaveAccessibleDescription('Pencarian hanya menyaring halaman yang sedang ditampilkan.')
     })
+    it('Kotak Keluar menampilkan lama disposisi menunggu diterima unit tujuan', async () => {
+        const dasar = { status: 'sent', masked: false, instruction: 'Mohon ditindaklanjuti', batasWaktu: null,
+            surat: { id: 's9', nomorSurat: 'SM-9/2026', perihal: 'Permohonan data', dari: 'Pemda' }, rangkaian: null }
+        mocks.svc.getOutbox.mockResolvedValue(halaman([
+            { ...dasar, id: 'k1', status: 'received', sentAt: '2026-09-20T01:00:00Z', receivedAt: '2026-09-21T03:30:00Z', targetUnit: { id: 'dir_ptep', name: 'Dit. PTEP' } },
+            { ...dasar, id: 'k2', sentAt: '2026-09-20T01:00:00Z', receivedAt: null, targetUnit: { id: 'dir_ktpp', name: 'Dit. KTPP' } },
+        ]))
+        tampil()
+        fireEvent.mouseDown(await screen.findByRole('tab', { name: /Kotak Keluar/ }), { button: 0, ctrlKey: false })
+
+        const diterima = (await screen.findByText('Dit. PTEP')).closest('tr')
+        expect(within(diterima).getByText('Diterima setelah 1 hari 2 jam')).toBeInTheDocument()
+        const menunggu = screen.getByText('Dit. KTPP').closest('tr')
+        expect(within(menunggu).queryByText(/Diterima setelah/)).not.toBeInTheDocument()
+    })
 })

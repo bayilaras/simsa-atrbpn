@@ -8,6 +8,7 @@ import { id as localeId } from 'date-fns/locale';
 import { useAppConfig } from '@/context/app-config-context';
 import { SuratRetentionSummary } from '@/components/SuratRetentionSummary';
 import { kunciSifatSuratMasuk, labelSifatSuratMasuk } from '@/lib/sifat-surat-masuk';
+import { TombolSalin } from '@/components/surat/TombolSalin';
 
 const SIFAT_DESTRUCTIVE = new Set(['sangat_segera', 'rahasia', 'sangat_rahasia']);
 const SIFAT_EMPHASIS = new Set(['segera', 'terbatas']);
@@ -68,7 +69,10 @@ export function InfoSection({ surat }) {
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div className="space-y-1 p-3 bg-muted/30 rounded-lg">
                         <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Nomor Surat</p>
-                        <p className="font-mono text-sm bg-background px-3 py-2 rounded-md border break-all">{surat.nomorSurat}</p>
+                        <div className="flex items-center gap-1">
+                            <p className="min-w-0 flex-1 font-mono text-sm bg-background px-3 py-2 rounded-md border break-all">{surat.nomorSurat}</p>
+                            <TombolSalin nilai={surat.nomorSurat} label="nomor surat" />
+                        </div>
                     </div>
                     <div className="space-y-1 p-3 bg-muted/30 rounded-lg">
                         <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Tanggal Surat</p>

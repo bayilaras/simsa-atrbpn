@@ -1,5 +1,6 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { MemoryRouter } from 'react-router-dom'
 import RetentionManagement from './RetentionManagement'
 
 const {
@@ -116,7 +117,7 @@ describe('RetentionManagement — legal hold placement/release and disposal repo
     it('enforces minimum 10-character reason and submits placeLegalHold from candidate row', async () => {
         mockRetentionService.placeLegalHold.mockResolvedValue({ success: true })
 
-        render(<RetentionManagement />)
+        render(<MemoryRouter><RetentionManagement /></MemoryRouter>)
 
         await screen.findByText('CAND-001')
         expect(screen.getByText(/1 arsip belum memiliki pemicu retensi dan 1 arsip sedang legal hold/i)).toBeInTheDocument()
@@ -150,7 +151,7 @@ describe('RetentionManagement — legal hold placement/release and disposal repo
     it('releases an active legal hold from ActiveLegalHoldsCard with audit reason', async () => {
         mockRetentionService.releaseLegalHold.mockResolvedValue({ success: true })
 
-        render(<RetentionManagement />)
+        render(<MemoryRouter><RetentionManagement /></MemoryRouter>)
 
         await screen.findByText('HOLD-001')
         fireEvent.click(screen.getByRole('button', { name: /Lepas Hold/i }))
@@ -179,7 +180,7 @@ describe('RetentionManagement — legal hold placement/release and disposal repo
             data: { daftarArsip: [] },
         })
 
-        render(<RetentionManagement />)
+        render(<MemoryRouter><RetentionManagement /></MemoryRouter>)
         await screen.findByText('CAND-001')
 
         const generateBtn = screen.getByRole('button', { name: /Generate Berita Acara/i })
