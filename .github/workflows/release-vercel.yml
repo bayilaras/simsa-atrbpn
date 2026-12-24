@@ -160,7 +160,9 @@ jobs:
     # VERCEL_TOKEN is team-scoped; configure Required Reviewers on this
     # environment as well so candidate deployments share the approval boundary.
     environment: production-candidate
-    timeout-minutes: 45
+    # A candidate build may use the platform's full 45 minutes; the job must
+    # outlast it to read the build log and record the outcome.
+    timeout-minutes: 55
     outputs:
       deployment_id: ${{ steps.check.outputs.deployment_id }}
       serving: ${{ steps.check.outputs.serving }}
@@ -264,7 +266,8 @@ jobs:
     # VERCEL_TOKEN is team-scoped; configure Required Reviewers on this
     # environment as well so candidate deployments share the approval boundary.
     environment: production-candidate
-    timeout-minutes: 30
+    # Same reason as the backend candidate: outlast a 45-minute build.
+    timeout-minutes: 55
     outputs:
       deployment_id: ${{ steps.check.outputs.deployment_id }}
       serving: ${{ steps.check.outputs.serving }}
