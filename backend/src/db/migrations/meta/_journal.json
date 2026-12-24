@@ -421,6 +421,20 @@
       "when": 1789397430667,
       "tag": "0059_optimasi_indeks_performa",
       "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "7",
+      "when": 1789397431667,
+      "tag": "0060_berkas_arsip_alur_surat",
+      "breakpoints": true
+    },
+    {
+      "idx": 61,
+      "version": "7",
+      "when": 1789397432667,
+      "tag": "0061_dosir_rangkaian_arsip",
+      "breakpoints": true
     }
   ]
 }

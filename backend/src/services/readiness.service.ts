@@ -127,7 +127,12 @@ export const DATABASE_SCHEMA_READINESS_SQL = `
             ('rangkaian_anggota', 'rangkaian_id'),
             ('rangkaian_relasi', 'cancelled_at'),
             ('rangkaian_peserta', 'berakhir_at'),
-            ('rangkaian_koreksi_berkas', 'status')
+            ('rangkaian_koreksi_berkas', 'status'),
+            ('arsip', 'rangkaian_id'),
+            ('arsip_items', 'source_surat_masuk_id'),
+            ('arsip_items', 'source_surat_keluar_id'),
+            ('dosir_rangkaian', 'rangkaian_id'),
+            ('dosir_arsip', 'arsip_id')
     ),
     column_state AS (
         SELECT NOT EXISTS (
@@ -222,7 +227,8 @@ export const DATABASE_SCHEMA_READINESS_SQL = `
                 ('rangkaian_surat', 'rangkaian_surat_status_guard'),
                 ('rangkaian_koreksi_berkas', 'rangkaian_koreksi_lifecycle_guard'),
                 ('penyusutan_items', 'penyusutan_items_executed_immutable'),
-                ('autentikasi', 'autentikasi_finalized_immutable')
+                ('autentikasi', 'autentikasi_finalized_immutable'),
+                ('arsip', 'arsip_rangkaian_integrity_guard')
             ) AS required(table_name, trigger_name)
             WHERE NOT EXISTS (
                 SELECT 1 FROM pg_catalog.pg_trigger AS trigger_record

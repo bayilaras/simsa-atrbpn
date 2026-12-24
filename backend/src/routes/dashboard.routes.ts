@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { dashboardService } from '../services/dashboard.service.js';
 import { authMiddleware, AuthRequest } from '../middlewares/auth.middleware.js';
+import { roleMiddleware } from '../middlewares/role.middleware.js';
 import { resolveUnitKerjaId } from '../utils/resolve-unit-kerja.js';
 import { boundedPositiveInteger } from '../utils/bounded-positive-integer.js';
 import { allowedSecurityClassifications } from '../services/record-access.service.js';
@@ -96,6 +97,21 @@ router.get('/widgets', async (req: AuthRequest, res, next) => {
         );
 
         res.json({ success: true, data: widgets });
+    } catch (error) {
+        next(error);
+    }
+});
+
+// GET /api/dashboard/kinerja-alur - Ringkasan kinerja alur surat sampai arsip.
+// Agregat lintas unit, jadi mengikuti endpoint pengawasan lain: hanya super_admin.
+// unitKerjaId opsional mempersempit hitungan ke satu unit.
+router.get('/kinerja-alur', roleMiddleware(['super_admin']), async (req: AuthRequest, res, next) => {
+    try {
+        const unitKerjaId = resolveUnitKerjaId(req);
+
+        const kinerja = await dashboardService.getKinerjaAlur(unitKerjaId);
+
+        res.json({ success: true, data: kinerja });
     } catch (error) {
         next(error);
     }

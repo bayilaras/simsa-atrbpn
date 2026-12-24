@@ -181,8 +181,11 @@ describe('DosirService', () => {
 
     describe('delete', () => {
         it('should delete and return the unit-scoped dosir', async () => {
+            // Dosir, lalu empat daftar tautan (surat masuk, surat keluar, alur surat, berkas arsip), lalu baris terhapus.
             enqueue(
                 [{ id: 'dosir-1', unitKerjaId: 'u1' }],
+                [],
+                [],
                 [],
                 [],
                 [{ id: 'dosir-1', unitKerjaId: 'u1' }],

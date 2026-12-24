@@ -37,7 +37,7 @@ import type { DisposisiRoutingInput } from '../validators/schemas.js';
 import type { RecordUser } from './record-access.service.js';
 import { klasifikasiInSql, sifatKunciSql } from './access/visibility-spec.js';
 import { SURAT_MASUK_KOLOM_DAFTAR, ARSIP_KOLOM_DAFTAR } from './access/kolom-rekaman.js';
-import { sedangDiprosesSql, syaratStatusTerhitungSql } from './surat-masuk-status-sql.js';
+import { sedangDiprosesSql, selesaiTanpaBalasanSql, syaratStatusTerhitungSql } from './surat-masuk-status-sql.js';
 import { disposisiKeUnitSql, disposisiLabelSql } from './disposisi-filter.js';
 import { urutanDaftarSuratSql } from './urutan-daftar-surat.js';
 import type { AcuanTanggalSuratMasuk, UrutanDaftarSurat } from './urutan-daftar-surat.constants.js';
@@ -167,6 +167,7 @@ export class SuratMasukService {
                     hasFile: sql<boolean>`(${suratMasuk.filePath} IS NOT NULL AND btrim(${suratMasuk.filePath}) <> '')`,
                     // Penanda kuning di daftar: belum selesai, tetapi sudah didisposisikan atau ditindaklanjuti.
                     sedangDiproses: sql<boolean>`${sedangDiprosesSql()}`,
+                    selesaiTanpaBalasan: sql<boolean>`${selesaiTanpaBalasanSql()}`,
                     // Rujukan baris luar ditulis lengkap: kolom di sql pilihan satu tabel ditulis Drizzle tanpa nama tabel.
                     unitKerjaNama: sql<string | null>`(SELECT uk.name FROM unit_kerja uk WHERE uk.id = surat_masuk.unit_kerja_id)`,
                 })

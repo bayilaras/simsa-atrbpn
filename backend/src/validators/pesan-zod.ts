@@ -34,6 +34,7 @@ export const LABEL_ISIAN: Readonly<Record<string, string>> = {
     caseType: 'Jenis perkara',
     catatan: 'Catatan',
     catatanPenyelesaian: 'Catatan penyelesaian',
+    catatPemicuRetensi: 'Catat tanggal mulai hitung retensi',
     ccUnits: 'Unit tembusan',
     changeSummary: 'Ringkasan perubahan',
     code: 'Kode',

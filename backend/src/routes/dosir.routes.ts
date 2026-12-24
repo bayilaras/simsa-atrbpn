@@ -1,5 +1,6 @@
 import { Router, Response, NextFunction } from 'express';
 import { dosirService } from '../services/dosir.service';
+import { dosirTautanService } from '../services/dosir-tautan.service.js';
 import { authMiddleware, AuthRequest } from '../middlewares/auth.middleware';
 import { canWriteMiddleware } from '../middlewares/role.middleware';
 import { validateBody, validateQuery } from '../middlewares/validate.middleware';
@@ -18,6 +19,7 @@ import { hasPostgresErrorCode } from '../utils/postgres-errors.js';
 import { AppError } from '../utils/errors.js';
 import { publicErrorResponse, publicErrorStatus } from '../utils/public-error.js';
 import { daftarQuerySchema } from '../validators/daftar-query.schemas.js';
+import { tautArsipDosirSchema, tautRangkaianDosirSchema } from '../validators/dosir-tautan.schemas.js';
 
 const log = createLogger('DosirRoutes');
 
@@ -59,6 +61,8 @@ function resolveDosirCollectionUnitScope(
 // Validate all :id and :suratId params as UUID
 router.param('id', uuidParamValidator);
 router.param('suratId', uuidParamValidator);
+router.param('rangkaianId', uuidParamValidator);
+router.param('arsipId', uuidParamValidator);
 
 router.get('/', validateQuery(daftarQuerySchema), async (req: AuthRequest, res: Response) => {
     try {
@@ -369,6 +373,158 @@ router.delete('/:id/surat/:type/:suratId', canWriteMiddleware(), async (req: Aut
             return;
         }
         res.status(500).json({ success: false, error: 'Surat belum dapat dilepas dari dosir. Silakan coba lagi.' });
+    }
+});
+
+// ─── Tautan ke alur surat dan berkas arsip ──────────────────────────────────
+// Tautan tidak memberi hak baca: setiap baris diperiksa ulang untuk pembacanya
+// di dosirTautanService, dan baris yang tidak terbaca dikirim tersamar.
+
+const PESAN_DOSIR_TIDAK_ADA = 'Dosir tidak ditemukan atau sudah dihapus.';
+
+function konteksAudit(req: AuthRequest) {
+    return { userId: req.user?.id, userEmail: req.user?.email, ipAddress: req.ip };
+}
+
+/** Galat tautan: AppError diteruskan, kunci ganda dijawab 409, sisanya pesan umum. */
+function jawabGalatTautan(error: unknown, res: Response, next: NextFunction, pesan: { ganda?: string; umum: string; log: string }) {
+    if (error instanceof AppError) {
+        next(error);
+        return;
+    }
+    if (pesan.ganda && hasPostgresErrorCode(error, '23505')) {
+        res.status(409).json({ success: false, error: pesan.ganda });
+        return;
+    }
+    log.error({ err: error }, pesan.log);
+    if (publicErrorStatus(error) === 503) {
+        res.status(503).json(publicErrorResponse(error, res.locals?.requestId));
+        return;
+    }
+    res.status(500).json({ success: false, error: pesan.umum });
+}
+
+router.get('/:id/rangkaian', async (req: AuthRequest, res: Response) => {
+    try {
+        const data = await dosirTautanService.listRangkaian(req.params.id as string, resolveRecordUnitScope(req), req.user!);
+        if (!data) {
+            res.status(404).json({ success: false, error: PESAN_DOSIR_TIDAK_ADA });
+            return;
+        }
+        res.json({ success: true, data });
+    } catch (error) {
+        log.error({ err: error }, 'Error fetching dosir rangkaian links:');
+        res.status(publicErrorStatus(error)).json(publicErrorResponse(error, res.locals?.requestId));
+    }
+});
+
+router.post('/:id/rangkaian', canWriteMiddleware(), validateBody(tautRangkaianDosirSchema), async (req: AuthRequest, res: Response, next: NextFunction) => {
+    try {
+        const { rangkaianId, notes } = req.body;
+        const link = await dosirTautanService.addRangkaian(
+            req.params.id as string,
+            rangkaianId,
+            notes,
+            resolveRecordUnitScope(req),
+            req.user!,
+            konteksAudit(req),
+        );
+        // Alur surat yang tidak ada dan yang tidak terbaca pemanggil dijawab sama.
+        if (!link) {
+            res.status(404).json({ success: false, error: 'Dosir atau alur surat tidak ditemukan.' });
+            return;
+        }
+        res.status(201).json({ success: true, data: link });
+    } catch (error) {
+        jawabGalatTautan(error, res, next, {
+            ganda: 'Alur surat ini sudah ada di dosir.',
+            umum: 'Alur surat belum dapat ditautkan ke dosir. Silakan coba lagi.',
+            log: 'Error linking rangkaian:',
+        });
+    }
+});
+
+router.delete('/:id/rangkaian/:rangkaianId', canWriteMiddleware(), async (req: AuthRequest, res: Response, next: NextFunction) => {
+    try {
+        const result = await dosirTautanService.removeRangkaian(
+            req.params.id as string,
+            req.params.rangkaianId as string,
+            resolveRecordUnitScope(req),
+            req.user!,
+            konteksAudit(req),
+        );
+        if (!result) {
+            res.status(404).json({ success: false, error: 'Alur surat tidak ditemukan pada dosir ini.' });
+            return;
+        }
+        res.json({ success: true, message: 'Alur surat dilepas dari dosir.' });
+    } catch (error) {
+        jawabGalatTautan(error, res, next, {
+            umum: 'Alur surat belum dapat dilepas dari dosir. Silakan coba lagi.',
+            log: 'Error unlinking rangkaian:',
+        });
+    }
+});
+
+router.get('/:id/arsip', async (req: AuthRequest, res: Response) => {
+    try {
+        const data = await dosirTautanService.listArsip(req.params.id as string, resolveRecordUnitScope(req), req.user!);
+        if (!data) {
+            res.status(404).json({ success: false, error: PESAN_DOSIR_TIDAK_ADA });
+            return;
+        }
+        res.json({ success: true, data });
+    } catch (error) {
+        log.error({ err: error }, 'Error fetching dosir arsip links:');
+        res.status(publicErrorStatus(error)).json(publicErrorResponse(error, res.locals?.requestId));
+    }
+});
+
+router.post('/:id/arsip', canWriteMiddleware(), validateBody(tautArsipDosirSchema), async (req: AuthRequest, res: Response, next: NextFunction) => {
+    try {
+        const { arsipId, notes } = req.body;
+        const link = await dosirTautanService.addArsip(
+            req.params.id as string,
+            arsipId,
+            notes,
+            resolveRecordUnitScope(req),
+            req.user!,
+            konteksAudit(req),
+        );
+        // Arsip yang tidak ada dan yang tidak boleh dibaca pemanggil dijawab sama.
+        if (!link) {
+            res.status(404).json({ success: false, error: 'Dosir atau berkas arsip tidak ditemukan.' });
+            return;
+        }
+        res.status(201).json({ success: true, data: link });
+    } catch (error) {
+        jawabGalatTautan(error, res, next, {
+            ganda: 'Berkas arsip ini sudah ada di dosir.',
+            umum: 'Berkas arsip belum dapat ditautkan ke dosir. Silakan coba lagi.',
+            log: 'Error linking arsip:',
+        });
+    }
+});
+
+router.delete('/:id/arsip/:arsipId', canWriteMiddleware(), async (req: AuthRequest, res: Response, next: NextFunction) => {
+    try {
+        const result = await dosirTautanService.removeArsip(
+            req.params.id as string,
+            req.params.arsipId as string,
+            resolveRecordUnitScope(req),
+            req.user!,
+            konteksAudit(req),
+        );
+        if (!result) {
+            res.status(404).json({ success: false, error: 'Berkas arsip tidak ditemukan pada dosir ini.' });
+            return;
+        }
+        res.json({ success: true, message: 'Berkas arsip dilepas dari dosir.' });
+    } catch (error) {
+        jawabGalatTautan(error, res, next, {
+            umum: 'Berkas arsip belum dapat dilepas dari dosir. Silakan coba lagi.',
+            log: 'Error unlinking arsip:',
+        });
     }
 });
 

@@ -22,6 +22,7 @@ export const KOLOM_ARSIP = {
     jenisArsip: 'metadata',
     mediaType: 'metadata',
     sourceSuratId: 'kendali',
+    rangkaianId: 'kendali',
     tahun: 'metadata',
     nomorBerkas: 'metadata',
     kodeKlasifikasi: 'metadata',

@@ -31,6 +31,7 @@ const LAMA = '2025-06-01 00:00:00';
 const KOSONG: Record<KategoriPerluDilengkapi, number> = {
     sm_belum_ditindaklanjuti: 0, disposisi_terbuka: 0, sk_tanpa_nd_penjelas: 0,
     tindak_lanjut_tertahan: 0, siap_diberkaskan: 0, sk_tanpa_asal: 0,
+    berkas_tanpa_arsip: 0, arsip_tanpa_lokasi: 0,
 };
 const id: Record<string, string> = {};
 
@@ -483,5 +484,80 @@ describe('surat hasil impor (diimpor_at, migrasi 0055) diperlakukan sebagai data
         expect(tersamar[0]).toMatchObject({ dataLama: true, surat: null, aksiDiizinkan: [] });
         const json = JSON.stringify(semua);
         for (const bocoran of ['PERIHAL-RAHASIA-IMPOR-64', 'R-64/2024', smImpor]) expect(json).not.toContain(bocoran);
+    });
+});
+
+describe('berkas arsip dari alur surat (berkas_tanpa_arsip dan arsip_tanpa_lokasi)', () => {
+    const ringkas = (nama: NamaPengguna, tampilkanDataLama = false) =>
+        svc.perluDilengkapiService.ringkasan(pengguna[nama], { tampilkanDataLama });
+    // Data uji ini tidak memuat tabel klasifikasi; pemeriksaan rujukannya dilewati hanya untuk baris ini.
+    const tutupR6 = async () => {
+        const { rows: [{ peran }] } = await database.query<{ peran: string }>('SELECT current_user AS peran');
+        await database.exec(`
+            RESET ROLE;
+            SET session_replication_role = replica;
+            UPDATE rangkaian_surat SET status = 'diberkaskan', diberkaskan_at = now(), diberkaskan_by = '${pengguna.tu.id}', klasifikasi_item_id = 1
+                WHERE id = '${id.R6}';
+            SET session_replication_role = origin;
+            SET ROLE "${peran}";`);
+    };
+    const buatArsipR6 = async (kolom = '', nilai = '') => {
+        const hasil = await database.query<{ id: string }>(
+            `INSERT INTO arsip (unit_kerja_id, jenis_arsip, tahun, klasifikasi_keamanan, nomor_berkas, rangkaian_id${kolom})
+             VALUES ('dir_bppt', 'masuk', 2026, 'biasa', 'RS-2026-000006', '${id.R6}'${nilai}) RETURNING id`);
+        return hasil.rows[0].id;
+    };
+
+    it('alur yang ditutup tanpa berkas arsip hanya tampil sebagai data lama dan menawarkan buat_berkas_arsip', async () => {
+        await tutupR6();
+        expect((await ringkas('tu')).perKategori.berkas_tanpa_arsip).toBe(0);
+        expect((await ringkas('tu', true)).perKategori.berkas_tanpa_arsip).toBe(1);
+
+        const bawaan = await daftar('tu', { kategori: 'berkas_tanpa_arsip' });
+        expect(bawaan.data).toEqual([]);
+        const lama = await daftar('tu', { kategori: 'berkas_tanpa_arsip', tampilkanDataLama: true });
+        expect(lama.data).toHaveLength(1);
+        expect(lama.data[0]).toMatchObject({
+            kunci: `berkas_tanpa_arsip:${id.R6}`, kategori: 'berkas_tanpa_arsip', jenis: 'rangkaian', masked: false, dataLama: true,
+            rangkaian: { id: id.R6, kode: 'RS-2026-000006', status: 'diberkaskan' },
+            aksiDiizinkan: ['buat_berkas_arsip'],
+        });
+        // Peran baca-saja melihat barisnya tanpa tombol.
+        const staf = await daftar('staffTu', { kategori: 'berkas_tanpa_arsip', tampilkanDataLama: true });
+        expect(staf.data.map(item => item.aksiDiizinkan)).toEqual([[]]);
+    });
+
+    it('setelah berkas arsipnya ada, alur itu keluar dari berkas_tanpa_arsip dan berkasnya masuk arsip_tanpa_lokasi milik unit pengolah', async () => {
+        await tutupR6();
+        const arsipId = await buatArsipR6();
+        expect((await ringkas('tu', true)).perKategori.berkas_tanpa_arsip).toBe(0);
+
+        // Berkas milik dir_bppt: hanya unit itu yang ditawari melengkapi lokasi.
+        expect((await ringkas('bppt')).perKategori.arsip_tanpa_lokasi).toBe(1);
+        expect((await ringkas('tu')).perKategori.arsip_tanpa_lokasi).toBe(0);
+        expect((await ringkas('ptep')).perKategori.arsip_tanpa_lokasi).toBe(0);
+        const hasil = await daftar('bppt', { kategori: 'arsip_tanpa_lokasi' });
+        expect(hasil.data).toHaveLength(1);
+        expect(hasil.data[0]).toMatchObject({
+            kunci: `arsip_tanpa_lokasi:${arsipId}`, kategori: 'arsip_tanpa_lokasi', masked: false, dataLama: false,
+            arsip: { id: arsipId, nomorBerkas: 'RS-2026-000006' },
+            aksiDiizinkan: ['lengkapi_lokasi'],
+        });
+    });
+
+    it('berkas yang sudah berlokasi (lokasi lama maupun baru) tidak lagi perlu dilengkapi', async () => {
+        await tutupR6();
+        await buatArsipR6(', lokasi_fc', `, '2'`);
+        expect((await ringkas('bppt')).perKategori.arsip_tanpa_lokasi).toBe(0);
+        expect((await daftar('bppt', { kategori: 'arsip_tanpa_lokasi' })).data).toEqual([]);
+    });
+
+    it('berkas berkelas terkendali tidak muncul tanpa izin akses, juga bagi unit pemiliknya', async () => {
+        await tutupR6();
+        await buatArsipR6();
+        await database.exec(`UPDATE arsip SET klasifikasi_keamanan = 'rahasia' WHERE rangkaian_id = '${id.R6}'`);
+        expect((await ringkas('bppt')).perKategori.arsip_tanpa_lokasi).toBe(0);
+        const json = JSON.stringify(await daftar('bppt', { kategori: 'arsip_tanpa_lokasi' }));
+        expect(json).not.toContain('RS-2026-000006');
     });
 });

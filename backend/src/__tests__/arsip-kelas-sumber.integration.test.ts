@@ -331,3 +331,22 @@ describe('PUT /api/arsip/:id menyelaraskan daftar item hasil archive-full', () =
         await request(app).get(`/api/arsip/${id}`).set(sebagai(PENGGUNA.staffSes)).expect(404);
     });
 });
+
+describe('surat anggota alur surat yang masih berjalan diarsipkan bersama alurnya', () => {
+    it('archive-full surat masuk anggota alur aktif → 409 ARSIP_MELALUI_ALUR_SURAT tanpa baris arsip', async () => {
+        const response = await request(app).post(`/api/surat-masuk/${SURAT_FIXTURE.smBiasa}/archive-full`)
+            .set(sebagai(PENGGUNA.tu)).send(registrasi()).expect(409);
+        expect(response.body).toMatchObject({ code: 'ARSIP_MELALUI_ALUR_SURAT', message: expect.stringContaining('RS-2026-000001') });
+        expect(await arsipDari(SURAT_FIXTURE.smBiasa)).toEqual([]);
+        const sm = (await database.query<any>(`SELECT is_archived FROM surat_masuk WHERE id = '${SURAT_FIXTURE.smBiasa}'`)).rows[0];
+        expect(sm.is_archived).toBe(false);
+    });
+
+    it('archive-full surat keluar yang sudah disetujui tetapi alurnya masih aktif → 409 yang sama', async () => {
+        await database.exec(`UPDATE surat_keluar SET approval_status = 'approved' WHERE id = '${SURAT_FIXTURE.skBpptBiasa}'`);
+        const response = await request(app).post(`/api/surat-keluar/${SURAT_FIXTURE.skBpptBiasa}/archive-full`)
+            .set(sebagai(PENGGUNA.bppt)).send(registrasi()).expect(409);
+        expect(response.body.code).toBe('ARSIP_MELALUI_ALUR_SURAT');
+        expect(await arsipDari(SURAT_FIXTURE.skBpptBiasa)).toEqual([]);
+    });
+});

@@ -10,12 +10,12 @@ describe('dokumentasi Integrasi Surat P5', () => {
         const panduan = read('PANDUAN_PENGGUNAAN_SIMSA.md');
         for (const text of [
             '### 5.4 Rangkaian Surat & Lacak Surat',
-            '### 5.5 Berkas Rangkaian, Koreksi Berkas & Data Lama',
-            'Berkaskan ke Direktorat (Unit Pengolah)',
+            '### 5.5 Berkas Alur Surat, Koreksi Berkas & Data Lama',
+            'Arsipkan Berkas',
             'Koreksi Berkas',
             'super_admin lain',
             'Tutup massal data lama',
-            'Berkas Rangkaian adalah berkas naskah',
+            'Berkas Alur Surat adalah berkas naskah',
             'Dosir adalah map kasus',
             'Bukti penutupan berkas',
             'lewat batas waktu',

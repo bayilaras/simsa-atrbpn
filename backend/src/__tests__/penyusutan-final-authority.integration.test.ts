@@ -7,7 +7,7 @@ import { pgcrypto } from '@electric-sql/pglite/contrib/pgcrypto';
 import { drizzle } from 'drizzle-orm/pglite';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as schema from '../db/schema';
-import { enterTestMigratorRole } from './helpers/database-role-fixture';
+import { enterTestMigratorRole, tambahKolomArsip0060 } from './helpers/database-role-fixture';
 import { hashEvidenceSnapshot } from '../utils/evidence-hash';
 
 const holder = vi.hoisted(() => ({ db: null as any }));
@@ -34,6 +34,7 @@ beforeAll(async () => {
     for (const file of readdirSync(dir).filter(file => /^\d{4}.*\.sql$/.test(file) && Number(file.slice(0, 4)) <= 35 && !file.startsWith('0034_')).sort()) {
         for (const sql of readFileSync(`${dir}/${file}`, 'utf8').split('--> statement-breakpoint').filter(sql => sql.trim())) await database.exec(sql);
     }
+    await tambahKolomArsip0060(database);
     holder.db = drizzle(database, { schema });
     ({ penyusutanService: service } = await import('../services/penyusutan.service'));
     ({ fileAttachmentService: files } = await import('../services/file-attachment.service'));
