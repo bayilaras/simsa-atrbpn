@@ -88,7 +88,7 @@ export function LacakKelompokCard({ kelompok, terbuka = false, onToggle, childre
                     </ol>
                 )}
                 {pratinjauTerpotong && sisa > 0 && (
-                    <p className="text-xs text-muted-foreground">+{sisa} surat lain dalam rangkaian ini</p>
+                    <p className="text-xs text-muted-foreground">+{sisa} surat lain dalam alur surat ini</p>
                 )}
                 {terbuka && children}
             </CardContent>

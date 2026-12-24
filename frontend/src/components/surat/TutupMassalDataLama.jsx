@@ -96,8 +96,8 @@ export default function TutupMassalDataLama({ onSelesai } = {}) {
         <section aria-labelledby="tutup-massal-judul" className="space-y-3 rounded-md border p-3">
             <h2 id="tutup-massal-judul" className="text-sm font-semibold">Tutup massal data lama</h2>
             <p className="text-xs text-muted-foreground">
-                Memberkaskan rangkaian data lama berstatus selesai. Unit pengolah memakai nilai tercatat atau unit pencatat;
-                klasifikasi memakai klasifikasi berkas/induk atau pilihan di bawah. Maksimal 500 rangkaian per penerapan.
+                Memberkaskan alur surat data lama berstatus selesai. Unit pengolah memakai nilai tercatat atau unit pencatat;
+                klasifikasi memakai klasifikasi berkas/induk atau pilihan di bawah. Maksimal 500 alur surat per penerapan.
             </p>
             <div className="space-y-1.5">
                 <Label htmlFor="tutup-massal-tahun">Tahun</Label>
@@ -113,7 +113,7 @@ export default function TutupMassalDataLama({ onSelesai } = {}) {
                     {ringkasan.perTahun.map(row => <option key={row.tahun} value={row.tahun}>{row.tahun} ({row.jumlah})</option>)}
                 </select>
             </div>
-            <KlasifikasiPicker id="tutup-massal-klasifikasi" label="Klasifikasi untuk rangkaian tanpa klasifikasi" value={klasifikasi.kode}
+            <KlasifikasiPicker id="tutup-massal-klasifikasi" label="Klasifikasi untuk alur surat tanpa klasifikasi" value={klasifikasi.kode}
                 disabled={busy}
                 onChange={(kode, item) => { setKlasifikasi({ id: item?.id ?? null, kode: kode || '' }); resetPratinjau() }} />
             <Button type="button" variant="outline" disabled={busy} onClick={jalankanPratinjau}>
@@ -123,7 +123,7 @@ export default function TutupMassalDataLama({ onSelesai } = {}) {
             {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
             {pratinjau && !hasil && (
                 <div className="space-y-2 text-sm">
-                    <p>{pratinjau.jumlah} rangkaian siap diberkaskan; {pratinjau.tanpaKlasifikasi} dilewati karena belum berklasifikasi.</p>
+                    <p>{pratinjau.jumlah} alur surat siap diberkaskan; {pratinjau.tanpaKlasifikasi} dilewati karena belum berklasifikasi.</p>
                     {pratinjau.terpotong && <p>Hasil lebih dari 500; ulangi setelah penerapan ini.</p>}
                     <label className="flex items-center gap-2">
                         <input type="checkbox" className="h-4 w-4 rounded border-input accent-primary" checked={paham} onChange={event => setPaham(event.target.checked)} />
@@ -135,7 +135,7 @@ export default function TutupMassalDataLama({ onSelesai } = {}) {
                     </Button>
                 </div>
             )}
-            {hasil && <p className="text-sm">{hasil.diterapkan} rangkaian diberkaskan.</p>}
+            {hasil && <p className="text-sm">{hasil.diterapkan} alur surat diberkaskan.</p>}
         </section>
     )
 }

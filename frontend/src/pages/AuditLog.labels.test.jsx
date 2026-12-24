@@ -35,7 +35,7 @@ it('menampilkan label Indonesia untuk kode aksi dan entitas audit P3', async () 
         expect(await screen.findByText(label), action).toBeInTheDocument()
         expect(screen.queryByText(action)).toBeNull()
     }
-    expect(screen.getAllByText('Relasi Rangkaian')).toHaveLength(2)
+    expect(screen.getAllByText('Relasi Alur Surat')).toHaveLength(2)
     expect(screen.getAllByText('Disposisi')).toHaveLength(4)
     expect(screen.queryByText('rangkaian_relasi')).toBeNull()
     expect(screen.queryByText('surat_distribution')).toBeNull()

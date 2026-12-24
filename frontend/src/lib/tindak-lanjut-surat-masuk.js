@@ -40,3 +40,14 @@ export function labelUmurSuratMasuk(surat, hariIni) {
     if (umur === null) return null
     return umur === 0 ? 'Baru hari ini' : `Sudah ${umur} hari`
 }
+
+export const LABEL_SELESAI_TANPA_BALASAN = 'Selesai (Tanpa Balasan)'
+
+/**
+ * Label keadaan 'sudah': surat yang ditandai selesai lewat alur surat tanpa
+ * surat balasan memakai "Selesai (Tanpa Balasan)" (penanda `selesaiTanpaBalasan`
+ * dari server); selebihnya tetap `bawaan` ("Sudah Dibalas").
+ */
+export function labelSuratSelesai(surat, bawaan = 'Sudah Dibalas') {
+    return surat?.selesaiTanpaBalasan === true ? LABEL_SELESAI_TANPA_BALASAN : bawaan
+}

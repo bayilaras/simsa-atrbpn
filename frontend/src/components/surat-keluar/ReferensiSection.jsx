@@ -27,7 +27,7 @@ export function ReferensiSection({
                 <Sparkles className="h-5 w-5 text-emerald-600 dark:text-emerald-400 shrink-0" aria-hidden="true" />
                 <div className="space-y-1">
                     <Badge variant="outline" className="border-emerald-300 dark:border-emerald-500/40 text-emerald-700 dark:text-emerald-300">Inisiatif</Badge>
-                    <p className="text-sm font-medium">Inisiatif: memulai rangkaian baru</p>
+                    <p className="text-sm font-medium">Inisiatif: memulai alur surat baru</p>
                     <p className="text-xs text-muted-foreground">Surat ini tidak merujuk surat lain. Surat terkait dapat ditautkan kemudian.</p>
                 </div>
             </div>

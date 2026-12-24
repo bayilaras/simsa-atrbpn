@@ -145,9 +145,9 @@ it('menampilkan TindakLanjutMenu di blok aksi desktop dan mobile untuk peserta n
     expect(screen.queryAllByRole('button', { name: /^arsipkan$/i })).toHaveLength(0)
 })
 
-// Task 25: item "Tautkan ke Rangkaian" di menu Tindak Lanjut membuka TautkanDialog
+// Task 25: item "Tautkan ke Alur Surat" di menu Tindak Lanjut membuka TautkanDialog
 // untuk surat keluar ini (sebelumnya onTautkan tidak diteruskan sehingga item tersembunyi).
-it('Tautkan ke Rangkaian membuka dialog tautan untuk surat keluar', async () => {
+it('Tautkan ke Alur Surat membuka dialog tautan untuk surat keluar', async () => {
     mocks.getById.mockResolvedValue({
         id: 'surat-id', nomorSurat: 'SK-T/2026', perihal: 'ND untuk ditautkan', unitKerjaId: 'dir_bppt',
         aksesMelalui: 'owner', approvalStatus: 'approved', aksiDiizinkan: ['tautkan'], isArchived: false,
@@ -156,9 +156,9 @@ it('Tautkan ke Rangkaian membuka dialog tautan untuk surat keluar', async () => 
     await screen.findByText('ND untuk ditautkan')
     const [tombolMenu] = screen.getAllByRole('button', { name: /Tindak Lanjut/ })
     fireEvent.keyDown(tombolMenu, { key: 'Enter' })
-    fireEvent.click(await screen.findByRole('menuitem', { name: 'Tautkan ke Rangkaian' }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Tautkan ke Alur Surat' }))
     const dialog = await screen.findByRole('dialog')
-    expect(within(dialog).getByRole('heading', { name: 'Tautkan ke Rangkaian' })).toBeInTheDocument()
+    expect(within(dialog).getByRole('heading', { name: 'Tautkan ke Alur Surat' })).toBeInTheDocument()
     expect(within(dialog).getByRole('button', { name: 'Tautkan' })).toBeDisabled()
 })
 
@@ -184,7 +184,12 @@ it('offers submission on behalf of a creator who no longer serves, with a one-li
     render(<MemoryRouter initialEntries={['/surat/keluar/surat-id']}><Routes><Route path="/surat/keluar/:id" element={<SuratKeluarDetail />} /></Routes></MemoryRouter>)
     expect(await screen.findByText('Pembuat surat (Admin Lama) sudah tidak aktif atau tidak lagi bertugas di unit ini. Anda mengajukan atas nama pembuat.')).toBeInTheDocument()
     await waitFor(() => expect(mocks.getEligibleApprovers).toHaveBeenCalledWith('surat-id'))
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Ajukan Persetujuan' })).toBeEnabled())
+    // Tombol yang sama tampil di kepala halaman dan sebagai tindakan berikutnya pada kartu tahap.
+    await waitFor(() => {
+        const tombol = screen.getAllByRole('button', { name: 'Ajukan Persetujuan' })
+        expect(tombol.length).toBeGreaterThan(0)
+        for (const item of tombol) expect(item).toBeEnabled()
+    })
 })
 
 it('does not offer submission to another administrator while the creator still serves', async () => {

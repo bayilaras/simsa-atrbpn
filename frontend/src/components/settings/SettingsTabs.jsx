@@ -246,7 +246,7 @@ export function UnitKerjaTabContent({
                                     <div>
                                         <p className="font-medium text-foreground">Unit Pengawas (pencatat terpusat)</p>
                                         <p className="text-sm text-muted-foreground">
-                                            Admin unit ini dapat membaca rangkaian surat Ditjen, Sesditjen, dan seluruh direktorat
+                                            Admin unit ini dapat membaca alur surat Ditjen, Sesditjen, dan seluruh direktorat
                                             (node terkendali tetap disamarkan tanpa izin akses). Perubahan dicatat di audit log.
                                         </p>
                                     </div>

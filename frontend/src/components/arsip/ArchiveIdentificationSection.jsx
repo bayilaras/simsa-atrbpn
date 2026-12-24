@@ -199,7 +199,7 @@ export function ArchiveIdentificationSection({
                     <div className="flex items-start gap-3">
                         <Calendar className="h-5 w-5 text-amber-700 dark:text-amber-300 mt-0.5" />
                         <div>
-                            <p className="font-semibold text-sm text-amber-900 dark:text-amber-200">Pemicu retensi dicatat setelah arsip dibuat</p>
+                            <p className="font-semibold text-sm text-amber-900 dark:text-amber-200">Tanggal mulai hitung retensi dicatat setelah arsip dibuat</p>
                             <p className="text-xs text-amber-800/80 dark:text-amber-200/80">
                                 Registrasi ini tidak menetapkan pemicu atau hasil akhir secara manual. Setelah arsip tersimpan, catat peristiwa beserta bukti dan minta petugas berbeda memverifikasinya melalui Tata Kelola Retensi.
                             </p>

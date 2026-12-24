@@ -41,7 +41,7 @@ const LANGKAH_ADMIN = [
     {
         nomor: '4',
         judul: 'Lacak & Arsip',
-        ringkas: 'Cari nomor surat, lihat rangkaian tindak lanjut, atau temukan lokasi ordner fisik.',
+        ringkas: 'Cari nomor surat, lihat alur tindak lanjut, atau temukan lokasi ordner fisik.',
         tujuan: '/surat/lacak',
         aksi: 'Lacak surat',
         icon: Search,

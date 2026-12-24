@@ -34,6 +34,9 @@ function show({ route = '/', expanded = true } = {}) {
 }
 beforeEach(() => {
     window.localStorage.clear()
+    // Uji di berkas ini memeriksa menu lengkap: pengguna dianggap sudah memilih "semua menu".
+    // Bawaan Mode Ringkas untuk Admin Unit diuji tersendiri dengan penyimpanan kosong.
+    window.localStorage.setItem('simsa_sidebar_mode_ringkas', '0')
     state.role = 'super_admin'
     perlu.total = 0
     perlu.opsi.length = 0
@@ -162,12 +165,12 @@ describe('sidebar task groups', () => {
             unmount()
         }
     })
-    it('menampilkan badge Perlu Dilengkapi pada Lacak Surat hanya untuk admin, tanpa mengubah tujuan tautan', () => {
+    it('menampilkan badge Perlu Dilengkapi pada Lacak Surat hanya untuk admin dan menaut langsung ke daftarnya', () => {
         state.role = 'admin_unit'
         perlu.total = 12
         const pertama = show({ route: '/surat/lacak' })
         const link = screen.getByRole('link', { name: 'Lacak Surat (12 perlu dilengkapi)' })
-        expect(link).toHaveAttribute('href', '/surat/lacak')
+        expect(link).toHaveAttribute('href', '/surat/lacak?tab=perlu-dilengkapi')
         expect(link).toHaveAttribute('aria-current', 'page')
         expect(within(link).getByText('12')).toHaveAttribute('aria-hidden', 'true')
         expect(perlu.opsi.at(-1)).toEqual({ enabled: true })
@@ -236,5 +239,40 @@ describe('sidebar task groups', () => {
         state.role = 'staff'
         show({ route: '/' })
         expect(screen.queryByRole('button', { name: /Mode ringkas|Tampilkan semua menu/ })).toBeNull()
+    })
+
+    it('Admin Unit yang belum pernah memilih mulai dari Mode Ringkas, dengan Menu Kearsipan Lanjutan yang dapat dibuka', () => {
+        window.localStorage.clear()
+        state.role = 'admin_unit'
+        perlu.total = 2
+        const pertama = show({ route: '/' })
+
+        const bukaSemua = screen.getByRole('button', { name: 'Tampilkan semua menu' })
+        expect(bukaSemua).toHaveAttribute('aria-pressed', 'true')
+        expect(screen.getByRole('link', { name: 'Surat Masuk', exact: true })).toBeVisible()
+        expect(screen.queryByRole('button', { name: 'Siklus Hidup Arsip', exact: true })).toBeNull()
+        // Lencana Lacak Surat langsung membuka daftar yang perlu dilengkapi.
+        expect(screen.getByRole('link', { name: 'Lacak Surat (2 perlu dilengkapi)' })).toHaveAttribute('href', '/surat/lacak?tab=perlu-dilengkapi')
+
+        // Menu kearsipan yang jarang dipakai tetap satu klik jauhnya.
+        expect(screen.queryByRole('link', { name: 'Map Perkara (Dosir)', exact: true })).toBeNull()
+        fireEvent.click(screen.getByRole('button', { name: 'Menu Kearsipan Lanjutan' }))
+        expect(screen.getByRole('link', { name: 'Map Perkara (Dosir)', exact: true })).toHaveAttribute('href', '/dosir')
+        expect(screen.getByRole('link', { name: 'Lokasi Simpan', exact: true })).toHaveAttribute('href', '/storage-locations')
+
+        // Pilihan "semua menu" disimpan dan dihormati pada kunjungan berikutnya.
+        fireEvent.click(bukaSemua)
+        expect(screen.getByRole('button', { name: 'Mode ringkas (4 menu)' })).toHaveAttribute('aria-pressed', 'false')
+        expect(screen.getByRole('button', { name: 'Siklus Hidup Arsip', exact: true })).toBeInTheDocument()
+        pertama.unmount()
+        const kedua = show({ route: '/' })
+        expect(screen.getByRole('button', { name: 'Mode ringkas (4 menu)' })).toHaveAttribute('aria-pressed', 'false')
+        kedua.unmount()
+
+        // Tanpa lencana, tautan Lacak Surat tetap ke halaman pencarian.
+        window.localStorage.clear()
+        perlu.total = 0
+        show({ route: '/' })
+        expect(screen.getByRole('link', { name: 'Lacak Surat', exact: true })).toHaveAttribute('href', '/surat/lacak')
     })
 })

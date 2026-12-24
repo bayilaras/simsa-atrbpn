@@ -7,7 +7,8 @@ import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
 import { TindakLanjutMenu } from '@/components/surat/TindakLanjutMenu';
 import { useNamaUnitKerja } from '@/hooks/use-nama-unit-kerja';
-import { keadaanTindakLanjut, labelUmurSuratMasuk } from '@/lib/tindak-lanjut-surat-masuk';
+import { keadaanTindakLanjut, labelSuratSelesai, labelUmurSuratMasuk } from '@/lib/tindak-lanjut-surat-masuk';
+import { CatatanArsipAlur } from '@/components/surat/TahapAlurSurat';
 
 // Tampilan kotak status menurut keadaan tindak lanjut: merah, kuning, hijau.
 const TAMPILAN_TINDAK_LANJUT = {
@@ -76,8 +77,8 @@ export function StatusSidebar({ surat, onEdit, onDistribute, onArchive, onTerima
                             <IkonTindakLanjut className={`h-4 w-4 ${tampilan.warnaIkon}`} />
                         </div>
                         <div>
-                            <p className={`font-medium text-sm ${tampilan.teks}`}>{tampilan.label}</p>
-                            <p className="text-xs text-muted-foreground">{tampilan.keterangan}</p>
+                            <p className={`font-medium text-sm ${tampilan.teks}`}>{keadaan === 'sudah' ? labelSuratSelesai(surat, tampilan.label) : tampilan.label}</p>
+                            <p className="text-xs text-muted-foreground">{keadaan === 'sudah' && surat.selesaiTanpaBalasan === true ? 'Ditandai selesai tanpa surat balasan' : tampilan.keterangan}</p>
                             {umur && <p data-umur-surat className="text-xs text-muted-foreground">{umur}</p>}
                         </div>
                     </div>
@@ -106,6 +107,8 @@ export function StatusSidebar({ surat, onEdit, onDistribute, onArchive, onTerima
                             <p className="text-xs text-muted-foreground">Status arsip</p>
                         </div>
                     </div>
+
+                    <CatatanArsipAlur surat={surat} />
 
                     {milik && surat.isArchived && surat.arsipId && (
                         <Button variant="outline" className="w-full" size="sm" asChild>

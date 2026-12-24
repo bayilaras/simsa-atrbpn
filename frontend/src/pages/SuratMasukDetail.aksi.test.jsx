@@ -95,17 +95,17 @@ it('Penyelesaian atas disposisi yang sudah selesai tidak membuka dialog dan memb
     expect(screen.queryByRole('dialog')).toBeNull()
 })
 
-// Task 25: onTautkan diteruskan ke DetailHeader sehingga item "Tautkan ke Rangkaian"
+// Task 25: onTautkan diteruskan ke DetailHeader sehingga item "Tautkan ke Alur Surat"
 // tampil (bila server mengizinkan) dan membuka TautkanDialog.
-it('Tautkan ke Rangkaian membuka dialog tautan untuk surat masuk', async () => {
+it('Tautkan ke Alur Surat membuka dialog tautan untuk surat masuk', async () => {
     mocks.getById.mockResolvedValue({ ...surat, aksiDiizinkan: ['tautkan'] })
     renderDetail()
     await screen.findByRole('heading', { name: 'Detail Surat Masuk' })
     const [tombolMenu] = screen.getAllByRole('button', { name: /Tindak Lanjut/ })
     fireEvent.keyDown(tombolMenu, { key: 'Enter' })
-    fireEvent.click(await screen.findByRole('menuitem', { name: 'Tautkan ke Rangkaian' }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Tautkan ke Alur Surat' }))
     const dialog = await screen.findByRole('dialog')
-    expect(within(dialog).getByRole('heading', { name: 'Tautkan ke Rangkaian' })).toBeInTheDocument()
+    expect(within(dialog).getByRole('heading', { name: 'Tautkan ke Alur Surat' })).toBeInTheDocument()
     expect(within(dialog).getByRole('button', { name: 'Tautkan' })).toBeDisabled()
 })
 

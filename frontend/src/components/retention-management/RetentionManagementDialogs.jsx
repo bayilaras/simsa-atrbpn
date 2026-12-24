@@ -174,7 +174,7 @@ export function RetentionReportPreviewDialog({
                                             <TableHead className="text-foreground font-bold border-r">Nomor Berkas</TableHead>
                                             <TableHead className="text-foreground font-bold border-r">Kode</TableHead>
                                             <TableHead className="text-foreground font-bold border-r">Uraian</TableHead>
-                                            <TableHead className="text-foreground font-bold border-r">Pemicu Retensi</TableHead>
+                                            <TableHead className="text-foreground font-bold border-r">Tanggal Mulai Hitung Retensi</TableHead>
                                             <TableHead className="text-foreground font-bold border-r">Referensi JRA</TableHead>
                                             <TableHead className="text-foreground font-bold">Hasil Akhir</TableHead>
                                         </TableRow>
@@ -186,7 +186,7 @@ export function RetentionReportPreviewDialog({
                                                 <TableCell data-label="Nomor Berkas" className="border-r py-2">{a.nomorBerkas}</TableCell>
                                                 <TableCell data-label="Kode" className="border-r py-2">{a.kodeKlasifikasi}</TableCell>
                                                 <TableCell data-label="Uraian" className="border-r py-2 max-w-xs truncate">{a.uraian}</TableCell>
-                                                <TableCell data-label="Pemicu Retensi" className="border-r py-2">{a.retentionTriggerLabel}<br />{a.retentionTriggerDate}</TableCell>
+                                                <TableCell data-label="Tanggal Mulai Hitung Retensi" className="border-r py-2">{a.retentionTriggerLabel}<br />{a.retentionTriggerDate}</TableCell>
                                                 <TableCell data-label="Referensi JRA" className="border-r py-2">{a.jraVersion}<br />{a.jraReference}</TableCell>
                                                 <TableCell data-label="Hasil Akhir" className="py-2">{a.hasilAkhir}</TableCell>
                                             </TableRow>

@@ -10,6 +10,7 @@ describe('lib Perlu Dilengkapi (D7)', () => {
         expect(KATEGORI_PERLU_DILENGKAPI).toEqual([
             'sm_belum_ditindaklanjuti', 'disposisi_terbuka', 'sk_tanpa_nd_penjelas',
             'tindak_lanjut_tertahan', 'siap_diberkaskan', 'sk_tanpa_asal',
+            'berkas_tanpa_arsip', 'arsip_tanpa_lokasi',
         ])
         for (const kategori of KATEGORI_PERLU_DILENGKAPI) expect(LABEL_KATEGORI_PERLU_DILENGKAPI[kategori]).toMatch(/\S/)
         expect(LABEL_STATUS_DISPOSISI).toMatchObject({ sent: 'Terkirim', received: 'Diterima' })

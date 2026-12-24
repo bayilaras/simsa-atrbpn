@@ -48,7 +48,7 @@ export function buildDisposalPrintHtml(reportData) {
                             <th>Jumlah</th>
                             <th>Retensi Aktif</th>
                             <th>Retensi Inaktif</th>
-                            <th>Pemicu Retensi</th>
+                            <th>Tanggal Mulai Hitung Retensi</th>
                             <th>Bukti Pemicu</th>
                             <th>Versi/Referensi JRA</th>
                             <th>Hasil Akhir</th>

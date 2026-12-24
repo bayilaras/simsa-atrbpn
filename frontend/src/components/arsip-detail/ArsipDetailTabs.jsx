@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom'
 import {
-    BookOpen, Calendar, ChevronRight, Clock, ExternalLink, FileText, FolderOpen,
+    BookOpen, Calendar, ChevronRight, Clock, ExternalLink, FileText, FolderOpen, GitBranch,
     Hash, History, Info, Layers, Loader2, MapPin, RefreshCw, Shield, Tag, User,
 } from 'lucide-react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -60,7 +60,12 @@ export function ArsipDetailTabs({
                 <TabsTrigger value="keamanan" className="gap-1.5 data-[state=active]:bg-card data-[state=active]:shadow-sm rounded-lg px-3 py-2 text-xs sm:text-sm">
                     <Shield className="h-4 w-4" /> Keamanan
                 </TabsTrigger>
-                {!bukanSurat && (
+                {arsip.rangkaianId && (
+                    <TabsTrigger value="alur" className="gap-1.5 data-[state=active]:bg-card data-[state=active]:shadow-sm rounded-lg px-3 py-2 text-xs sm:text-sm">
+                        <GitBranch className="h-4 w-4" /> Alur Surat
+                    </TabsTrigger>
+                )}
+                {!bukanSurat && !arsip.rangkaianId && (
                     <TabsTrigger value="surat" className="gap-1.5 data-[state=active]:bg-card data-[state=active]:shadow-sm rounded-lg px-3 py-2 text-xs sm:text-sm">
                         <BookOpen className="h-4 w-4" /> Surat Asli
                     </TabsTrigger>
@@ -229,7 +234,7 @@ export function ArsipDetailTabs({
                         </div>
                         {keteranganRetensi === PESAN_MENUNGGU_PEMICU_RETENSI && (
                             <p className="mt-3 text-xs text-muted-foreground">
-                                Hasil akhir, tanggal kedaluwarsa, dan kemajuan retensi baru dihitung setelah pemicu retensi dicatat dan diverifikasi petugas berbeda melalui Tata Kelola Retensi.
+                                Hasil akhir, tanggal kedaluwarsa, dan kemajuan retensi baru dihitung setelah tanggal mulai hitung retensi dicatat dan diverifikasi petugas berbeda melalui Tata Kelola Retensi.
                             </p>
                         )}
 
@@ -247,7 +252,7 @@ export function ArsipDetailTabs({
                                         </div>
                                         <Progress value={kemajuan.persen} aria-label="Kemajuan masa aktif" className="h-2.5" />
                                         <p className="mt-1.5 text-xs text-muted-foreground">
-                                            Dihitung sejak tanggal pemicu retensi {formatDate(kemajuan.tanggalPemicu)}.
+                                            Dihitung sejak tanggal mulai hitung retensi {formatDate(kemajuan.tanggalPemicu)}.
                                         </p>
                                     </div>
                                     {daysUntilExpiry !== null && (
@@ -400,6 +405,52 @@ export function ArsipDetailTabs({
                     </CardContent>
                 </Card>
             </TabsContent>
+
+            {arsip.rangkaianId && (
+                <TabsContent value="alur" className="mt-4">
+                    <Card>
+                        <CardHeader className="pb-3">
+                            <CardTitle className="text-base flex items-center gap-2">
+                                <div className="p-1.5 rounded-lg bg-purple-100 dark:bg-purple-500/15">
+                                    <GitBranch className="h-4 w-4 text-purple-600 dark:text-purple-400" aria-hidden="true" />
+                                </div>
+                                Alur Surat
+                            </CardTitle>
+                        </CardHeader>
+                        <CardContent className="space-y-4">
+                            <p className="text-sm">
+                                Berkas ini dibuat dari alur surat <span className="font-mono">{arsip.nomorSuratOriginal || '-'}</span>.
+                                Setiap surat di dalam alur itu menjadi satu butir berkas.
+                            </p>
+                            <ol aria-label="Surat dalam berkas" className="space-y-2">
+                                {(arsip.items || []).filter(item => item.sourceSuratMasukId || item.sourceSuratKeluarId).map((item, idx) => {
+                                    const masuk = Boolean(item.sourceSuratMasukId)
+                                    return (
+                                        <li key={item.id || idx} className="flex flex-col gap-1 rounded-md border p-3 text-sm sm:flex-row sm:items-center sm:justify-between">
+                                            <span className="min-w-0 break-words">
+                                                <span className="mr-2 text-xs text-muted-foreground">{item.nomorItem || idx + 1}.</span>
+                                                {item.uraianItem || "-"}
+                                            </span>
+                                            <Link
+                                                className="shrink-0 font-medium text-primary underline underline-offset-2"
+                                                to={masuk ? `/surat/masuk/${item.sourceSuratMasukId}` : `/surat/keluar/${item.sourceSuratKeluarId}`}
+                                            >
+                                                Buka {masuk ? 'surat masuk' : 'surat keluar'}
+                                            </Link>
+                                        </li>
+                                    )
+                                })}
+                            </ol>
+                            <Button asChild variant="outline" className="gap-2 w-full sm:w-auto">
+                                <Link to={`/surat/lacak?rangkaian=${encodeURIComponent(arsip.rangkaianId)}`}>
+                                    <ExternalLink className="h-4 w-4" aria-hidden="true" />
+                                    Buka Alur Surat
+                                </Link>
+                            </Button>
+                        </CardContent>
+                    </Card>
+                </TabsContent>
+            )}
         </Tabs>
     )
 }

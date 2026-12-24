@@ -95,7 +95,7 @@ export function RetentionSummaryCards({ summary }) {
                     <AlertTriangle aria-hidden="true" className="h-4 w-4 text-amber-600" />
                     <AlertTitle>Kontrol retensi aman</AlertTitle>
                     <AlertDescription>
-                        {summary?.summary?.missingTrigger || 0} arsip belum memiliki pemicu retensi dan {summary?.summary?.held || 0} arsip sedang legal hold. Keduanya dikeluarkan dari kandidat penyusutan.
+                        {summary?.summary?.missingTrigger || 0} arsip belum memiliki tanggal mulai hitung retensi dan {summary?.summary?.held || 0} arsip sedang legal hold. Keduanya dikeluarkan dari kandidat penyusutan.
                     </AlertDescription>
                 </Alert>
             )}

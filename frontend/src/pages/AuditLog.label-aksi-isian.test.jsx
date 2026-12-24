@@ -57,7 +57,7 @@ it('penyaring Aksi menawarkan setiap aksi yang ditulis backend, berlabel Indones
     }
     expect(new Set(pilihan.map(opsi => opsi.textContent)).size).toBe(pilihan.length)
     for (const [kode, label] of [
-        ['appraisal_approve', 'Menyetujui Penilaian Arsip'], ['retention_event_verify', 'Memverifikasi Pemicu Retensi'],
+        ['appraisal_approve', 'Menyetujui Penilaian Arsip'], ['retention_event_verify', 'Memverifikasi Tanggal Mulai Hitung Retensi'],
         ['transfer_handover', 'Menyerahkan Arsip Permanen'], ['restore', 'Memulihkan'], ['hold', 'Menerapkan Legal Hold'],
     ]) {
         expect(pilihan.find(opsi => opsi.value === kode), kode).toHaveTextContent(label)

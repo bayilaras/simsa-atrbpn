@@ -47,7 +47,7 @@ import { kunciSifatSuratMasuk, labelSifatSuratMasuk } from '@/lib/sifat-surat-ma
 import { JENIS_NASKAH_DINAS } from '@/lib/jenis-naskah';
 import { PILIHAN_URUTAN_SURAT_MASUK } from '@/lib/urutan-daftar-surat';
 import { formatTanggalSingkat } from '@/lib/format-tanggal';
-import { keadaanTindakLanjut, labelUmurSuratMasuk } from '@/lib/tindak-lanjut-surat-masuk';
+import { keadaanTindakLanjut, labelSuratSelesai, labelUmurSuratMasuk } from '@/lib/tindak-lanjut-surat-masuk';
 
 const currentYear = new Date().getFullYear();
 const YEAR_OPTIONS = Array.from({ length: 10 }, (_, i) => currentYear - i);
@@ -123,7 +123,7 @@ export const BarisSuratMasuk = memo(function BarisSuratMasuk({ row, nomor, isAdm
             <TableCell data-label="Status">
                 <div className="flex flex-wrap justify-end gap-1.5 sm:justify-start">
                     <Badge variant={TINDAK_LANJUT[keadaan].variant} className={TINDAK_LANJUT[keadaan].className}>
-                        {TINDAK_LANJUT[keadaan].label}
+                        {keadaan === 'sudah' ? labelSuratSelesai(row, TINDAK_LANJUT[keadaan].label) : TINDAK_LANJUT[keadaan].label}
                     </Badge>
                     {row.isArchived && (
                         <Badge variant="info">

@@ -1,9 +1,17 @@
 import rangkaianService from '@/services/rangkaian.service'
-import { PERLU_DILENGKAPI_EVENT, PERLU_DILENGKAPI_REFRESH_MS } from '@/lib/perlu-dilengkapi'
+import { useEffect, useState } from 'react'
+import {
+    PERLU_DILENGKAPI_EVENT, PERLU_DILENGKAPI_REFRESH_MS, PERLU_DILENGKAPI_TOTAL_EVENT,
+    catatTotalPerluDilengkapi, totalPerluDilengkapiTerakhir,
+} from '@/lib/perlu-dilengkapi'
 import { useVisibilityPolledResource } from './use-visibility-polled-resource'
 
 const muatRingkasan = ({ signal }) => rangkaianService.ringkasanPerluDilengkapi({}, { signal })
-const bacaTotal = (ringkasan) => Number(ringkasan?.total) || 0
+const bacaTotal = (ringkasan) => {
+    const total = Number(ringkasan?.total) || 0
+    catatTotalPerluDilengkapi(total)
+    return total
+}
 const bacaPeristiwa = (event) => {
     const nilai = Number(event.detail?.total)
     return Number.isFinite(nilai) ? nilai : undefined
@@ -27,4 +35,21 @@ export function usePerluDilengkapiCount({ enabled = true, refreshMs = PERLU_DILE
     })
 
     return { total }
+}
+
+/**
+ * Total "Perlu Dilengkapi" yang sudah diketahui badge sidebar atau tab-nya, tanpa
+ * permintaan sendiri. null selama belum ada yang memuatnya (mis. peran baca-saja).
+ */
+export function useTotalPerluDilengkapiTersiar() {
+    const [total, setTotal] = useState(totalPerluDilengkapiTerakhir)
+    useEffect(() => {
+        const terima = (event) => {
+            const nilai = Number(event.detail?.total)
+            if (Number.isFinite(nilai)) setTotal(nilai)
+        }
+        window.addEventListener(PERLU_DILENGKAPI_TOTAL_EVENT, terima)
+        return () => window.removeEventListener(PERLU_DILENGKAPI_TOTAL_EVENT, terima)
+    }, [])
+    return total
 }

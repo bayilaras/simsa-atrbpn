@@ -49,7 +49,7 @@ export function IdentitasSuratKeluarSection({
                         icon={Reply}
                         title={mode === 'inisiatif' ? 'Asal Naskah' : 'Nomor Referensi'}
                         description={mode === 'inisiatif'
-                            ? 'Surat inisiatif memulai rangkaian baru'
+                            ? 'Surat inisiatif memulai alur surat baru'
                             : 'Kaitkan dengan surat masuk atau surat keluar yang ditindaklanjuti (opsional)'}
                     />
                     <ReferensiSection

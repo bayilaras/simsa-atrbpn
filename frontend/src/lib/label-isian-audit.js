@@ -137,7 +137,7 @@ const LABEL_ISIAN = {
     legalHoldReleasedBy: 'Legal Hold dilepas oleh',
     retentionTriggerLabel: 'Pemicu retensi',
     retentionTriggerType: 'Jenis pemicu retensi',
-    retentionTriggerDate: 'Tanggal pemicu retensi',
+    retentionTriggerDate: 'Tanggal mulai hitung retensi',
     retentionTriggerEvidence: 'Bukti pemicu retensi',
     retentionDecisionHash: 'Sidik keputusan retensi',
     currentRetentionTriggerEventId: 'Pemicu retensi yang berlaku',

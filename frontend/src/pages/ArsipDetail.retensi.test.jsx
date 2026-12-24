@@ -13,7 +13,7 @@ vi.mock('@/services/arsip.service', () => ({
     arsipService: { getById: mocks.getById, getRuleHistory: mocks.getRuleHistory, update: vi.fn(), reconcileRules: vi.fn() },
 }))
 
-const MENUNGGU_PEMICU = 'Menunggu verifikasi pemicu retensi'
+const MENUNGGU_PEMICU = 'Menunggu verifikasi tanggal mulai hitung retensi'
 
 // Arsip surat 2022 yang diarsipkan di SIMSA belakangan; JRA aktif 2 tahun.
 const dasar = {
@@ -95,7 +95,7 @@ describe('ArsipDetail - retensi', () => {
         expect(within(bidang('Tanggal Kadaluarsa')).getByText(MENUNGGU_PEMICU)).toBeInTheDocument()
         // Kartu Retensi di samping memakai keterangan yang sama untuk tanggal kedaluwarsa.
         expect(screen.getAllByText(MENUNGGU_PEMICU)).toHaveLength(3)
-        expect(screen.getByText(/baru dihitung setelah pemicu retensi dicatat dan diverifikasi petugas berbeda melalui Tata Kelola Retensi/)).toBeInTheDocument()
+        expect(screen.getByText(/baru dihitung setelah tanggal mulai hitung retensi dicatat dan diverifikasi petugas berbeda melalui Tata Kelola Retensi/)).toBeInTheDocument()
     })
 
     it('arsip yang aturannya belum terverifikasi diarahkan ke rekonsiliasi, bukan ke verifikasi pemicu', async () => {
@@ -120,7 +120,7 @@ describe('ArsipDetail - retensi', () => {
         bilah.forEach(item => expect(item).toHaveAttribute('aria-valuenow', expect.stringMatching(/^50\./)))
         expect(screen.getByText('1,0 dari 2 tahun')).toBeInTheDocument()
         expect(screen.getByText('1,0 / 2 tahun')).toBeInTheDocument()
-        expect(screen.getByText('Dihitung sejak tanggal pemicu retensi 1 Januari 2024.')).toBeInTheDocument()
+        expect(screen.getByText('Dihitung sejak tanggal mulai hitung retensi 1 Januari 2024.')).toBeInTheDocument()
         expect(within(bidang('Hasil Akhir')).getByText('Musnah')).toBeInTheDocument()
         expect(within(bidang('Tanggal Kadaluarsa')).getByText('1 Januari 2031')).toBeInTheDocument()
         expect(screen.queryByText(MENUNGGU_PEMICU)).not.toBeInTheDocument()

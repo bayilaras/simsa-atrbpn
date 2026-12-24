@@ -303,7 +303,7 @@ export function RetentionEventsTab({
             <Dialog open={Boolean(eventHistoryArchive)} onOpenChange={(open) => !open && setEventHistoryArchive(null)}>
                 <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-3xl">
                     <DialogHeader>
-                        <DialogTitle>Riwayat pemicu retensi · {eventHistoryArchive?.label}</DialogTitle>
+                        <DialogTitle>Riwayat tanggal mulai hitung retensi · {eventHistoryArchive?.label}</DialogTitle>
                         <DialogDescription>Semua revisi dipertahankan bersama bukti, checksum, pencatat, dan hasil verifikasinya.</DialogDescription>
                     </DialogHeader>
                     {eventHistoryLoading ? (

@@ -323,13 +323,28 @@ function SidebarSection({ label, primary, active, pathname, compact, children })
 
 const SIDEBAR_RINGKAS_STORAGE_KEY = 'simsa_sidebar_mode_ringkas'
 
+// Pilihan tersimpan pengguna: true/false, atau null bila belum pernah memilih.
 function bacaModeRingkas() {
     try {
-        return window.localStorage.getItem(SIDEBAR_RINGKAS_STORAGE_KEY) === '1'
+        const nilai = window.localStorage.getItem(SIDEBAR_RINGKAS_STORAGE_KEY)
+        return nilai === '1' ? true : nilai === '0' ? false : null
     } catch {
-        return false
+        return null
     }
 }
+
+// Admin Unit yang belum pernah memilih mulai dari Mode Ringkas; peran admin lain mulai dari semua menu.
+const PERAN_RINGKAS_BAWAAN = new Set(['admin_unit'])
+const TAUTAN_PERLU_DILENGKAPI = '/surat/lacak?tab=perlu-dilengkapi'
+
+// Menu kearsipan yang jarang dibuka sehari-hari; dalam Mode Ringkas dikumpulkan di satu bagian yang dapat dibuka.
+const URL_KEARSIPAN_LANJUTAN = [
+    '/dosir', '/retention-governance', '/retention', '/penyusutan', '/archive-lending',
+    '/storage-locations', '/arsip-vital', '/arsip-terjaga', '/tunjuk-silang', '/arsip-elektronik',
+]
+const itemKearsipanLanjutan = URL_KEARSIPAN_LANJUTAN
+    .map(url => menuGroups.flatMap(group => group.items).find(item => item.url === url))
+    .filter(Boolean)
 
 const menuRingkasHarian = [
     {
@@ -348,6 +363,7 @@ const menuRingkasHarian = [
             { title: NAMA_HALAMAN['/arsip'], url: '/arsip/masuk', activePrefix: '/arsip', icon: Archive, allowedRoles: ALL_PROVISIONED_ROLES },
         ],
     },
+    { label: 'Menu Kearsipan Lanjutan', items: itemKearsipanLanjutan },
 ]
 
 export function AppSidebar() {
@@ -357,7 +373,8 @@ export function AppSidebar() {
     const { user } = useAuth()
     const userRole = user?.role || 'user'
     const isAdminRole = ADMIN_ROLES.includes(userRole)
-    const [modeRingkas, setModeRingkas] = useState(bacaModeRingkas)
+    const [pilihanRingkas, setModeRingkas] = useState(bacaModeRingkas)
+    const modeRingkas = pilihanRingkas ?? PERAN_RINGKAS_BAWAAN.has(userRole)
     const aktifRingkas = isAdminRole && modeRingkas
 
     const ubahModeRingkas = () => {
@@ -381,7 +398,7 @@ export function AppSidebar() {
             return { jumlah: persetujuanMenunggu.total, keterangan: 'menunggu keputusan Anda', tautan: item.url }
         }
         if (item.badge === 'perluDilengkapi') {
-            return { jumlah: perluDilengkapi.total, keterangan: 'perlu dilengkapi', tautan: item.url }
+            return { jumlah: perluDilengkapi.total, keterangan: 'perlu dilengkapi', tautan: TAUTAN_PERLU_DILENGKAPI }
         }
         if (item.badge === 'permohonanAkses') {
             return { jumlah: menungguKeputusan.permohonanAkses, keterangan: 'permohonan menunggu keputusan', tautan: TAUTAN_PERMOHONAN_AKSES }
@@ -485,7 +502,7 @@ export function AppSidebar() {
                                                                         <SidebarMenuSubItem key={subItem.title}>
                                                                             <SidebarMenuSubButton asChild isActive={isActive(subItem.url)}>
                                                                                 <Link
-                                                                                    to={subItem.url}
+                                                                                    to={jumlah > 0 && subItem.badge === 'perluDilengkapi' ? TAUTAN_PERLU_DILENGKAPI : subItem.url}
                                                                                     aria-current={isActive(subItem.url) ? 'page' : undefined}
                                                                                     aria-label={jumlah > 0 ? `${subItem.title} (${jumlah} ${menungguPersetujuan ? 'menunggu keputusan Anda' : 'perlu dilengkapi'})` : undefined}
                                                                                 >
