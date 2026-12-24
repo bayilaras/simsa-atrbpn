@@ -100,8 +100,15 @@ function withFixture(action) {
         const bundler = path.join(directory, 'backend/node_modules/esbuild'); mkdirSync(bundler, { recursive: true });
         writeFileSync(path.join(bundler, 'package.json'), '{"type":"module","exports":"./index.js"}');
         writeFileSync(path.join(bundler, 'index.js'), `import{writeFileSync,readFileSync,mkdirSync,appendFileSync}from'node:fs';import{dirname,join,basename,relative,sep}from'node:path';import assert from'node:assert/strict';export async function build(options){const root=options.outdir?join(options.outdir,'../..'):join(dirname(options.outfile),'..');assert.equal(readFileSync(join(root,'lifecycle.log'),'utf8'),'prebuild\\nbuild\\npostbuild\\n');const outputs=options.outfile?[options.outfile]:options.entryPoints.map(entry=>join(options.outdir,basename(entry).replace(/\\.ts$/,'.js')));appendFileSync(join(root,'bundles.log'),JSON.stringify({outputs:outputs.map(file=>relative(root,file).split(sep).join('/')),bundle:options.bundle,external:options.external??null})+'\\n');for(const file of outputs){mkdirSync(dirname(file),{recursive:true});writeFileSync(file,'// fixture bundled after npm lifecycle');}}`);
-        for (const [phase, file] of [['typecheck', 'typescript/bin/tsc'], ['tests', 'vitest/vitest.mjs']]) {
-            const target = path.join(directory, 'backend/node_modules', file);
+        // Each stand-in also pins the arguments the candidate check passes on,
+        // including the worker count chosen for the smallest build machine.
+        for (const [project, phase, file, args] of [
+            ['backend', 'typecheck', 'typescript/bin/tsc', ['--noEmit']],
+            ['backend', 'tests', 'vitest/vitest.mjs', ['run', '--maxWorkers=1']],
+            ['frontend', 'lint', 'eslint/bin/eslint.js', ['.']],
+            ['frontend', 'tests', 'vitest/vitest.mjs', ['run', '--maxWorkers=2']],
+        ]) {
+            const target = path.join(directory, project, 'node_modules', file);
             mkdirSync(path.dirname(target), { recursive: true });
             const imports = file.endsWith('.mjs')
                 ? "import fs from 'node:fs'; import assert from 'node:assert/strict';"
@@ -111,6 +118,7 @@ function withFixture(action) {
                 assert.equal(process.env.SYNTHETIC_BUILD_SECRET,undefined);
                 assert.equal(process.env.SIMSA_VERIFY_CANDIDATE_SOURCE,undefined);
                 assert.equal(fs.existsSync('lifecycle.log'),false);
+                assert.deepEqual(process.argv.slice(2),${JSON.stringify(args)});
                 fs.appendFileSync('candidate-checks.log',${JSON.stringify(phase + '\n')});
                 if(fs.existsSync('candidate-${phase}.fail'))process.exit(17);
             `);
@@ -207,6 +215,21 @@ for (const phase of ['typecheck', 'tests']) test(`a candidate ${phase} failure s
     assert.equal(readFileSync(path.join(directory, 'backend/candidate-checks.log'), 'utf8'), phase === 'typecheck' ? 'typecheck\n' : 'typecheck\ntests\n');
     assert.equal(existsSync(path.join(directory, 'backend/lifecycle.log')), false);
     assert.equal(existsSync(path.join(directory, 'backend/dist-vercel')), false);
+}));
+
+test('frontend candidate checks run lint, then the tests on two workers, without the build environment', () => withFixture(({ directory, environment, run }) => {
+    environment.SYNTHETIC_BUILD_SECRET = 'build-environment-preserved';
+    const log = run('scripts/verify-candidate-source.mjs', ['frontend']);
+    assert.match(log, /SIMSA candidate frontend: source checks passed/);
+    assert.equal(readFileSync(path.join(directory, 'frontend/candidate-checks.log'), 'utf8'), 'lint\ntests\n');
+}));
+
+for (const phase of ['lint', 'tests']) test(`a frontend candidate ${phase} failure stops the check with that step's exit code`, () => withFixture(({ directory, run }) => {
+    writeFileSync(path.join(directory, `frontend/candidate-${phase}.fail`), 'synthetic fixture failure');
+    assert.throws(() => run('scripts/verify-candidate-source.mjs', ['frontend']), error => error.status === 17
+        && new RegExp(`SIMSA candidate frontend: ${phase} failed`).test(error.stderr)
+        && !/source checks passed/.test(error.stdout));
+    assert.equal(readFileSync(path.join(directory, 'frontend/candidate-checks.log'), 'utf8'), phase === 'lint' ? 'lint\n' : 'lint\ntests\n');
 }));
 
 test('candidate verification requires the exact deployment opt-in value', () => withFixture(({ directory, environment, run }) => {
