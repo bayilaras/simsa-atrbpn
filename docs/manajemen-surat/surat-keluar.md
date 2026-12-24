@@ -134,7 +134,7 @@ Untuk panduan lengkap, lihat bagian [Membalas Surat Masuk](surat-masuk.md#membal
 2. Lihat informasi lengkap surat, berkas, panel **Alur Surat**, dan kartu **Tunjuk Silang**.
 3. Lihat status serta riwayat persetujuan pada kartu **Status** dan **Alur Persetujuan**.
 4. Gunakan aksi yang tersedia sesuai role dan status: **Edit Surat** untuk Draft atau Perlu Perbaikan, **Setujui/Tolak** untuk penyetuju yang ditunjuk, dan **Arsipkan** setelah Disetujui.
-5. Tombol **Tindak Lanjut** membuka menu yang sama seperti pada detail surat masuk; pilihan yang tampil mengikuti kewenangan kamu atas surat itu. **Saya Balas** dan **Buat Nota Dinas** membuka form **Tambah Surat Keluar** dengan **Nomor Referensi** surat ini sudah terisi. **Buat ND Penjelas** hanya tampil pada surat keluar berjenis Keputusan. **Tautkan ke Rangkaian** dijelaskan di [Rangkaian Surat](rangkaian-surat.md#menautkan-surat-ke-rangkaian).
+5. Tombol **Tindak Lanjut** membuka menu yang sama seperti pada detail surat masuk; pilihan yang tampil mengikuti kewenangan kamu atas surat itu. **Saya Balas** dan **Buat Nota Dinas** membuka form **Tambah Surat Keluar** dengan **Nomor Referensi** surat ini sudah terisi. **Buat ND Penjelas** hanya tampil pada surat keluar berjenis Keputusan. **Tautkan ke Alur Surat** dijelaskan di [Rangkaian Surat](rangkaian-surat.md#menautkan-surat-ke-rangkaian).
 
 Surat berkelas Terbatas atau lebih tinggi yang belum boleh kamu buka menampilkan halaman **Perlu persetujuan akses** dengan tombol **Minta Akses**. Caranya sama seperti pada [Surat Masuk](surat-masuk.md#jika-tampil-perlu-persetujuan-akses).
 

@@ -28,7 +28,7 @@
 ## Siklus Hidup Arsip
 
 * [🗂️ Arsip Aktif](siklus-arsip/arsip-aktif.md)
-* [📁 Pemberkasan (Dosir)](siklus-arsip/dosir.md)
+* [📁 Map Perkara (Dosir)](siklus-arsip/dosir.md)
 * [⏱️ Jadwal Retensi Arsip](siklus-arsip/jadwal-retensi.md)
 * [📊 Manajemen Retensi](siklus-arsip/manajemen-retensi.md)
 * [♻️ Penyusutan Arsip](siklus-arsip/penyusutan.md)

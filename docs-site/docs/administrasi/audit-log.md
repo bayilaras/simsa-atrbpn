@@ -80,7 +80,7 @@ Berkas ini memuat nama pengguna, email, dan alamat IP. Berikan hanya kepada piha
 | **Menjalankan Pemindai** | Super Admin menekan **Jalankan pemindai** di Monitoring Operasional |
 | **Melihat** / **Mengunduh** / **Memeriksa Integritas** | Penayangan dan pengunduhan berkas, serta pemeriksaan keutuhan berkas |
 | **Menerapkan Legal Hold** / **Melepas Legal Hold** | Penahanan hukum atas arsip dan pelepasannya |
-| Aksi tata kelola retensi, misalnya **Mencatat Pemicu Retensi**, **Menyetujui Penilaian Arsip**, **Menyerahkan Arsip Permanen** | Pencatatan dan verifikasi pemicu retensi, penilaian arsip, dan penyerahan arsip permanen |
+| Aksi tata kelola retensi, misalnya **Mencatat Tanggal Mulai Hitung Retensi**, **Menyetujui Penilaian Arsip**, **Menyerahkan Arsip Permanen** | Pencatatan dan verifikasi pemicu retensi, penilaian arsip, dan penyerahan arsip permanen |
 
 Semua aksi di atas dapat dipilih pada penyaring **Aksi**. Pada **Detail Perubahan**, nama isian ditulis sebagai kata-kata; penanda surat hasil impor tampil sebagai *Penanda impor*. Isian yang nama kolomnya berbahasa Inggris diberi nama Indonesia yang sama dengan halaman lain, misalnya *Jatuh tempo*, *Peminjam*, *Nama berkas asli*, dan *Dapat menerima distribusi*. Nilainya juga ditulis agar mudah dibaca: isian yang kosong tampil sebagai *(kosong)*, pilihan ya atau tidak sebagai *Ya* atau *Tidak*, tanggal sebagai *2 Januari 2026*, dan waktu sebagai tanggal beserta jam dalam WIB. Arahkan kursor ke sebuah nilai untuk melihat bentuk aslinya seperti yang tersimpan. Ringkasan **Pengguna Paling Aktif** di tab **Pengawasan** Dashboard tidak menghitung peristiwa masuk dan keluar.
 

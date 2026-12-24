@@ -1,4 +1,4 @@
-# 📁 Pemberkasan (Dosir)
+# 📁 Map Perkara (Dosir)
 
 Panduan mengelola dosir di SIMSA.
 
@@ -12,7 +12,7 @@ Panduan mengelola dosir di SIMSA.
 
 ## Melihat Daftar Dosir
 
-1. Di sidebar, klik **Pemberkasan (Dosir)**.
+1. Di sidebar, klik **Map Perkara (Dosir)**.
 2. Lihat kartu dosir yang ada. Menu tiga titik (⋯) pada kartu berisi **Lihat Detail**; pengguna yang berwenang mengubah data unit kerja dosir juga melihat **Edit** dan **Hapus**.
 3. Gunakan pencarian untuk menemukan dosir tertentu. Frasa tetap ditemukan walaupun teks aslinya terpotong baris baru.
 

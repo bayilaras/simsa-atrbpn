@@ -20,12 +20,12 @@
    - 5.2 Surat Keluar
    - 5.3 Distribusi Surat
    - 5.4 Rangkaian Surat & Lacak Surat
-   - 5.5 Berkas Rangkaian, Koreksi Berkas & Data Lama
+   - 5.5 Berkas Alur Surat, Koreksi Berkas & Data Lama
    - 5.6 Perlu Dilengkapi
    - 5.7 Impor Daftar Surat
 6. [Siklus Hidup Arsip](#6-siklus-hidup-arsip)
    - 6.1 Arsip Aktif
-   - 6.2 Pemberkasan (Dosir)
+   - 6.2 Map Perkara (Dosir)
    - 6.3 Jadwal Retensi Arsip
    - 6.4 Manajemen Retensi
    - 6.5 Penyusutan Arsip
@@ -419,7 +419,7 @@ Bila ada isian yang ditolak, pesannya tampil di bawah isian terkait (misalnya *P
 2. Halaman detail menampilkan informasi lengkap surat, berkasnya, panel **Alur Surat**, dan kartu **Tunjuk Silang**.
 3. Tombol aksi tersedia di bagian atas (sesuai role):
    - **Edit** — Ubah data surat (Admin/Super Admin)
-   - **Tindak Lanjut** — Menu berisi **Saya Balas**, **Buat Nota Dinas**, **Buat ND Penjelas**, **Disposisi ke Direktorat**, **Terima Disposisi**, **Penyelesaian**, dan **Tautkan ke Rangkaian**, sesuai kewenangan atas surat itu
+   - **Tindak Lanjut** — Menu berisi **Saya Balas**, **Buat Nota Dinas**, **Buat ND Penjelas**, **Disposisi ke Direktorat**, **Terima Disposisi**, **Penyelesaian**, dan **Tautkan ke Alur Surat**, sesuai kewenangan atas surat itu
    - **Arsipkan** — Pindahkan ke arsip (Admin/Super Admin)
 
 Menghapus surat dilakukan dari daftar lewat **Hapus Surat**. Dialog **Hapus Surat Masuk?** menjelaskan *Surat akan hilang dari semua daftar. Hanya Super Admin yang dapat memulihkannya.*; isi **Alasan penghapusan** (minimal 10 karakter), lalu klik **Hapus**.
@@ -557,11 +557,11 @@ flowchart TD
 - **Surat Inisiatif**: Surat Keluar ▸ Buat Surat Inisiatif memulai surat keluar tanpa induk surat masuk; kolom **Asal Naskah** mencatat `Inisiatif` atau `Tindak Lanjut`.
 - Tulis hanya untuk admin di unit yang berwenang; membuka detail lintas unit tidak pernah mengubah status disposisi.
 
-### 5.5 Berkas Rangkaian, Koreksi Berkas & Data Lama
+### 5.5 Berkas Alur Surat, Koreksi Berkas & Data Lama
 
-**Berkaskan ke Direktorat (Unit Pengolah).** Setelah rangkaian selesai, admin unit pengolah, pencatat, atau pengawas memilih unit pengolah (hanya dari unit yang sudah terlibat) dan klasifikasi berkas, lalu mengonfirmasi dua kali. Rangkaian menjadi *diberkaskan*, dikunci sistem, dan tampil di tab **Berkas Rangkaian** unit pengolah. Berkas Rangkaian adalah berkas naskah; Dosir adalah map kasus manual dan tidak dipakai untuk pemberkasan rangkaian.
+**Arsipkan Berkas.** Setelah rangkaian selesai, admin unit pengolah, pencatat, atau pengawas mengeklik **Arsipkan Berkas** dan mengikuti tiga langkah: **Cek Kelengkapan** (daftar surat yang ikut diarsipkan), **Unit Pengolah & Klasifikasi** (unit hanya dari yang sudah terlibat; masa simpan menurut JRA ikut tampil), dan **Lokasi & Konfirmasi**, lalu **Simpan ke Arsip Aktif**. Rangkaian menjadi *diberkaskan*, dikunci sistem, tampil di tab **Berkas Alur Surat**, dan sekaligus menjadi satu berkas di **Arsip Aktif** milik unit pengolah dengan satu butir untuk setiap surat (surat milik unit lain dicatat tanpa nomor dan perihal; rinciannya dibuka dari Alur Surat). Kelas keamanan berkas mengikuti kelas tertinggi di antara surat-suratnya. Lokasi Simpan boleh diisi belakangan. Surat anggota rangkaian yang masih berjalan diarsipkan bersama rangkaiannya, bukan satu per satu; tombol **Arsipkan** per surat tetap untuk surat tunggal tanpa rangkaian. Berkas Alur Surat adalah berkas naskah; Dosir adalah map kasus manual yang dapat ditautkan ke alur surat dan berkas arsip, tetapi tidak menggantikan Arsipkan Berkas.
 
-**Bukti penutupan berkas.** Panel Alur Surat menampilkan "Bukti penutupan berkas: RS-…, tgl …". Gunakan tanggal dan kode itu sebagai *evidence* saat mencatat pemicu retensi `berkas_ditutup`/`kegiatan_selesai` pada arsip anggota; pemberkasan tidak memulai retensi secara otomatis.
+**Bukti penutupan berkas.** Panel Alur Surat menampilkan "Bukti penutupan berkas: RS-…, tgl …". Gunakan tanggal dan kode itu sebagai *evidence* saat mencatat pemicu retensi `berkas_ditutup`/`kegiatan_selesai` pada arsip anggota; pemberkasan tidak memulai retensi secara otomatis. Saat Arsipkan Berkas, unit pengolah dapat meminta tanggal berkas ditutup dicatat sebagai usulan Tanggal Mulai Hitung Retensi untuk berkas itu; usulan tetap harus diverifikasi petugas lain.
 
 **Koreksi Berkas.** Status diberkaskan tidak dapat dibuka kembali. Bila unit pengolah atau klasifikasi salah pilih:
 1. Super admin membuka panel Alur Surat ▸ **Koreksi Berkas**, memilih unit/klasifikasi baru, menulis alasan (minimal 10 karakter), memeriksa ringkasan, lalu **Ajukan Koreksi Berkas**.
@@ -570,17 +570,17 @@ flowchart TD
 
 **Data lama.** Surat dari aplikasi lama dengan label disposisi (misalnya "BPPT", "Dit. PTEP") dirangkai sebagai rangkaian *data lama* berstatus selesai dan disembunyikan dari daftar kerja. Label "Kabag …" hanya label, tidak pernah menjadi tujuan disposisi. Direktorat pada label lama baru dapat membaca surat tersebut setelah administrator menyalakan akses peserta data lama (flag `RANGKAIAN_DISPOSISI_LAMA_READ`) dengan sign-off keamanan tersendiri, terpisah dari persetujuan laporan pemetaan. Pengecualian: bila unit pengolah data lama diisi otomatis dari label (satu direktorat), direktorat pengolah itu dapat membaca rangkaiannya tanpa bergantung pada flag tersebut.
 
-**Tutup massal data lama** (super admin dan admin unit pengawas; panel baru tampil setelah administrator menyalakan fitur ini): tab Berkas Rangkaian ▸ pilih tahun (opsional) dan klasifikasi pengganti untuk rangkaian tanpa klasifikasi ▸ **Pratinjau** ▸ centang pernyataan ▸ **Tutup massal N rangkaian**. Bila jumlah berubah sejak pratinjau, sistem menolak dan Anda perlu mengulang pratinjau. Rangkaian yang tidak memiliki pengolah diberkaskan ke unit pencatat. Rangkaian yang calon unit pengolahnya (dari label lama) belum diisi tidak ikut Tutup massal; berkaskan satu per satu lewat panel Alur Surat.
+**Tutup massal data lama** (super admin dan admin unit pengawas; panel baru tampil setelah administrator menyalakan fitur ini): tab Berkas Alur Surat ▸ pilih tahun (opsional) dan klasifikasi pengganti untuk rangkaian tanpa klasifikasi ▸ **Pratinjau** ▸ centang pernyataan ▸ **Tutup massal N rangkaian**. Bila jumlah berubah sejak pratinjau, sistem menolak dan Anda perlu mengulang pratinjau. Rangkaian yang tidak memiliki pengolah diberkaskan ke unit pencatat. Rangkaian yang calon unit pengolahnya (dari label lama) belum diisi tidak ikut Tutup massal; berkaskan satu per satu lewat panel Alur Surat.
 
 ### 5.6 Perlu Dilengkapi
 
 Tab **Perlu Dilengkapi** (menu Surat ▸ Lacak Surat ▸ tab Perlu Dilengkapi) menampilkan surat dan rangkaian dalam jangkauan Anda yang rantainya belum lengkap. Surat yang tidak boleh Anda baca tampil sebagai "Dikecualikan".
 
-Baris dikelompokkan dalam **enam kategori**: Surat masuk belum ditindaklanjuti, Disposisi belum selesai, Keputusan tanpa ND penjelas, Tindak lanjut tertahan, Siap diberkaskan, dan Surat keluar tanpa asal. Tombol aksi pada setiap baris (Tindak Lanjut, Disposisi, Berkaskan, Tautkan, dan lainnya) hanya muncul bila server mengizinkannya untuk pengguna yang login.
+Baris dikelompokkan dalam **delapan kategori**: Surat masuk belum ditindaklanjuti, Disposisi belum selesai, Keputusan tanpa ND penjelas, Tindak lanjut tertahan, Siap diarsipkan, Surat keluar belum dikelompokkan, Berkas tanpa Lokasi Simpan, dan Berkas lama tanpa arsip (yang terakhir hanya tampil bersama data lama). Tombol aksi pada setiap baris (Tindak Lanjut, Disposisi, Arsipkan Berkas, Lengkapi Lokasi, Tautkan, dan lainnya) hanya muncul bila server mengizinkannya untuk pengguna yang login.
 
-- Ikon **🔔 badge** pada sidebar (menu Lacak Surat) menghitung total baris tanpa data lama, disegarkan seirama notifikasi.
+- Ikon **🔔 badge** pada sidebar (menu Lacak Surat) menghitung total baris tanpa data lama, disegarkan seirama notifikasi. Selama angkanya ada, mengeklik menu itu langsung membuka tab ini, dan angka yang sama tampil pada judul tab. Di Beranda, kartu **Meja Kerja** mengelompokkan angka itu menjadi tiga: perlu ditindaklanjuti, perlu diarsipkan, dan perlu dilengkapi.
 - Centang **"Tampilkan data lama"** untuk menyertakan rangkaian data lama dalam daftar. Surat hasil impor (Google Sheets, CSV, XLSX) yang belum menjadi bagian rangkaian juga termasuk data lama, sehingga register lama yang baru diimpor tidak memenuhi daftar.
-- **Tandai Selesai** pada baris surat masuk menutup surat yang tidak perlu didisposisikan atau dibalas (undangan, tembusan, edaran) dengan catatan minimal 10 karakter. Surat pindah ke kategori Siap diberkaskan, statusnya menjadi Sudah Dibalas, dan dapat dibuka kembali dari rangkaiannya. Tombol ini hanya tampil bagi admin unit pemilik surat dan hanya untuk surat yang belum punya rangkaian.
+- **Tandai Selesai** pada baris surat masuk menutup surat yang tidak perlu didisposisikan atau dibalas (undangan, tembusan, edaran) dengan catatan minimal 10 karakter. Surat pindah ke kategori Siap diarsipkan, statusnya menjadi Selesai (Tanpa Balasan), dan dapat dibuka kembali dari rangkaiannya. Tombol ini hanya tampil bagi admin unit pemilik surat dan hanya untuk surat yang belum punya rangkaian.
 - **Tandai Inisiatif** menandai surat keluar sebagai surat atas prakarsa sendiri (tanpa induk surat masuk); perubahan ini diaudit dan tidak mengubah isi surat.
 
 
@@ -731,16 +731,16 @@ Admin Unit Kerja hanya dapat memilih klasifikasi keamanan Biasa/Terbuka atau Ter
 
 ---
 
-### 6.2 Pemberkasan (Dosir)
+### 6.2 Map Perkara (Dosir)
 
 **Dosir** adalah kumpulan surat yang dikelompokkan berdasarkan masalah atau kegiatan.
 
-1. Klik **Pemberkasan (Dosir)** pada sidebar.
+1. Klik **Map Perkara (Dosir)** pada sidebar.
 2. Lihat daftar dosir yang ada, atau klik **Buat Dosir Baru** (judul perkara, kategori, tanggal mulai, deskripsi).
 3. Klik **Lihat Detail** pada sebuah dosir untuk melihat kronologi serta daftar surat masuk dan surat keluar di dalamnya, termasuk **Catatan:** yang diisi saat surat ditambahkan. Gunakan **Tambah Surat** untuk menambahkan surat milik unit kerja dosir.
 4. Pengguna yang berwenang atas unit dosir dapat memakai **Edit** (dialog **Edit Dosir**) dan **Hapus** pada menu kartu dosir, **Edit Dosir** di halaman detail, serta ikon **Lepas dari dosir** pada baris surat. Melepas surat tidak menghapus surat itu, dan kode dosir tidak dipakai ulang.
 
-Untuk berkas naskah surat masuk–keluar gunakan Berkas Rangkaian (5.5); Dosir tetap map kasus manual.
+Untuk berkas naskah surat masuk–keluar gunakan Berkas Alur Surat (5.5); Dosir tetap map kasus manual.
 
 ---
 

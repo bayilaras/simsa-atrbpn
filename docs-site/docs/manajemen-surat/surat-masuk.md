@@ -170,13 +170,13 @@ Halaman **Detail Surat Masuk** menampilkan informasi surat, pratinjau berkas, pa
 | Tombol | Fungsi | Akses |
 |--------|--------|-------|
 | **Edit** | Ubah data surat | Super Admin, Admin Unit Kerja |
-| **Tindak Lanjut** | Menu berisi **Saya Balas**, **Buat Nota Dinas**, **Buat ND Penjelas**, **Disposisi ke Direktorat**, **Terima Disposisi**, **Penyelesaian**, dan **Tautkan ke Rangkaian**. Pilihan yang tampil mengikuti kewenangan Anda atas surat itu | Sesuai kewenangan |
+| **Tindak Lanjut** | Menu berisi **Saya Balas**, **Buat Nota Dinas**, **Buat ND Penjelas**, **Disposisi ke Direktorat**, **Terima Disposisi**, **Penyelesaian**, dan **Tautkan ke Alur Surat**. Pilihan yang tampil mengikuti kewenangan Anda atas surat itu | Sesuai kewenangan |
 | **Arsipkan** | Pindahkan ke arsip | Super Admin, Admin Unit Kerja |
 | **Cetak Disposisi** | Buka Lembar Disposisi di tab baru untuk dicetak dan dilampirkan pada surat fisik | Semua yang dapat membuka surat |
 
 Tombol yang sama juga ada di kartu **Aksi Cepat** di sisi kanan. Menghapus surat dilakukan dari daftar, bukan dari halaman detail.
 
-Pada menu **Tindak Lanjut**, **Buat Nota Dinas** bekerja seperti **Saya Balas**: form **Tambah Surat Keluar** terbuka dengan **Nomor Referensi** surat asal sudah terisi, tetapi naskahnya berjenis Nota Dinas. **Buat ND Penjelas** hanya tampil pada surat keluar berjenis Keputusan. **Tautkan ke Rangkaian** dijelaskan di [Rangkaian Surat](rangkaian-surat.md#menautkan-surat-ke-rangkaian).
+Pada menu **Tindak Lanjut**, **Buat Nota Dinas** bekerja seperti **Saya Balas**: form **Tambah Surat Keluar** terbuka dengan **Nomor Referensi** surat asal sudah terisi, tetapi naskahnya berjenis Nota Dinas. **Buat ND Penjelas** hanya tampil pada surat keluar berjenis Keputusan. **Tautkan ke Alur Surat** dijelaskan di [Rangkaian Surat](rangkaian-surat.md#menautkan-surat-ke-rangkaian).
 
 ### Lembar Disposisi
 
@@ -198,7 +198,7 @@ Memilih **Edit Surat** pada surat seperti ini juga membawa Anda ke halaman yang 
 
 [![Menu Tindak Lanjut pada detail surat masuk](/img/panduan/surat-masuk-tindak-lanjut.png)](/img/panduan/surat-masuk-tindak-lanjut.png)
 
-*Contoh tampilan: menu Tindak Lanjut berisi Saya Balas, Buat Nota Dinas, Disposisi ke Direktorat, dan Tautkan ke Rangkaian.*
+*Contoh tampilan: menu Tindak Lanjut berisi Saya Balas, Buat Nota Dinas, Disposisi ke Direktorat, dan Tautkan ke Alur Surat.*
 
 :::tip Tindak Lanjut
 Menu **Tindak Lanjut** tersedia di header halaman detail dan di kartu **Aksi Cepat** di sisi kanan.

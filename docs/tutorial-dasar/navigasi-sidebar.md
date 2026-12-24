@@ -19,7 +19,7 @@ Sidebar adalah menu navigasi utama di sisi kiri layar SIMSA. Dari sini kamu bisa
 >
 > **SIKLUS HIDUP ARSIP**
 > - 🗂️ Arsip Aktif → Arsip Surat Masuk, Arsip Surat Keluar
-> - 📁 Pemberkasan (Dosir)
+> - 📁 Map Perkara (Dosir)
 > - ⏱️ Jadwal Retensi 🔒
 > - 📊 Manajemen Retensi
 > - ⚖️ Tata Kelola Retensi
