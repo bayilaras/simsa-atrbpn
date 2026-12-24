@@ -482,6 +482,20 @@ describe('schema readiness for rangkaian surat (0046)', () => {
         }
     });
 
+    it('requires the schema objects of migrations 0060 and 0061', async () => {
+        const { DATABASE_SCHEMA_READINESS_SQL } = await import('../services/readiness.service.js');
+        for (const fragment of [
+            "('arsip', 'rangkaian_id')",
+            "('arsip_items', 'source_surat_masuk_id')",
+            "('arsip_items', 'source_surat_keluar_id')",
+            "('dosir_rangkaian', 'rangkaian_id')",
+            "('dosir_arsip', 'arsip_id')",
+            "('arsip', 'arsip_rangkaian_integrity_guard')",
+        ]) {
+            expect(DATABASE_SCHEMA_READINESS_SQL).toContain(fragment);
+        }
+    });
+
 });
 
 describe('served readiness reuses a passed Blob list probe', () => {

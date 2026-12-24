@@ -247,10 +247,10 @@ export default function Dosir() {
                         <div className="p-2 bg-indigo-100 dark:bg-indigo-500/15 rounded-lg">
                             <FolderOpen className="h-6 w-6 text-indigo-600" />
                         </div>
-                        Pemberkasan Perkara (Dosir)
+                        Map Perkara (Dosir)
                     </h1>
                     <p className="text-muted-foreground">
-                        Kelola folder digital untuk mengelompokkan surat berdasarkan kasus
+                        Kelola map digital untuk mengelompokkan surat, alur surat, dan berkas arsip berdasarkan perkara
                     </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-3">

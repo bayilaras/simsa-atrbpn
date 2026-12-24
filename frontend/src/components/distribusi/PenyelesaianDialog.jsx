@@ -96,7 +96,7 @@ function PenyelesaianIsi({ distribusi, unitKerjaId, loading, jalankanSimpan, onO
                         <Button type="button" variant="outline" size="sm" className="h-7" onClick={cobaMuatKandidat}>Coba lagi</Button>
                     </div>
                 ) : kandidat.length === 0 && (
-                    <p className="text-sm text-muted-foreground">Belum ada surat keluar disetujui milik unit Anda di rangkaian ini.</p>
+                    <p className="text-sm text-muted-foreground">Belum ada surat keluar disetujui milik unit Anda di alur surat ini.</p>
                 )}
                 {kandidat.map((sk) => (
                     <label key={sk.id} className="flex items-start gap-2 rounded-md border p-2 text-sm">

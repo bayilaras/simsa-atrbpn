@@ -137,7 +137,7 @@ describe('Tab Perlu Dilengkapi (D7)', () => {
 
         expect(within(siap).getByText('Permohonan data enam')).toBeVisible()
         expect(within(siap).getByRole('link', { name: 'RS-2026-000006' })).toHaveAttribute('href', `/surat/lacak?rangkaian=${R6}`)
-        expect(within(siap).getByRole('button', { name: 'Berkaskan ke Direktorat' })).toBeVisible()
+        expect(within(siap).getByRole('button', { name: 'Arsipkan Berkas' })).toBeVisible()
         expect(within(siap).queryByRole('link', { name: 'Buka surat' })).toBeNull()
     })
 
@@ -153,7 +153,7 @@ describe('Tab Perlu Dilengkapi (D7)', () => {
         const [, sm, skTanpaAsal, siap] = await baris()
         await waitFor(() => expect(mocks.ringkasanPerluDilengkapi).toHaveBeenCalledTimes(1))
 
-        fireEvent.click(within(siap).getByRole('button', { name: 'Berkaskan ke Direktorat' }))
+        fireEvent.click(within(siap).getByRole('button', { name: 'Arsipkan Berkas' }))
         expect(screen.getByRole('dialog', { name: 'Berkaskan' })).toHaveTextContent('RS-2026-000006')
         expect(mocks.berkaskan).toHaveBeenLastCalledWith(expect.objectContaining({ open: true, rangkaian: { id: R6, kode: 'RS-2026-000006' } }))
         act(() => { mocks.berkaskan.mock.lastCall[0].onOpenChange(false) })
@@ -240,7 +240,7 @@ describe('Tab Perlu Dilengkapi (D7)', () => {
         fireEvent.click(within(sm).getByRole('button', { name: 'Tandai Selesai' }))
         const dialog = await screen.findByRole('dialog', { name: 'Tandai Selesai' })
         expect(dialog).toHaveTextContent('SM-1/2026')
-        expect(dialog).toHaveTextContent('Surat pindah ke Siap diberkaskan dan statusnya menjadi Sudah Dibalas')
+        expect(dialog).toHaveTextContent('Surat pindah ke Siap diarsipkan dan statusnya menjadi Selesai (Tanpa Balasan)')
         expect(dialog).toHaveTextContent('dapat dibuka kembali')
         const kirim = within(dialog).getByRole('button', { name: 'Tandai Selesai' })
         expect(kirim).toBeDisabled()
@@ -258,7 +258,7 @@ describe('Tab Perlu Dilengkapi (D7)', () => {
         fireEvent.click(within(dialog).getByRole('button', { name: 'Tandai Selesai' }))
         await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Tandai Selesai' })).toBeNull())
         expect(mocks.tandaiSelesaiSuratMasuk).toHaveBeenCalledTimes(2)
-        expect(mocks.toast).toHaveBeenCalledWith({ title: 'Surat ditandai selesai dan kini ada di Siap diberkaskan' })
+        expect(mocks.toast).toHaveBeenCalledWith({ title: 'Surat ditandai selesai dan kini ada di Siap diarsipkan' })
         await waitFor(() => expect(mocks.perluDilengkapi).toHaveBeenCalledTimes(2))
         // Ringkasan dimuat ulang dan diumumkan lagi, sehingga badge sidebar ikut diperbarui.
         await waitFor(() => expect(mocks.ringkasanPerluDilengkapi).toHaveBeenCalledTimes(2))
@@ -295,9 +295,9 @@ describe('Tab Perlu Dilengkapi (D7)', () => {
     it('filter kategori dikirim ke server', async () => {
         mount()
         await baris()
-        fireEvent.click(await screen.findByRole('button', { name: 'Siap diberkaskan (1)' }))
+        fireEvent.click(await screen.findByRole('button', { name: 'Siap diarsipkan (1)' }))
         await waitFor(() => expect(mocks.perluDilengkapi).toHaveBeenLastCalledWith({ kategori: 'siap_diberkaskan', tampilkanDataLama: false, page: 1, limit: 20 }))
-        expect(screen.getByRole('button', { name: 'Siap diberkaskan (1)' })).toHaveAttribute('aria-pressed', 'true')
+        expect(screen.getByRole('button', { name: 'Siap diarsipkan (1)' })).toHaveAttribute('aria-pressed', 'true')
     })
 
     it('FE-I1: kode rangkaian hanya ditautkan bila dapatDibuka (FR:35); selain itu teks biasa', async () => {
@@ -312,9 +312,46 @@ describe('Tab Perlu Dilengkapi (D7)', () => {
         const [sm, sk, siap] = await baris()
         expect(within(sm).getByText('RS-2026-000002')).toBeVisible()
         expect(within(sm).queryByRole('link', { name: 'RS-2026-000002' })).toBeNull()
-        expect(within(sm).getByText('RS-2026-000002')).toHaveAttribute('title', 'Rangkaian ini tidak dapat Anda buka')
+        expect(within(sm).getByText('RS-2026-000002')).toHaveAttribute('title', 'Alur surat ini tidak dapat Anda buka')
         // Tanpa flag (kontrak lama): fail closed, tidak ditautkan.
         expect(within(sk).queryByRole('link', { name: 'RS-2026-000002' })).toBeNull()
         expect(within(siap).getByRole('link', { name: 'RS-2026-000006' })).toHaveAttribute('href', `/surat/lacak?rangkaian=${R6}`)
+    })
+
+    it('berkas arsip: alur lama ditawari Buat Berkas Arsip, berkas tanpa lokasi ditawari Lengkapi Lokasi', async () => {
+        const itemLama = {
+            ...itemSiap, kunci: `berkas_tanpa_arsip:${R6}`, kategori: 'berkas_tanpa_arsip', dataLama: true,
+            rangkaian: { ...itemSiap.rangkaian, status: 'diberkaskan' }, aksiDiizinkan: ['buat_berkas_arsip'],
+        }
+        const itemLokasi = {
+            ...itemSiap, kunci: 'arsip_tanpa_lokasi:ar-1', kategori: 'arsip_tanpa_lokasi', unitNama: 'Dit. BPPT',
+            rangkaian: { ...itemSiap.rangkaian, status: 'diberkaskan' },
+            arsip: { id: 'ar-1', nomorBerkas: 'RS-2026-000006' }, aksiDiizinkan: ['lengkapi_lokasi'],
+        }
+        mocks.perluDilengkapi.mockResolvedValue(respons([itemLama, itemLokasi]))
+        mocks.ringkasanPerluDilengkapi.mockResolvedValue({
+            ...RINGKASAN, total: 6, perKategori: { ...RINGKASAN.perKategori, berkas_tanpa_arsip: 1, arsip_tanpa_lokasi: 1 },
+        })
+        mount()
+        const [lama, lokasi] = await baris()
+        expect(await screen.findByRole('button', { name: 'Berkas tanpa Lokasi Simpan (1)' })).toBeInTheDocument()
+        expect(screen.getByRole('button', { name: 'Berkas lama tanpa arsip (1)' })).toBeInTheDocument()
+
+        expect(within(lokasi).getByText(/Berkas RS-2026-000006/)).toBeVisible()
+        expect(within(lokasi).getByRole('link', { name: 'Lengkapi Lokasi' })).toHaveAttribute('href', '/arsip/detail/ar-1')
+        expect(within(lokasi).queryByRole('button', { name: /Arsipkan Berkas|Buat Berkas Arsip/ })).toBeNull()
+
+        expect(within(lama).queryByRole('link', { name: 'Lengkapi Lokasi' })).toBeNull()
+        fireEvent.click(within(lama).getByRole('button', { name: 'Buat Berkas Arsip' }))
+        expect(screen.getByRole('dialog', { name: 'Berkaskan' })).toHaveTextContent('RS-2026-000006')
+        expect(mocks.berkaskan.mock.lastCall[0].rangkaian).toMatchObject({ id: R6, kode: 'RS-2026-000006' })
+    })
+
+    it('tautan dari Meja Kerja membuka kategori dan data lama yang diminta di alamat', async () => {
+        router = createMemoryRouter([{ path: '/surat/lacak', element: <PerluDilengkapiTab /> }],
+            { initialEntries: ['/surat/lacak?tab=perlu-dilengkapi&kategori=berkas_tanpa_arsip&dataLama=1'] })
+        render(<RouterProvider router={router} />)
+        await waitFor(() => expect(mocks.perluDilengkapi).toHaveBeenCalledWith({ kategori: 'berkas_tanpa_arsip', tampilkanDataLama: true, page: 1, limit: 20 }))
+        expect(mocks.ringkasanPerluDilengkapi).toHaveBeenCalledWith({ tampilkanDataLama: true })
     })
 })

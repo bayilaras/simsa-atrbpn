@@ -47,7 +47,7 @@ Login dan Daftar
 | Tutorial | Keterangan |
 |----------|------------|
 | [🗂️ Arsip Aktif](siklus-arsip/arsip-aktif.md) | Panduan mengelola arsip aktif |
-| [📁 Pemberkasan (Dosir)](siklus-arsip/dosir.md) | Cara mengelola dosir |
+| [📁 Map Perkara (Dosir)](siklus-arsip/dosir.md) | Cara mengelola dosir |
 | [⏱️ Jadwal Retensi Arsip](siklus-arsip/jadwal-retensi.md) | Pengaturan jadwal retensi arsip |
 | [📊 Manajemen Retensi](siklus-arsip/manajemen-retensi.md) | Monitoring arsip dalam masa retensi |
 | [♻️ Penyusutan Arsip](siklus-arsip/penyusutan.md) | Proses penyusutan arsip |

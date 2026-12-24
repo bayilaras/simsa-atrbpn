@@ -16,6 +16,7 @@ vi.mock('@/components/surat/AlurSuratPanel', async () => {
 vi.mock('@/components/lacak/BerkasRangkaianTab', () => ({ BerkasRangkaianTab: () => <p>Isi tab berkas</p> }))
 vi.mock('@/components/lacak/PerluDilengkapiTab', () => ({ PerluDilengkapiTab: () => <p>Isi tab perlu dilengkapi</p> }))
 import LacakSurat from './LacakSurat'
+import { catatTotalPerluDilengkapi } from '@/lib/perlu-dilengkapi'
 
 const R1 = '11111111-1111-4111-8111-111111111111'
 const R2 = '22222222-2222-4222-8222-222222222222'
@@ -117,15 +118,15 @@ describe('Halaman Lacak Surat', () => {
         expect(Array.from(daftar.children).indexOf(item)).toBe(1)
         expect(within(item).getByRole('region', { name: 'Panel Alur Surat' })).toHaveTextContent(R2)
         expect(screen.getAllByRole('region', { name: 'Panel Alur Surat' })).toHaveLength(1)
-        expect(screen.queryByText('Rangkaian terpilih')).toBeNull()
-        expect(screen.queryByText(/ditampilkan pada bagian Rangkaian terpilih/)).toBeNull()
+        expect(screen.queryByText('Alur surat terpilih')).toBeNull()
+        expect(screen.queryByText(/ditampilkan pada bagian Alur surat terpilih/)).toBeNull()
     })
 
     it('panel ?rangkaian= pindah dari kepala ke <li> kartunya (bukan kartu pertama) tanpa dipasang ulang', async () => {
         const hasilTertunda = deferred()
         mocks.lacak.mockImplementationOnce(() => hasilTertunda.promise)
         mount(`/surat/lacak?q=rapat&rangkaian=${R2}`)
-        expect(screen.getByText('Rangkaian terpilih')).toBeVisible()
+        expect(screen.getByText('Alur surat terpilih')).toBeVisible()
         expect(panel()).toHaveTextContent(R2)
         await maju(300)
         await act(async () => { hasilTertunda.resolve(hasil('rapat', [kartu(R1, 'RS-2025-000001'), kartu(R2, 'RS-2024-000002')])) })
@@ -133,7 +134,7 @@ describe('Halaman Lacak Surat', () => {
         const item = screen.getByRole('heading', { name: 'Judul RS-2024-000002' }).closest('li')
         expect(Array.from(daftar.children).indexOf(item)).toBe(1)
         expect(within(item).getByRole('region', { name: 'Panel Alur Surat' })).toHaveTextContent(R2)
-        expect(screen.queryByText('Rangkaian terpilih')).toBeNull()
+        expect(screen.queryByText('Alur surat terpilih')).toBeNull()
         expect(mocks.panelDipasang).toHaveBeenCalledTimes(1)
     })
 
@@ -143,7 +144,7 @@ describe('Halaman Lacak Surat', () => {
         await maju(300)
         const daftar = screen.getByRole('list', { name: 'Hasil lacak surat' })
         expect(daftar.children).toHaveLength(3)
-        expect(within(daftar.children[0]).getByText('Rangkaian terpilih')).toBeVisible()
+        expect(within(daftar.children[0]).getByText('Alur surat terpilih')).toBeVisible()
         expect(within(daftar.children[0]).getByRole('region', { name: 'Panel Alur Surat' })).toHaveTextContent(R3)
         expect(screen.getByRole('heading', { name: 'Judul RS-2025-000001' })).toBeVisible()
         expect(screen.getByRole('heading', { name: 'Judul RS-2024-000002' })).toBeVisible()
@@ -180,12 +181,12 @@ describe('Halaman Lacak Surat', () => {
         expect(new URLSearchParams(router.state.location.search).get('rangkaian')).toBe(R1)
     })
 
-    it('tombol Tutup panel rangkaian menghapus ?rangkaian= walau kartunya tidak ada di hasil', async () => {
+    it('tombol Tutup panel alur surat menghapus ?rangkaian= walau kartunya tidak ada di hasil', async () => {
         mocks.lacak.mockImplementation(async ({ q }) => hasil(q, []))
         mount(`/surat/lacak?q=rapat&rangkaian=${R2}`)
         await maju(300)
         expect(panel()).toHaveTextContent(R2)
-        fireEvent.click(screen.getByRole('button', { name: 'Tutup panel rangkaian' }))
+        fireEvent.click(screen.getByRole('button', { name: 'Tutup panel alur surat' }))
         expect(new URLSearchParams(router.state.location.search).get('rangkaian')).toBeNull()
         expect(panel()).toBeNull()
     })
@@ -216,16 +217,29 @@ describe('Halaman Lacak Surat', () => {
         expect(screen.getByRole('heading', { name: 'Judul RS-2025-000001' })).toBeVisible()
     })
 
-    it('tab Berkas Rangkaian lewat ?tab=berkas', () => {
+    it('tab Berkas Alur Surat lewat ?tab=berkas', () => {
         mount('/surat/lacak?tab=berkas')
         expect(screen.getByText('Isi tab berkas')).toBeVisible()
-        expect(screen.getByRole('tab', { name: 'Berkas Rangkaian' })).toHaveAttribute('aria-selected', 'true')
+        expect(screen.getByRole('tab', { name: 'Berkas Alur Surat' })).toHaveAttribute('aria-selected', 'true')
     })
 
     it('tab Perlu Dilengkapi lewat ?tab=perlu-dilengkapi tanpa memicu pencarian', async () => {
         mount('/surat/lacak?tab=perlu-dilengkapi')
         expect(screen.getByText('Isi tab perlu dilengkapi')).toBeVisible()
         expect(screen.getByRole('tab', { name: 'Perlu Dilengkapi' })).toHaveAttribute('aria-selected', 'true')
+        await maju(1000)
+        expect(mocks.lacak).not.toHaveBeenCalled()
+    })
+
+    it('tab Perlu Dilengkapi menampilkan jumlah yang sama dengan lencana menu, tanpa permintaan sendiri', async () => {
+        mount('/surat/lacak')
+        expect(screen.getByRole('tab', { name: 'Perlu Dilengkapi' })).toBeInTheDocument()
+        act(() => { catatTotalPerluDilengkapi(7) })
+        expect(screen.getByRole('tab', { name: 'Perlu Dilengkapi (7)' })).toBeInTheDocument()
+        act(() => { catatTotalPerluDilengkapi(150) })
+        expect(screen.getByRole('tab', { name: 'Perlu Dilengkapi (99+)' })).toBeInTheDocument()
+        act(() => { catatTotalPerluDilengkapi(0) })
+        expect(screen.getByRole('tab', { name: 'Perlu Dilengkapi' })).toBeInTheDocument()
         await maju(1000)
         expect(mocks.lacak).not.toHaveBeenCalled()
     })

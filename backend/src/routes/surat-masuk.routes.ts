@@ -38,6 +38,7 @@ import { badanPerluPersetujuan, rekamanPerluPersetujuan } from '../services/acce
 import { berkasHanyaTayang } from '../services/access/berkas-akses.js';
 import auditLogService from '../services/audit-log.service.js';
 import { suratAksiPayload } from '../services/rangkaian/aksi.js';
+import { alasanArsipSatuanDitahan, kesiapanArsipSurat } from '../services/rangkaian/kesiapan-arsip.js';
 import { fileValidationMiddleware } from '../middlewares/file-validation.middleware.js';
 import { sanitizeMultipartInput } from '../middlewares/sanitize.middleware.js';
 import { uploadLimiter } from '../middlewares/rate-limiter.middleware.js';
@@ -569,6 +570,11 @@ router.post('/:id/archive-full', validateIdParam(), canWriteMiddleware(), async 
         const access = await recordAccessService.check(req.user, 'surat_masuk', id);
         if (!access.exists || !access.mutable) {
             return res.status(404).json({ error: 'Surat masuk not found', message: 'Surat masuk tidak ditemukan.' });
+        }
+        // Surat anggota alur surat diarsipkan utuh bersama alurnya (Arsipkan Berkas), bukan satu per satu.
+        const arsipDitahan = alasanArsipSatuanDitahan(await kesiapanArsipSurat('surat_masuk', id));
+        if (arsipDitahan) {
+            return res.status(409).json({ error: arsipDitahan, message: arsipDitahan, code: 'ARSIP_MELALUI_ALUR_SURAT' });
         }
         const parsed = archiveRegistrationSchema.safeParse(req.body);
         if (!parsed.success) {

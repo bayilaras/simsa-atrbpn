@@ -1,9 +1,11 @@
-import { pgTable, uuid, varchar, text, date, timestamp, primaryKey, check } from 'drizzle-orm/pg-core';
+import { pgTable, uuid, varchar, text, date, timestamp, primaryKey, check, index } from 'drizzle-orm/pg-core';
 import { relations, sql } from 'drizzle-orm';
 import { users } from './users';
 import { unitKerja } from './unit-kerja';
 import { suratMasuk } from './surat-masuk';
 import { suratKeluar } from './surat-keluar';
+import { rangkaianSurat } from './rangkaian-surat';
+import { arsip } from './arsip';
 
 /**
  * Dosir (Case Files) - Groups related surat into case folders
@@ -47,6 +49,36 @@ export const dosirSuratKeluar = pgTable('dosir_surat_keluar', {
     primaryKey({ columns: [t.dosirId, t.suratKeluarId] })
 ]);
 
+/**
+ * Junction table: dosir <-> rangkaian_surat (migrasi 0061). Tautan tidak
+ * memberi hak baca atas isi rangkaian.
+ */
+export const dosirRangkaian = pgTable('dosir_rangkaian', {
+    dosirId: uuid('dosir_id').notNull().references(() => dosir.id, { onDelete: 'cascade' }),
+    rangkaianId: uuid('rangkaian_id').notNull().references(() => rangkaianSurat.id, { onDelete: 'restrict' }),
+    addedAt: timestamp('added_at').defaultNow().notNull(),
+    addedBy: uuid('added_by').references(() => users.id, { onDelete: 'set null' }),
+    notes: text('notes'),
+}, (t) => [
+    primaryKey({ name: 'dosir_rangkaian_pk', columns: [t.dosirId, t.rangkaianId] }),
+    index('idx_dosir_rangkaian_rangkaian').on(t.rangkaianId),
+]);
+
+/**
+ * Junction table: dosir <-> arsip (migrasi 0061). Tautan tidak memberi hak
+ * baca atas arsip.
+ */
+export const dosirArsip = pgTable('dosir_arsip', {
+    dosirId: uuid('dosir_id').notNull().references(() => dosir.id, { onDelete: 'cascade' }),
+    arsipId: uuid('arsip_id').notNull().references(() => arsip.id, { onDelete: 'restrict' }),
+    addedAt: timestamp('added_at').defaultNow().notNull(),
+    addedBy: uuid('added_by').references(() => users.id, { onDelete: 'set null' }),
+    notes: text('notes'),
+}, (t) => [
+    primaryKey({ name: 'dosir_arsip_pk', columns: [t.dosirId, t.arsipId] }),
+    index('idx_dosir_arsip_arsip').on(t.arsipId),
+]);
+
 // Relations
 export const dosirRelations = relations(dosir, ({ one, many }) => ({
     unitKerja: one(unitKerja, {
@@ -88,3 +120,5 @@ export type Dosir = typeof dosir.$inferSelect;
 export type NewDosir = typeof dosir.$inferInsert;
 export type DosirSuratMasuk = typeof dosirSuratMasuk.$inferSelect;
 export type DosirSuratKeluar = typeof dosirSuratKeluar.$inferSelect;
+export type DosirRangkaian = typeof dosirRangkaian.$inferSelect;
+export type DosirArsip = typeof dosirArsip.$inferSelect;

@@ -110,6 +110,17 @@ function assertDiberkaskan(berkas: BerkasRow): void {
     }
 }
 
+/**
+ * Berkas arsip rangkaian menyalin unit pengolah dan klasifikasinya saat dibuat
+ * dan tidak ikut berubah, jadi koreksi sesudahnya akan membuat keduanya berbeda.
+ */
+const PESAN_SUDAH_BERKAS_ARSIP = 'Rangkaian ini sudah memiliki berkas arsip. Unit pengolah dan klasifikasinya mengikuti berkas arsip itu dan tidak lagi dikoreksi dari sini.';
+
+async function punyaBerkasArsip(executor: Executor, rangkaianId: string): Promise<boolean> {
+    const [row] = await rows<{ id: string }>(executor, sql`SELECT id FROM arsip WHERE rangkaian_id = ${rangkaianId} LIMIT 1`);
+    return Boolean(row);
+}
+
 /** P5-T6-1: satu predikat §9 — `berkasService.unitDalamJangkauanBerkas` P3. */
 async function assertUnitDalamJangkauan(tx: Executor, rangkaianId: string, lama: string | null, baru: string): Promise<void> {
     if (lama === baru) return;
@@ -143,6 +154,7 @@ export const rangkaianKoreksiService = {
                 const berkas = await kunciBerkas(tx, rangkaianId);
                 if (!berkas) throw new NotFoundError('Rangkaian');
                 assertDiberkaskan(berkas);
+                if (await punyaBerkasArsip(tx, rangkaianId)) throw new ConflictError(PESAN_SUDAH_BERKAS_ARSIP);
                 // S-I3: pemeriksaan aplikasi di bawah kunci R yang sudah dipegang, karena indeks unik
                 // 0048 belum ada selama jendela §3→§5 atau hold CTRL-2. Indeks tetap jadi pengaman (23505).
                 const [terbuka] = await rows<{ id: string }>(tx, sql`
@@ -217,6 +229,7 @@ export const rangkaianKoreksiService = {
                 return { ...toDto(denied), unitKehilanganAkses: [], unitMendapatAkses: [] };
             }
 
+            if (await punyaBerkasArsip(tx, koreksi.rangkaian_id)) throw new ConflictError(PESAN_SUDAH_BERKAS_ARSIP);
             if (berkas.unit_pengolah_id !== koreksi.unit_pengolah_lama
                 || Number(berkas.klasifikasi_item_id) !== Number(koreksi.klasifikasi_lama)) {
                 throw new ConflictError('Berkas sudah berubah sejak koreksi diajukan; tolak koreksi ini lalu ajukan koreksi baru.');
@@ -259,7 +272,7 @@ export const rangkaianKoreksiService = {
         if (!berkas) throw new NotFoundError('Rangkaian');
         const koreksi = await rows<KoreksiRow>(db, sql`
             SELECT * FROM rangkaian_koreksi_berkas WHERE rangkaian_id = ${rangkaianId} ORDER BY diajukan_at DESC, id`);
-        const diberkaskan = berkas.status === 'diberkaskan';
+        const diberkaskan = berkas.status === 'diberkaskan' && !(await punyaBerkasArsip(db, rangkaianId));
         const kandidatIds = diberkaskan ? await berkasService.unitDalamJangkauanBerkas(db, rangkaianId) : [];
 
         const unitIds = [...new Set([

@@ -32,7 +32,7 @@ describe('LacakKelompokCard', () => {
         expect(tersamar).toHaveTextContent('Surat masuk · Sesditjen · Dikecualikan')
         expect(within(tersamar).queryByRole('link')).toBeNull()
         expect(tersamar.textContent).not.toMatch(/undefined|null/)
-        expect(screen.getByText('+3 surat lain dalam rangkaian ini')).toBeVisible()
+        expect(screen.getByText('+3 surat lain dalam alur surat ini')).toBeVisible()
         const tombol = screen.getByRole('button', { name: 'Buka rangkaian' })
         expect(tombol).toHaveAttribute('aria-expanded', 'false')
         fireEvent.click(tombol)

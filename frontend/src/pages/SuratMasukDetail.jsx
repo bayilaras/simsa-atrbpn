@@ -24,6 +24,9 @@ import { FilePreviewSection } from '@/components/surat-masuk/FilePreviewSection'
 import { StatusSidebar } from '@/components/surat-masuk/StatusSidebar'
 import { AlurSuratPanel } from '@/components/surat/AlurSuratPanel'
 import { TautkanDialog } from '@/components/surat/AlurSuratActions'
+import { KartuTahapSurat } from '@/components/surat/TahapAlurSurat'
+import { TindakLanjutMenu } from '@/components/surat/TindakLanjutMenu'
+import { useNamaUnitKerja } from '@/hooks/use-nama-unit-kerja'
 import { PenyelesaianDialog } from '@/components/distribusi/PenyelesaianDialog'
 import { KartuTunjukSilang } from '@/components/tunjuk-silang/KartuTunjukSilang'
 
@@ -57,6 +60,9 @@ export default function SuratMasukDetail() {
     // yang dipicu onChanged panel sendiri -- lihat komentar muatUlangKe di
     // AlurSuratPanel.jsx.
     const [alurVersi, setAlurVersi] = useState(0)
+    // Data alur surat yang dimuat panel Alur Surat; dipakai kartu tahap di atas halaman.
+    const [alur, setAlur] = useState(null)
+    const namaUnit = useNamaUnitKerja(surat?.unitKerjaId || '')
     // Sekali surat termuat untuk id ini, refresh berikutnya (mis. dari
     // onChanged AlurSuratPanel, atau setelah Terima/Arsip/Distribusi) bersifat
     // diam: tidak menyalakan `loading`, sehingga gerbang `if (loading) return
@@ -194,7 +200,7 @@ export default function SuratMasukDetail() {
         }
         toast({
             title: 'Surat ditandai selesai',
-            description: 'Status surat menjadi Sudah Dibalas dan surat kini ada di Siap diberkaskan.',
+            description: 'Status surat menjadi Selesai (Tanpa Balasan) dan surat kini ada di Siap diarsipkan.',
         })
         fetchSurat()
         setAlurVersi((v) => v + 1)
@@ -231,6 +237,12 @@ export default function SuratMasukDetail() {
     // server; jawaban tanpa bidang `rangkaian` tidak menawarkan tombol ini.
     // Surat yang sudah ber-rangkaian memakai Tandai Selesai di Alur Surat.
     const bolehTandaiSelesai = isAdmin && surat.rangkaian === null && surat.statusAlur === 'terdaftar'
+    // Data alur milik surat lain (sisa navigasi sebelumnya) tidak dipakai.
+    const alurSurat = alur && surat.rangkaian && alur.rangkaian?.id === surat.rangkaian.id ? alur : null
+    const segarkanAlur = () => {
+        fetchSurat()
+        setAlurVersi((v) => v + 1)
+    }
 
     return (
         <div className="space-y-6">
@@ -246,6 +258,36 @@ export default function SuratMasukDetail() {
                 onPenyelesaian={handlePenyelesaian}
                 onTautkan={() => setTautkanOpen(true)}
                 isAdmin={isAdmin}
+            />
+
+            <KartuTahapSurat
+                jenis="surat_masuk"
+                surat={surat}
+                alur={alurSurat}
+                namaUnit={namaUnit}
+                bolehTandaiSelesai={bolehTandaiSelesai}
+                aksi={{
+                    disposisi: () => setDistributeDialogOpen(true),
+                    terima: handleTerima,
+                    tandai_selesai: () => setTandaiSelesaiOpen(true),
+                    arsipkan_surat: () => setArchiveDialogOpen(true),
+                }}
+                slotAksi={{
+                    tindak_lanjut: (
+                        <TindakLanjutMenu
+                            jenis="surat_masuk"
+                            surat={surat}
+                            aksiDiizinkan={surat.aksiDiizinkan || []}
+                            onDisposisi={() => setDistributeDialogOpen(true)}
+                            onTerima={handleTerima}
+                            onPenyelesaian={handlePenyelesaian}
+                            onTautkan={() => setTautkanOpen(true)}
+                            variant="default"
+                            label="Buat Tindak Lanjut"
+                        />
+                    ),
+                }}
+                onAlurBerubah={segarkanAlur}
             />
 
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
@@ -267,7 +309,7 @@ export default function SuratMasukDetail() {
                             </CardContent>
                         </Card>
                     )}
-                    <AlurSuratPanel jenis="surat_masuk" suratId={surat.id} aksesMelalui={aksesMelalui} onChanged={fetchSurat} muatUlangKe={alurVersi} />
+                    <AlurSuratPanel jenis="surat_masuk" suratId={surat.id} aksesMelalui={aksesMelalui} onChanged={fetchSurat} muatUlangKe={alurVersi} onTermuat={setAlur} />
                     <FilePreviewSection surat={surat} />
                 </div>
 
@@ -321,7 +363,7 @@ export default function SuratMasukDetail() {
                 label="Catatan penyelesaian"
                 submitLabel="Tandai Selesai"
                 description={`Untuk surat ${surat.nomorSurat || 'ini'} yang tidak perlu didisposisikan atau dibalas, misalnya undangan, tembusan, atau edaran. `
-                    + 'Surat pindah ke Siap diberkaskan dan statusnya menjadi Sudah Dibalas. Tindakan ini diaudit dan dapat dibuka kembali.'}
+                    + 'Surat pindah ke Siap diarsipkan dan statusnya menjadi Selesai (Tanpa Balasan). Tindakan ini diaudit dan dapat dibuka kembali.'}
                 onSubmit={handleTandaiSelesai}
             />
 

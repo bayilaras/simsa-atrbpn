@@ -47,13 +47,13 @@ describe('TutupMassalDataLama', () => {
         render(<TutupMassalDataLama />)
         fireEvent.change(await screen.findByLabelText('Tahun'), { target: { value: '2022' } })
         fireEvent.click(screen.getByRole('button', { name: 'Pratinjau' }))
-        expect(await screen.findByText(/4 rangkaian siap diberkaskan/)).toBeInTheDocument()
+        expect(await screen.findByText(/4 alur surat siap diberkaskan/)).toBeInTheDocument()
         const terapkan = screen.getByRole('button', { name: 'Tutup massal 4 rangkaian' })
         expect(terapkan).toBeDisabled()
         fireEvent.click(screen.getByLabelText(/Saya memahami/))
         fireEvent.click(terapkan)
         await waitFor(() => expect(mocks.tutup).toHaveBeenLastCalledWith({ tahun: 2022, dryRun: false, konfirmasi: true, expectedCount: 4 }))
-        expect(await screen.findByText('4 rangkaian diberkaskan.')).toBeInTheDocument()
+        expect(await screen.findByText('4 alur surat diberkaskan.')).toBeInTheDocument()
     })
 
     it('memanggil onSelesai setelah penerapan agar daftar dimuat ulang', async () => {
@@ -74,7 +74,7 @@ describe('TutupMassalDataLama', () => {
         mocks.tutup.mockResolvedValue({ jumlah: 5, tanpaKlasifikasi: 0, contoh: [], contohTanpaKlasifikasi: [], terpotong: false, diterapkan: 0 })
         render(<TutupMassalDataLama />)
         fireEvent.click(await screen.findByRole('button', { name: 'Pratinjau' }))
-        await screen.findByText(/5 rangkaian siap diberkaskan/)
+        await screen.findByText(/5 alur surat siap diberkaskan/)
         fireEvent.click(screen.getByRole('button', { name: 'Pilih KU.01' }))
         expect(screen.queryByRole('button', { name: /Tutup massal 5/ })).not.toBeInTheDocument()
     })
@@ -88,16 +88,16 @@ describe('TutupMassalDataLama', () => {
             .mockResolvedValueOnce({ jumlah: 100, tanpaKlasifikasi: 0, contoh: [], contohTanpaKlasifikasi: [], terpotong: false, diterapkan: 0 })
         render(<TutupMassalDataLama />)
         fireEvent.click(await screen.findByRole('button', { name: 'Pratinjau' }))
-        await screen.findByText(/500 rangkaian siap diberkaskan/)
+        await screen.findByText(/500 alur surat siap diberkaskan/)
         fireEvent.click(screen.getByLabelText(/Saya memahami/))
         fireEvent.click(screen.getByRole('button', { name: 'Tutup massal 500 rangkaian' }))
-        expect(await screen.findByText('500 rangkaian diberkaskan.')).toBeInTheDocument()
+        expect(await screen.findByText('500 alur surat diberkaskan.')).toBeInTheDocument()
 
         // Klik Pratinjau lagi setelah penerapan: pratinjau baru harus tampil, bukan hasil lama yang tersembunyi.
         fireEvent.click(screen.getByRole('button', { name: 'Pratinjau' }))
-        expect(await screen.findByText(/100 rangkaian siap diberkaskan/)).toBeInTheDocument()
+        expect(await screen.findByText(/100 alur surat siap diberkaskan/)).toBeInTheDocument()
         expect(screen.getByRole('button', { name: 'Tutup massal 100 rangkaian' })).toBeInTheDocument()
-        expect(screen.queryByText('500 rangkaian diberkaskan.')).not.toBeInTheDocument()
+        expect(screen.queryByText('500 alur surat diberkaskan.')).not.toBeInTheDocument()
     })
 
     it('mengabaikan respons pratinjau usang dan mengunci filter saat sibuk (F2)', async () => {
@@ -121,7 +121,7 @@ describe('TutupMassalDataLama', () => {
         await waitFor(() => expect(tahunSelect).not.toBeDisabled())
 
         // Respons usang (untuk tahun=2022) tidak boleh mengisi pratinjau setelah filter berganti ke 2023.
-        expect(screen.queryByText(/rangkaian siap diberkaskan/)).not.toBeInTheDocument()
+        expect(screen.queryByText(/alur surat siap diberkaskan/)).not.toBeInTheDocument()
         expect(screen.queryByRole('button', { name: /Tutup massal/ })).not.toBeInTheDocument()
         expect(mocks.tutup).toHaveBeenCalledTimes(1)
         expect(mocks.tutup).toHaveBeenCalledWith({ tahun: 2022, dryRun: true })

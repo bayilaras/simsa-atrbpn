@@ -490,7 +490,7 @@ export default function RetentionManagement() {
                                     <TableHead className="w-[150px]">Nomor Berkas</TableHead>
                                     <TableHead className="w-[100px]">Kode</TableHead>
                                     <TableHead>Uraian</TableHead>
-                                    <TableHead className="w-[180px]">Pemicu Retensi</TableHead>
+                                    <TableHead className="w-[180px]">Tanggal Mulai Hitung Retensi</TableHead>
                                     <TableHead className="w-[150px]">Tgl Kadaluarsa</TableHead>
                                     <TableHead className="w-[120px]">Hasil Akhir</TableHead>
                                     <TableHead className="w-[110px] text-right">Aksi</TableHead>
@@ -513,7 +513,7 @@ export default function RetentionManagement() {
                                         <TableCell data-label="Uraian" className="max-w-xs truncate text-sm" title={arch.uraianBerkas}>
                                             {arch.uraianBerkas || arch.uraianItem || '-'}
                                         </TableCell>
-                                        <TableCell data-label="Pemicu Retensi" className="text-xs">
+                                        <TableCell data-label="Tanggal Mulai Hitung Retensi" className="text-xs">
                                             <p className="font-medium truncate max-w-[170px]" title={arch.retentionTriggerLabel}>{arch.retentionTriggerLabel || '-'}</p>
                                             <p className="text-muted-foreground">{formatDate(arch.retentionTriggerDate)}</p>
                                         </TableCell>

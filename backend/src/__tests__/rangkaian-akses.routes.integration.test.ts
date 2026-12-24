@@ -138,11 +138,13 @@ describe('GET detail surat lintas unit', () => {
 describe('aksiDiizinkan dan statusAlur dari server (T16)', () => {
     it('pemilik (TU) surat masuk induk mendapat seluruh aksi pemilik', async () => {
         const { body } = await request(app).get(`/api/surat-masuk/${SURAT.smBiasa}`).set(sebagai(PENGGUNA.tu)).expect(200);
-        expect([...body.data.aksiDiizinkan].sort()).toEqual(['arsipkan', 'buat_nota_dinas', 'disposisi', 'edit', 'hapus', 'saya_balas', 'tautkan']);
+        // Surat anggota alur yang masih berjalan diarsipkan utuh lewat alurnya, jadi `arsipkan` tidak ditawarkan.
+        expect([...body.data.aksiDiizinkan].sort()).toEqual(['buat_nota_dinas', 'disposisi', 'edit', 'hapus', 'saya_balas', 'tautkan']);
         expect(body.data).toMatchObject({
             statusAlur: 'ditindaklanjuti',
             distribusiUnitSaya: null,
             rangkaian: { id: RANGKAIAN.rs1, kode: 'RS-2026-000001', status: 'aktif' },
+            alurArsip: { melaluiRangkaian: true, sudahAdaBerkasArsip: false, alasanDitahan: expect.stringContaining('RS-2026-000001') },
         });
     });
 

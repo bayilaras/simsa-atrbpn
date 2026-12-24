@@ -43,7 +43,7 @@ describe('kolom Nasib Akhir di daftar arsip', () => {
 
         const tanpaPemicu = await selNasibAkhir('Berkas tanpa pemicu')
         expect(tanpaPemicu).toHaveTextContent('Menunggu verifikasi')
-        expect(tanpaPemicu.querySelector('[title]')).toHaveAttribute('title', 'Menunggu verifikasi pemicu retensi')
+        expect(tanpaPemicu.querySelector('[title]')).toHaveAttribute('title', 'Menunggu verifikasi tanggal mulai hitung retensi')
 
         const lama = await selNasibAkhir('Berkas lama')
         expect(lama).toHaveTextContent('Menunggu rekonsiliasi')

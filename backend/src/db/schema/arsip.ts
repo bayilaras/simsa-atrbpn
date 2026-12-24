@@ -12,6 +12,9 @@ export const arsip = pgTable('arsip', {
     jenisArsip: varchar('jenis_arsip', { length: 20 }).notNull(), // 'masuk', 'keluar'
     mediaType: varchar('media_type', { length: 50 }).default('kertas'), // 'kertas', 'foto', 'video', 'audio', 'elektronik', 'lainnya'
     sourceSuratId: uuid('source_surat_id'), // Reference to original surat
+    // Berkas dari satu alur surat (rangkaian). FK, indeks unik parsial, dan
+    // pengamannya ada di migrasi 0060 agar skema tidak saling mengimpor.
+    rangkaianId: uuid('rangkaian_id'),
     tahun: integer('tahun').notNull(),
     // Identifikasi Berkas
     nomorBerkas: varchar('nomor_berkas', { length: 100 }),
@@ -110,6 +113,13 @@ export const arsip = pgTable('arsip', {
     check(
         'arsip_source_surat_kind_check',
         sql`${table.sourceSuratId} is null or ${table.jenisArsip} in ('masuk', 'keluar')`,
+    ),
+    uniqueIndex('arsip_rangkaian_uidx')
+        .on(table.rangkaianId)
+        .where(sql`${table.rangkaianId} is not null`),
+    check(
+        'arsip_rangkaian_bukan_surat_tunggal_check',
+        sql`${table.rangkaianId} is null or ${table.sourceSuratId} is null`,
     ),
     check(
         'arsip_retention_trigger_type_check',

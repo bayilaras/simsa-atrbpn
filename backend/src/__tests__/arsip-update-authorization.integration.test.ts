@@ -5,7 +5,7 @@ import { pgcrypto } from '@electric-sql/pglite/contrib/pgcrypto';
 import { drizzle } from 'drizzle-orm/pglite';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as schema from '../db/schema';
-import { enterTestMigratorRole } from './helpers/database-role-fixture';
+import { enterTestMigratorRole, tambahKolomArsip0060 } from './helpers/database-role-fixture';
 
 const holder = vi.hoisted(() => ({ db: null as any }));
 vi.mock('../config/database', () => ({ db: holder.db }));
@@ -28,6 +28,7 @@ beforeAll(async () => {
             await database.exec(statement);
         }
     }
+    await tambahKolomArsip0060(database);
     holder.db = drizzle(database, { schema });
     ({ arsipService: service } = await import('../services/arsip.service'));
     ({ recordAccessService: access } = await import('../services/record-access.service'));

@@ -1,4 +1,5 @@
 import { sql } from 'drizzle-orm';
+import type { RingkasanBerkasArsip } from './rangkaian/arsip-rangkaian.service.js';
 import { db } from '../config/database';
 import {
     readRefKey,
@@ -123,6 +124,10 @@ export interface RangkaianDetail {
         createdAt: string;
     };
     dialihkanDari: { id: string; kode: string } | null;
+    /** Diisi rute GET rangkaian: berkas arsip rangkaian ini; rinciannya hanya bila arsipnya boleh dibuka. */
+    berkasArsip?: RingkasanBerkasArsip | null;
+    /** Diisi rute GET rangkaian, hanya untuk yang berwenang mengarsipkan berkas. */
+    kesiapanArsip?: { disposisiTerbuka: number; suratKeluarTertahan: number } | null;
     aksesMelalui: AksesRangkaian;
     peserta: PesertaRangkaian[];
     anggota: Array<AnggotaTerlihat | AnggotaTersamar>;

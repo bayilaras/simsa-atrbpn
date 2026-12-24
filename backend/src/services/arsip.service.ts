@@ -31,7 +31,7 @@ import { lockAuthorizationMandatesShared } from '../utils/authorization-mandate-
 import { pastikanBelumBerubah } from '../utils/versi-rekaman.js';
 import { hasPostgresErrorCode } from '../utils/postgres-errors.js';
 import { jakartaDate, jakartaTanggalPanjang } from '../utils/jakarta-date.js';
-import { isAllowedForClassification, recordAccessService } from './record-access.service';
+import { isAllowedForClassification, recordAccessService, requiresExplicitAccessGrant } from './record-access.service';
 import { barisDari, kelasSumberSurat, normalizeSecurityClassification, rankKelas } from './access/visibility-spec';
 import { alasanArsipTerkunci } from './access/arsip-aksi';
 import { ARSIP_KOLOM_DAFTAR, KOLOM_ARSIP, proyeksiTanpaIsi } from './access/kolom-rekaman';
@@ -319,6 +319,30 @@ export class ArsipService {
         if (rank === null) throw new ValidationError('Klasifikasi keamanan arsip tidak dikenali.');
         if (rank < rankSumber) throw new AppError(PESAN_KELAS_DI_BAWAH_SUMBER, 422);
         return kelas;
+    }
+
+    /**
+     * Kelas tertinggi surat anggota sebuah rangkaian (yang tidak terhapus);
+     * null bila ada anggota yang kelasnya tidak dikenali.
+     */
+    private async kelasTertinggiRangkaian(tx: any, rangkaianId: string): Promise<string | null> {
+        const baris = barisDari<{ jenis: 'surat_masuk' | 'surat_keluar'; sifat_surat: string | null; klasifikasi_keamanan: string | null }>(
+            await tx.execute(sql`
+                SELECT CASE WHEN a.surat_masuk_id IS NOT NULL THEN 'surat_masuk' ELSE 'surat_keluar' END AS jenis,
+                       sm.sifat_surat, sk.klasifikasi_keamanan
+                  FROM rangkaian_anggota a
+                  LEFT JOIN surat_masuk sm ON sm.id = a.surat_masuk_id
+                  LEFT JOIN surat_keluar sk ON sk.id = a.surat_keluar_id
+                 WHERE a.rangkaian_id = ${rangkaianId}
+                   AND coalesce(sm.is_deleted, sk.is_deleted) IS NOT TRUE`));
+        let tertinggi = 'biasa';
+        for (const row of baris) {
+            const kelas = kelasSumberSurat(row.jenis, { sifatSurat: row.sifat_surat, klasifikasiKeamanan: row.klasifikasi_keamanan });
+            const rank = rankKelas(kelas);
+            if (rank === null) return null;
+            if (rank > (rankKelas(tertinggi) ?? 0)) tertinggi = kelas;
+        }
+        return tertinggi;
     }
 
     /** Kelas ternormalisasi surat sumber arsip tertaut; null bila sumbernya tidak ada. */
@@ -871,6 +895,13 @@ export class ArsipService {
             if (data.klasifikasiKeamanan !== undefined && existing.sourceSuratId) {
                 this.kelasArsipDariSumber(
                     await this.kelasSumberArsip(tx, existing),
+                    data.klasifikasiKeamanan ?? 'biasa',
+                );
+            }
+            // Berkas arsip dari alur surat: tidak di bawah kelas tertinggi surat di dalamnya.
+            if (data.klasifikasiKeamanan !== undefined && existing.rangkaianId) {
+                this.kelasArsipDariSumber(
+                    await this.kelasTertinggiRangkaian(tx, existing.rangkaianId),
                     data.klasifikasiKeamanan ?? 'biasa',
                 );
             }
@@ -1446,6 +1477,188 @@ export class ArsipService {
             }
             return archived;
         });
+    }
+
+    /**
+     * Berkas arsip dari satu alur surat (rangkaian) yang sudah diberkaskan:
+     * satu baris arsip milik unit pengolah, dan satu butir untuk setiap surat
+     * anggota, urut tanggal surat. Dijalankan di dalam transaksi pemanggil,
+     * yang sudah mengunci rangkaian dan memeriksa wewenangnya.
+     *
+     * - Surat anggota tidak diubah: `is_archived` dan pemiliknya tetap. Berkas
+     *   ini tidak memakai `source_surat_id`, jadi pengaman 0021 tidak berlaku;
+     *   surat anggota terkunci oleh status rangkaian (0046).
+     * - Kelas keamanan berkas tidak boleh di bawah kelas tertinggi anggotanya.
+     *   Kelas anggota yang tidak dikenal menghentikan pengarsipan.
+     * - Uraian butir memuat nomor dan perihal hanya untuk surat milik unit
+     *   pengolah sendiri yang kelasnya terbuka. Surat unit lain dan surat yang
+     *   kelasnya memerlukan izin akses per rekaman dicatat tanpa nomor dan
+     *   perihal: hak baca atas berkas arsip bukan hak baca atas surat itu.
+     *   Isinya tetap dibaca lewat alur surat, yang menyamarkan per pembaca.
+     */
+    async registerFromRangkaian(tx: any, input: {
+        rangkaian: { id: string; kode: string; tahun: number; unitPengolahId: string };
+        klasifikasiItemId: number;
+        jraItemId: number;
+        nomorBerkas: string;
+        uraianBerkas: string;
+        klasifikasiKeamanan?: string | null;
+        storageLocationId?: string | null;
+        lokasiFc?: string | null;
+        lokasiLaci?: string | null;
+        lokasiFolder?: string | null;
+        keterangan?: string | null;
+        createdBy?: string;
+    }): Promise<{ arsip: Arsip; jumlahButir: number; kelasTertinggiAnggota: string; anggota: Array<{ jenis: 'surat_masuk' | 'surat_keluar'; suratId: string }> }> {
+        const { rangkaian } = input;
+        const anggota = barisDari<{
+            jenis: 'surat_masuk' | 'surat_keluar'; surat_id: string; peran: string;
+            nomor_surat: string | null; perihal: string | null; tanggal_surat: string | null;
+            sifat_surat: string | null; klasifikasi_keamanan: string | null;
+            unit_kerja_id: string | null; unit_nama: string | null;
+        }>(await tx.execute(sql`
+            SELECT CASE WHEN a.surat_masuk_id IS NOT NULL THEN 'surat_masuk' ELSE 'surat_keluar' END AS jenis,
+                   coalesce(a.surat_masuk_id, a.surat_keluar_id)::text AS surat_id,
+                   a.peran,
+                   coalesce(sm.nomor_surat, sk.nomor_surat) AS nomor_surat,
+                   coalesce(sm.perihal, sk.perihal) AS perihal,
+                   coalesce(sm.tanggal_surat, sk.tanggal_surat)::text AS tanggal_surat,
+                   sm.sifat_surat, sk.klasifikasi_keamanan,
+                   coalesce(sm.unit_kerja_id, sk.unit_kerja_id) AS unit_kerja_id, u.name AS unit_nama
+              FROM rangkaian_anggota a
+              LEFT JOIN surat_masuk sm ON sm.id = a.surat_masuk_id
+              LEFT JOIN surat_keluar sk ON sk.id = a.surat_keluar_id
+              LEFT JOIN unit_kerja u ON u.id = coalesce(sm.unit_kerja_id, sk.unit_kerja_id)
+             WHERE a.rangkaian_id = ${rangkaian.id}
+               AND coalesce(sm.is_deleted, sk.is_deleted) IS NOT TRUE
+             ORDER BY coalesce(sm.tanggal_surat, sk.tanggal_surat) NULLS LAST, a.ditambahkan_at, a.id`));
+        if (anggota.length === 0) {
+            throw new ValidationError('Rangkaian ini tidak memiliki surat yang dapat diarsipkan.');
+        }
+
+        let kelasTertinggiAnggota = 'biasa';
+        const kelasAnggota = anggota.map((row) => {
+            const kelas = kelasSumberSurat(row.jenis, { sifatSurat: row.sifat_surat, klasifikasiKeamanan: row.klasifikasi_keamanan });
+            const rank = rankKelas(kelas);
+            if (rank === null) {
+                throw new ValidationError(
+                    'Klasifikasi keamanan salah satu surat dalam rangkaian tidak dikenali. Perbaiki sifat atau klasifikasi keamanan surat itu terlebih dahulu.',
+                );
+            }
+            if (rank > (rankKelas(kelasTertinggiAnggota) ?? 0)) kelasTertinggiAnggota = kelas;
+            return kelas;
+        });
+        const klasifikasiKeamanan = this.kelasArsipDariSumber(kelasTertinggiAnggota, input.klasifikasiKeamanan);
+
+        const [unit] = await tx.select({ name: unitKerja.name }).from(unitKerja)
+            .where(eq(unitKerja.id, rangkaian.unitPengolahId)).limit(1);
+        if (!unit) throw new ValidationError('Unit pengolah berkas tidak ditemukan.');
+
+        if (input.storageLocationId) {
+            await this.kunciLokasiSimpan(tx, input.storageLocationId, rangkaian.unitPengolahId);
+        }
+
+        // Berkas ganda dan aturan retensi diperiksa sebelum keunikan nomor berkas: pengiriman ulang
+        // mendapat pesan yang benar, dan permintaan yang memang akan ditolak tidak dapat dipakai
+        // untuk menebak nomor berkas yang sudah ada di unit pengolah.
+        const [sudahAda] = await tx.select({ id: arsip.id }).from(arsip)
+            .where(eq(arsip.rangkaianId, rangkaian.id)).limit(1);
+        if (sudahAda) throw new ConflictError('Rangkaian ini sudah memiliki berkas arsip.');
+
+        const assignment = await archiveRuleAssignmentService.resolveActive(tx, {
+            klasifikasiItemId: input.klasifikasiItemId,
+            jraItemId: input.jraItemId,
+        });
+
+        const nomorBerkas = input.nomorBerkas.trim();
+        await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${JSON.stringify(['arsip-nomor-berkas', rangkaian.unitPengolahId, rangkaian.tahun, nomorBerkas])}))`);
+        const [ganda] = await tx.select({ id: arsip.id }).from(arsip).where(and(
+            eq(arsip.unitKerjaId, rangkaian.unitPengolahId),
+            eq(arsip.tahun, rangkaian.tahun),
+            eq(arsip.nomorBerkas, nomorBerkas),
+        )).limit(1);
+        if (ganda) {
+            throw new ConflictError(`Nomor berkas ${nomorBerkas} sudah dipakai arsip lain di unit pengolah untuk tahun ${rangkaian.tahun}. Gunakan nomor berkas lain.`);
+        }
+
+        const butir = anggota.map((row, index) => {
+            const jenisTeks = row.jenis === 'surat_masuk' ? 'Surat masuk' : 'Surat keluar';
+            // Nomor dan perihal hanya untuk surat milik unit pengolah sendiri yang kelasnya terbuka:
+            // berkas ini dibaca seluruh unit pengolah, sedangkan surat unit lain tidak.
+            const milikUnitPengolah = row.unit_kerja_id === rangkaian.unitPengolahId;
+            const uraian = requiresExplicitAccessGrant(kelasAnggota[index])
+                ? `${jenisTeks} (isi dikecualikan; lihat alur surat ${rangkaian.kode})`
+                : !milikUnitPengolah
+                    ? `${jenisTeks} dari ${row.unit_nama?.trim() || 'unit lain'} (rincian pada alur surat ${rangkaian.kode})`
+                    : `${jenisTeks} ${row.nomor_surat?.trim() ? `No. ${row.nomor_surat.trim()}` : 'tanpa nomor'}: ${row.perihal?.trim() || '-'}`;
+            return {
+                // Lebar tetap agar urutan teks sama dengan urutan tanggal pada berkas berisi 10 surat atau lebih.
+                nomorItem: String(index + 1).padStart(String(anggota.length).length, '0'),
+                uraianItem: uraian,
+                tingkatPerkembangan: 'Asli',
+                tanggalItem: row.tanggal_surat,
+                jumlah: 1,
+                mediaType: 'kertas',
+                lokasiFc: input.lokasiFc?.trim() || '',
+                lokasiLaci: input.lokasiLaci?.trim() || '',
+                lokasiFolder: input.lokasiFolder?.trim() || '',
+                sourceSuratMasukId: row.jenis === 'surat_masuk' ? row.surat_id : null,
+                sourceSuratKeluarId: row.jenis === 'surat_keluar' ? row.surat_id : null,
+            };
+        });
+        const tanggal = anggota.map((row) => row.tanggal_surat).filter((nilai): nilai is string => Boolean(nilai)).sort();
+        const induk = anggota.find((row) => row.peran === 'induk') ?? anggota[0];
+
+        const [arsipEntry] = await tx
+            .insert(arsip)
+            .values({
+                unitKerjaId: rangkaian.unitPengolahId,
+                // Jenis mengikuti surat induk agar berkas tampil pada tab daftar arsip yang sama.
+                jenisArsip: induk.jenis === 'surat_masuk' ? 'masuk' : 'keluar',
+                sourceSuratId: null,
+                rangkaianId: rangkaian.id,
+                tahun: rangkaian.tahun,
+                nomorBerkas,
+                uraianBerkas: input.uraianBerkas.trim(),
+                tanggalArsip: butir[0].tanggalItem,
+                lokasiFc: input.lokasiFc?.trim() || null,
+                lokasiLaci: input.lokasiLaci?.trim() || null,
+                lokasiFolder: input.lokasiFolder?.trim() || null,
+                storageLocationId: input.storageLocationId ?? null,
+                retentionTriggerType: null,
+                retentionTriggerLabel: null,
+                retentionTriggerDate: null,
+                retentionTriggerEvidence: null,
+                klasifikasiKeamanan,
+                unitPengolah: unit.name,
+                kurunWaktu: tanggal.length > 0 ? `${tanggal[0]} s/d ${tanggal[tanggal.length - 1]}` : null,
+                nomorItem: butir[0].nomorItem,
+                uraianItem: butir[0].uraianItem,
+                tingkatPerkembangan: butir[0].tingkatPerkembangan,
+                jumlah: butir.length,
+                keterangan: input.keterangan?.trim() || null,
+                nomorSuratOriginal: rangkaian.kode,
+                perihalOriginal: input.uraianBerkas.trim(),
+                tanggalKadaluarsa: null,
+                ...assignment.cache,
+                createdBy: input.createdBy,
+            })
+            .returning();
+
+        await tx.insert(arsipItems).values(butir.map((item) => ({ ...item, arsipId: arsipEntry.id })));
+
+        const terdaftar = await archiveRuleAssignmentService.attachInitialSnapshot(
+            tx,
+            arsipEntry.id,
+            assignment,
+            input.createdBy,
+        );
+        return {
+            arsip: terdaftar,
+            jumlahButir: butir.length,
+            kelasTertinggiAnggota,
+            anggota: anggota.map((row) => ({ jenis: row.jenis, suratId: row.surat_id })),
+        };
     }
 
     /** Evaluate lifecycle state from the archive's immutable current snapshot. */

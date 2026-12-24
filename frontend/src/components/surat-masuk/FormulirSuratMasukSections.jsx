@@ -156,7 +156,7 @@ export function IdentitasSuratMasukSection({
                     {rangkaianTerkunci && (
                         <p className="text-xs font-medium text-amber-700 dark:text-amber-300 flex items-center gap-1">
                             <Lock className="h-3 w-3" aria-hidden="true" />
-                            Dikunci karena rangkaian sudah diberkaskan
+                            Dikunci karena alur surat sudah diberkaskan
                         </p>
                     )}
 
@@ -312,7 +312,7 @@ export function IdentitasSuratMasukSection({
                                 className="resize-none focus-visible:ring-primary"
                             />
                             <p className="text-xs text-muted-foreground">
-                                Surat ini bagian dari rangkaian; perubahan nomor/perihal/sifat dicatat.
+                                Surat ini bagian dari alur surat; perubahan nomor/perihal/sifat dicatat.
                             </p>
                             {fieldErrors.alasanKoreksi && <p id="alasan-koreksi-error" className="text-sm text-destructive">{fieldErrors.alasanKoreksi}</p>}
                         </div>

@@ -27,7 +27,7 @@ export function AlurSuratActions({ detail, onChanged }) {
     if (!detail?.rangkaian) return null
     const r = detail.rangkaian
     const aksi = new Set(detail.aksiDiizinkan || [])
-    const tampil = ['tandai_selesai', 'buka_kembali', 'berkaskan', 'ubah_unit_pengolah', 'gabung'].some((kode) => aksi.has(kode))
+    const tampil = ['tandai_selesai', 'buka_kembali', 'berkaskan', 'buat_berkas_arsip', 'ubah_unit_pengolah', 'gabung'].some((kode) => aksi.has(kode))
     if (!tampil) return null
     const tutup = (value) => { if (!value) setDialog(null) }
     const berhasil = (pesan) => { toast({ title: 'Berhasil', description: pesan }); onChanged?.() }
@@ -35,34 +35,35 @@ export function AlurSuratActions({ detail, onChanged }) {
         <div className="flex flex-wrap gap-2" role="group" aria-label="Aksi rangkaian">
             {aksi.has('tandai_selesai') && <Button type="button" size="sm" variant="outline" onClick={() => setDialog('selesai')}>Tandai Selesai</Button>}
             {aksi.has('buka_kembali') && <Button type="button" size="sm" variant="outline" onClick={() => setDialog('buka')}>Buka Kembali</Button>}
-            {aksi.has('berkaskan') && <Button type="button" size="sm" onClick={() => setDialog('berkaskan')}>Berkaskan ke Direktorat (Unit Pengolah)</Button>}
+            {aksi.has('berkaskan') && <Button type="button" size="sm" onClick={() => setDialog('berkaskan')}>Arsipkan Berkas</Button>}
+            {aksi.has('buat_berkas_arsip') && <Button type="button" size="sm" onClick={() => setDialog('berkaskan')}>Buat Berkas Arsip dari Alur Ini</Button>}
             {aksi.has('ubah_unit_pengolah') && <Button type="button" size="sm" variant="outline" onClick={() => setDialog('pengolah')}>Ubah Unit Pengolah</Button>}
-            {aksi.has('gabung') && <Button type="button" size="sm" variant="outline" onClick={() => setDialog('gabung')}>Gabungkan Rangkaian</Button>}
+            {aksi.has('gabung') && <Button type="button" size="sm" variant="outline" onClick={() => setDialog('gabung')}>Gabungkan Alur Surat</Button>}
             {aksi.has('tandai_selesai') && (
                 <AlasanDialog open={dialog === 'selesai'} onOpenChange={tutup} title="Tandai Selesai" label="Catatan penyelesaian"
-                    description="Menandai rangkaian selesai secara manual. Tidak boleh ada disposisi terbuka atau surat keluar draft."
-                    onSubmit={async (catatan) => { await rangkaianService.tandaiSelesai(r.id, catatan); berhasil('Rangkaian ditandai selesai') }} />
+                    description="Menandai alur surat selesai secara manual. Tidak boleh ada disposisi terbuka atau surat keluar draft."
+                    onSubmit={async (catatan) => { await rangkaianService.tandaiSelesai(r.id, catatan); berhasil('Alur surat ditandai selesai') }} />
             )}
             {aksi.has('buka_kembali') && (
-                <AlasanDialog open={dialog === 'buka'} onOpenChange={tutup} title="Buka Kembali Rangkaian"
-                    description={`Rangkaian ${r.kode} kembali berstatus aktif.`}
-                    onSubmit={async (alasan) => { await rangkaianService.bukaKembali(r.id, alasan); berhasil('Rangkaian dibuka kembali') }} />
+                <AlasanDialog open={dialog === 'buka'} onOpenChange={tutup} title="Buka Kembali Alur Surat"
+                    description={`Alur surat ${r.kode} kembali berstatus aktif.`}
+                    onSubmit={async (alasan) => { await rangkaianService.bukaKembali(r.id, alasan); berhasil('Alur surat dibuka kembali') }} />
             )}
             {dialog === 'berkaskan' && (
-                <BerkaskanDialog open onOpenChange={tutup} rangkaian={r} onBerhasil={() => berhasil(`Rangkaian ${r.kode} diberkaskan`)} />
+                <BerkaskanDialog open onOpenChange={tutup} rangkaian={r} onBerhasil={() => berhasil(`Alur ${r.kode} tersimpan sebagai berkas arsip`)} />
             )}
             {dialog === 'pengolah' && (
                 <UbahUnitPengolahDialog onOpenChange={tutup} rangkaian={r} peserta={detail.peserta ?? []}
                     onBerhasil={() => berhasil('Unit pengolah diubah')} />
             )}
             {dialog === 'gabung' && (
-                <GabungDialog onOpenChange={tutup} target={r} peserta={detail.peserta ?? []} onBerhasil={() => berhasil('Rangkaian digabungkan')} />
+                <GabungDialog onOpenChange={tutup} target={r} peserta={detail.peserta ?? []} onBerhasil={() => berhasil('Alur surat digabungkan')} />
             )}
         </div>
     )
 }
 
-/** Gabungkan Rangkaian: sumber dicari lewat Lacak, pratinjau unit yang mendapat akses baru, alasan wajib. */
+/** Gabungkan Alur Surat: sumber dicari lewat Lacak, pratinjau unit yang mendapat akses baru, alasan wajib. */
 function GabungDialog({ onOpenChange, target, peserta, onBerhasil }) {
     const [term, setTerm] = useState('')
     const [sumber, setSumber] = useState(null)
@@ -116,12 +117,12 @@ function GabungDialog({ onOpenChange, target, peserta, onBerhasil }) {
         <Dialog open onOpenChange={(value) => !loading && onOpenChange(value)}>
             <DialogContent>
                 <DialogHeader>
-                    <DialogTitle>Gabungkan Rangkaian ke {target.kode}</DialogTitle>
-                    <DialogDescription>Rangkaian sumber beserta disposisinya dipindahkan ke rangkaian ini. Tindakan ini diaudit.</DialogDescription>
+                    <DialogTitle>Gabungkan Alur Surat ke {target.kode}</DialogTitle>
+                    <DialogDescription>Alur surat sumber beserta disposisinya dipindahkan ke alur surat ini. Tindakan ini diaudit.</DialogDescription>
                 </DialogHeader>
                 {!sumber ? (
                     <div className="space-y-2">
-                        <Label htmlFor="cari-rangkaian-sumber">Cari rangkaian sumber</Label>
+                        <Label htmlFor="cari-rangkaian-sumber">Cari alur surat sumber</Label>
                         <Input id="cari-rangkaian-sumber" value={term} onChange={(event) => setTerm(event.target.value)} placeholder="Nomor atau perihal surat (min. 3 karakter)" />
                         {mencari && (
                             <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
@@ -209,7 +210,7 @@ function UbahUnitPengolahDialog({ onOpenChange, rangkaian, peserta, onBerhasil }
             <DialogContent>
                 <DialogHeader>
                     <DialogTitle>Ubah Unit Pengolah</DialogTitle>
-                    <DialogDescription>Rangkaian {rangkaian.kode}</DialogDescription>
+                    <DialogDescription>Alur surat {rangkaian.kode}</DialogDescription>
                 </DialogHeader>
                 <p className="text-sm">Unit pengolah menentukan retensi berkas.</p>
                 {!opsi && !error && (
@@ -231,8 +232,8 @@ function UbahUnitPengolahDialog({ onOpenChange, rangkaian, peserta, onBerhasil }
                 {berubah && (
                     <p role="status" className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm dark:bg-amber-500/10">
                         {pesertaIds.has(unit)
-                            ? `${namaTerpilih} sudah menjadi peserta rangkaian; tidak ada unit yang mendapat akses baru.`
-                            : `${namaTerpilih} akan mendapat akses baca ke rangkaian ini sebagai unit pengolah.`}
+                            ? `${namaTerpilih} sudah menjadi peserta alur surat; tidak ada unit yang mendapat akses baru.`
+                            : `${namaTerpilih} akan mendapat akses baca ke alur surat ini sebagai unit pengolah.`}
                     </p>
                 )}
                 {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
@@ -256,7 +257,7 @@ export function TutupDisposisiButton({ distribusi, onChanged }) {
         <>
             <Button type="button" size="sm" variant="outline" onClick={() => setOpen(true)}>Tutup Disposisi</Button>
             <AlasanDialog open={open} onOpenChange={setOpen} title="Tutup Disposisi" submitLabel="Tutup Disposisi" destructive
-                description="Menutup disposisi yang tidak dapat diproses unit tujuan agar rangkaian tidak macet."
+                description="Menutup disposisi yang tidak dapat diproses unit tujuan agar alur surat tidak macet."
                 onSubmit={async (alasan) => {
                     await rangkaianService.tutupDisposisi(distribusi.id, alasan)
                     toast({ title: 'Berhasil', description: 'Disposisi ditutup' })
@@ -306,14 +307,14 @@ export function BatalRelasiButton({ relasi, onChanged }) {
     )
 }
 
-/** Tautkan ke Rangkaian (§2b.3) dari detail surat: target boleh surat tunggal maupun anggota rangkaian. */
+/** Tautkan ke Alur Surat (§2b.3) dari detail surat: target boleh surat tunggal maupun anggota rangkaian. */
 export function TautkanDialog({ open, onOpenChange, jenis, surat, onBerhasil }) {
     const [loading, setLoading] = useState(false)
     return (
         <Dialog open={open} onOpenChange={(value) => !loading && onOpenChange(value)}>
             <DialogContent>
                 <DialogHeader>
-                    <DialogTitle>Tautkan ke Rangkaian</DialogTitle>
+                    <DialogTitle>Tautkan ke Alur Surat</DialogTitle>
                     <DialogDescription>Pilih surat yang dirujuk surat ini.</DialogDescription>
                 </DialogHeader>
                 <TautkanIsi jenis={jenis} surat={surat} loading={loading} setLoading={setLoading} onOpenChange={onOpenChange} onBerhasil={onBerhasil} />

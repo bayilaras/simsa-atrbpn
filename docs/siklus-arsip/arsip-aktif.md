@@ -197,4 +197,4 @@ Ketentuan berkas **Impor CSV** arsip:
 
 ---
 
-[⬅️ Sebelumnya: Distribusi Surat](../manajemen-surat/distribusi.md) | [Selanjutnya: Pemberkasan (Dosir) ➡️](dosir.md)
+[⬅️ Sebelumnya: Distribusi Surat](../manajemen-surat/distribusi.md) | [Selanjutnya: Map Perkara (Dosir) ➡️](dosir.md)

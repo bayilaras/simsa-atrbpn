@@ -24,6 +24,7 @@ import {
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { TindakLanjutMenu } from '@/components/surat/TindakLanjutMenu'
+import { CatatanArsipAlur } from '@/components/surat/TahapAlurSurat'
 
 export function SuratKeluarHeroHeader({
     surat,
@@ -330,11 +331,12 @@ export function SuratKeluarSidebar({
                                 Surat sedang menunggu keputusan penyetuju yang ditunjuk.
                             </p>
                         )}
-                        {approvalStatus === 'approved' && !surat.isArchived && (
+                        {approvalStatus === 'approved' && !surat.isArchived && !surat.alurArsip?.melaluiRangkaian && (
                             <p className="text-sm text-emerald-700 dark:text-emerald-300">
                                 Persetujuan final selesai. Surat sudah dapat diregistrasikan ke modul Arsip.
                             </p>
                         )}
+                        <CatatanArsipAlur surat={surat} />
                         {approvalHistory.length > 0 && (
                             <div className="space-y-2 border-t pt-3">
                                 <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Riwayat</p>

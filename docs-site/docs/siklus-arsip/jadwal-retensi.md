@@ -45,4 +45,4 @@ Pemetaan klasifikasi ke JRA pada dialog arsip hanya saran. Arsiparis tetap wajib
 
 ---
 
-[⬅️ Sebelumnya: Pemberkasan (Dosir)](dosir.md) | [Selanjutnya: Manajemen Retensi ➡️](manajemen-retensi.md)
+[⬅️ Sebelumnya: Map Perkara (Dosir)](dosir.md) | [Selanjutnya: Manajemen Retensi ➡️](manajemen-retensi.md)

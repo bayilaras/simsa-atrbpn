@@ -20,7 +20,7 @@ import {
     ArrowLeft, Edit2, Trash2, Clock, CheckCircle2,
     MailPlus, MailMinus, ExternalLink, FolderOpen, Save,
     X, Calendar, FileText, LayoutGrid, Info, MoreHorizontal,
-    ArrowRight, Plus, Loader2
+    ArrowRight, Plus, Loader2, Waypoints, Archive
 } from 'lucide-react'
 import dosirService from '@/services/dosir.service'
 import { useAuth } from '@/context/AuthContext'
@@ -29,6 +29,7 @@ import { pesanGalat } from '@/lib/pesan-galat'
 import { useKonfirmasi } from '@/hooks/use-konfirmasi'
 import { TimelineItem } from '@/components/surat/TimelineItem'
 import { TambahSuratDosirDialog } from '@/components/dosir/TambahSuratDosirDialog'
+import { TautanDosirSection } from '@/components/dosir/TautanDosirSection'
 import { formatJarakWaktuAman, formatTanggalSingkat, parseTanggalAman } from '@/lib/format-tanggal'
 import { dataSudahBerubah, PESAN_DATA_SUDAH_BERUBAH, versiDimuat } from '@/lib/data-sudah-berubah'
 
@@ -432,8 +433,16 @@ export default function DosirDetail() {
                                     Surat Keluar
                                     <Badge variant="secondary" className="ml-2 bg-blue-100 dark:bg-blue-500/15 text-blue-700 dark:text-blue-300 h-5 px-1.5">{dosir.suratKeluar?.length || 0}</Badge>
                                 </TabsTrigger>
+                                <TabsTrigger value="alur" className="flex-1 sm:flex-none rounded-lg data-[state=active]:bg-card data-[state=active]:text-violet-600 data-[state=active]:shadow-sm">
+                                    <Waypoints className="mr-2 h-4 w-4" />
+                                    Alur Surat
+                                </TabsTrigger>
+                                <TabsTrigger value="arsip" className="flex-1 sm:flex-none rounded-lg data-[state=active]:bg-card data-[state=active]:text-amber-600 data-[state=active]:shadow-sm">
+                                    <Archive className="mr-2 h-4 w-4" />
+                                    Berkas Arsip
+                                </TabsTrigger>
                             </TabsList>
-                            {canAddSurat && (
+                            {canAddSurat && activeTab !== 'alur' && activeTab !== 'arsip' && (
                                 <Button className="shrink-0" onClick={() => openAddSurat(activeTab === 'keluar' ? 'keluar' : 'masuk')}>
                                     <Plus className="mr-2 h-4 w-4" />
                                     Tambah Surat
@@ -556,6 +565,15 @@ export default function DosirDetail() {
                                     )}
                                 </CardContent>
                             </Card>
+                        </TabsContent>
+
+                        {/* Tautan ke alur surat dan berkas arsip dimuat saat tabnya dibuka. */}
+                        <TabsContent value="alur">
+                            <TautanDosirSection dosir={dosir} jenis="rangkaian" bolehUbah={canAddSurat} />
+                        </TabsContent>
+
+                        <TabsContent value="arsip">
+                            <TautanDosirSection dosir={dosir} jenis="arsip" bolehUbah={canAddSurat} />
                         </TabsContent>
                     </Tabs>
                 </div>

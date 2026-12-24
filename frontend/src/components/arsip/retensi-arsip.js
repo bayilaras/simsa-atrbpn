@@ -4,7 +4,7 @@
 // revisi pemicu retensi terbaru diverifikasi petugas yang berbeda dari
 // pencatatnya (backend archive-rule-assignment.service evaluateCanonicalRetention).
 
-export const PESAN_MENUNGGU_PEMICU_RETENSI = 'Menunggu verifikasi pemicu retensi'
+export const PESAN_MENUNGGU_PEMICU_RETENSI = 'Menunggu verifikasi tanggal mulai hitung retensi'
 export const PESAN_MENUNGGU_REKONSILIASI_ATURAN = 'Menunggu rekonsiliasi klasifikasi dan JRA'
 
 /**

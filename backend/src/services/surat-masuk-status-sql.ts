@@ -58,6 +58,19 @@ export function sedangDiprosesSql(): SQL {
     return sql`(${BELUM_SELESAI} AND ${adaProsesSql()})`;
 }
 
+/**
+ * Surat masuk "selesai tanpa balasan": sudah selesai lewat alur surat
+ * (Tandai Selesai atau catatan penyelesaian disposisi), bukan data lama, dan
+ * tidak ada surat keluar balasan atau tindak lanjutnya. Surat lama yang
+ * statusnya diisi dari register tetap "sudah dibalas".
+ */
+export function selesaiTanpaBalasanSql(): SQL {
+    return sql`(NOT ${BELUM_SELESAI} AND EXISTS (SELECT 1 FROM rangkaian_anggota a
+                     JOIN rangkaian_surat rs ON rs.id = a.rangkaian_id
+                    WHERE a.surat_masuk_id = ${ID_SURAT_MASUK} AND rs.asal <> 'data_lama'
+                      AND NOT ${adaTindakLanjutSql(ID_SURAT_MASUK)}))`;
+}
+
 /** Surat masuk "belum diproses": belum selesai dan belum ada disposisi maupun tindak lanjut. */
 export function belumDiprosesSql(): SQL {
     return sql`(${BELUM_SELESAI} AND NOT ${adaProsesSql()})`;

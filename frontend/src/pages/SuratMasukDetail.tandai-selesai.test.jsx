@@ -100,7 +100,7 @@ describe('dialog Tandai Selesai', () => {
         await waitFor(() => expect(mocks.tandaiSelesai).toHaveBeenCalledWith('sm-1', CATATAN))
         await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith({
             title: 'Surat ditandai selesai',
-            description: 'Status surat menjadi Sudah Dibalas dan surat kini ada di Siap diberkaskan.',
+            description: 'Status surat menjadi Selesai (Tanpa Balasan) dan surat kini ada di Siap diarsipkan.',
         }))
         await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
         await waitFor(() => expect(mocks.getById).toHaveBeenCalledTimes(2))

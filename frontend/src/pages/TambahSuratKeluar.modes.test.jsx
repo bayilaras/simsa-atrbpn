@@ -46,7 +46,7 @@ describe('mode TambahSuratKeluar', () => {
             { path: '/surat/keluar', element: <h1>Daftar</h1> },
         ], { initialEntries: ['/surat/keluar/inisiatif?naskah=Keputusan'] })
         const view = render(<RouterProvider router={router} />)
-        expect(screen.getByText('Inisiatif: memulai rangkaian baru')).toBeInTheDocument()
+        expect(screen.getByText('Inisiatif: memulai alur surat baru')).toBeInTheDocument()
         expect(document.getElementById('naskah-dinas')).toHaveValue('Keputusan')
         fireEvent.change(document.getElementById('perihal-surat-keluar'), { target: { value: 'Penetapan tim terpadu' } })
         isiDanKirim(view.container)
@@ -82,7 +82,7 @@ describe('mode TambahSuratKeluar', () => {
             { path: '/surat/keluar', element: <h1>Daftar</h1> },
         ], { initialEntries: [{ pathname: '/surat/keluar/inisiatif', state }] })
         const view = render(<RouterProvider router={router} />)
-        expect(screen.getByText('Inisiatif: memulai rangkaian baru')).toBeInTheDocument()
+        expect(screen.getByText('Inisiatif: memulai alur surat baru')).toBeInTheDocument()
         fireEvent.change(document.getElementById('perihal-surat-keluar'), { target: { value: 'Penetapan tim terpadu' } })
         isiDanKirim(view.container)
         await waitFor(() => expect(fixtures.create).toHaveBeenCalled())

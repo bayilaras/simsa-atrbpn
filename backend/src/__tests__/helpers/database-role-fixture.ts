@@ -29,3 +29,16 @@ export async function enterTestMigratorRole(database: PGlite, options: { pgTrgm?
         SET ROLE simsa_migrator;
     `);
 }
+
+/**
+ * Uji dengan rantai migrasi terpotong tetap membaca tabel lewat skema Drizzle
+ * terbaru. Kolom yang ditambahkan migrasi 0060 dipasang di sini tanpa kunci
+ * asing dan pengamannya, karena tabel rangkaian belum tentu ada pada rantai itu.
+ */
+export async function tambahKolomArsip0060(database: PGlite): Promise<void> {
+    await database.exec(`
+        ALTER TABLE arsip ADD COLUMN IF NOT EXISTS rangkaian_id uuid;
+        ALTER TABLE arsip_items ADD COLUMN IF NOT EXISTS source_surat_masuk_id uuid;
+        ALTER TABLE arsip_items ADD COLUMN IF NOT EXISTS source_surat_keluar_id uuid;
+    `);
+}

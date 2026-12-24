@@ -8,7 +8,7 @@ import express from 'express';
 import request from 'supertest';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as schema from '../db/schema';
-import { enterTestMigratorRole } from './helpers/database-role-fixture';
+import { enterTestMigratorRole, tambahKolomArsip0060 } from './helpers/database-role-fixture';
 
 const holder = vi.hoisted(() => ({ db: null as any, download: vi.fn(), upload: vi.fn() }));
 vi.mock('../config/database', () => ({ get db() { return holder.db; } }));
@@ -39,6 +39,7 @@ beforeAll(async () => {
     for (const file of readdirSync(dir).filter(file => /^\d{4}.*\.sql$/.test(file) && Number(file.slice(0, 4)) <= 38).sort()) {
         for (const statement of readFileSync(`${dir}/${file}`, 'utf8').split('--> statement-breakpoint').filter(value => value.trim())) await database.exec(statement);
     }
+    await tambahKolomArsip0060(database);
     holder.db = drizzle(database, { schema });
     // The database mock exposes a getter so services use this initialized handle.
     ({ default: audit } = await import('../services/audit-log.service'));

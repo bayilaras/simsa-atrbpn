@@ -158,16 +158,16 @@ export const GUIDE_SECTIONS = [
         id: 'lacak-surat',
         category: 'surat',
         title: 'Lacak Surat',
-        summary: 'Menelusuri surat masuk dan keluar beserta rangkaian tindak lanjutnya dalam satu pencarian.',
+        summary: 'Menelusuri surat masuk dan keluar beserta alur tindak lanjutnya dalam satu pencarian.',
         icon: Search,
         roles: ALL_ROLES,
-        keywords: ['lacak', 'lacak surat', 'telusur', 'rangkaian', 'berkas rangkaian', 'perlu dilengkapi', 'nomor surat', 'alur surat'],
+        keywords: ['lacak', 'lacak surat', 'telusur', 'rangkaian', 'berkas rangkaian', 'berkas alur surat', 'meja kerja', 'perlu dilengkapi', 'nomor surat', 'alur surat'],
         points: [
             'Buka Surat › Lacak Surat di sidebar, lalu ketik nomor surat atau kata dalam perihal.',
-            'Tab Berkas Rangkaian menampilkan rangkaian surat yang dapat Anda lihat. Tab Perlu Dilengkapi menampilkan surat yang rantainya belum lengkap.',
+            'Tab Berkas Alur Surat menampilkan alur surat yang dapat Anda lihat. Tab Perlu Dilengkapi menampilkan surat, alur surat, dan berkas arsip yang belum lengkap.',
         ],
         docs: [
-            { label: 'Rangkaian Surat dan Lacak Surat', path: '/manajemen-surat/rangkaian-surat#melacak-rangkaian' },
+            { label: 'Alur Surat dan Lacak Surat', path: '/manajemen-surat/rangkaian-surat#melacak-rangkaian' },
         ],
         action: { label: 'Buka Lacak Surat', to: '/surat/lacak' },
     },
@@ -208,11 +208,11 @@ export const GUIDE_SECTIONS = [
     {
         id: 'pemberkasan-dosir',
         category: 'arsip',
-        title: 'Pemberkasan dan lokasi simpan',
+        title: 'Map Perkara (Dosir) dan lokasi simpan',
         summary: 'Mengelompokkan arsip dalam dosir dan mencatat lokasi penyimpanan fisik.',
         icon: FolderTree,
         roles: ADMIN_ROLES,
-        keywords: ['dosir', 'pemberkasan', 'berkas', 'lokasi simpan', 'fisik', 'filing cabinet', 'laci', 'folder'],
+        keywords: ['dosir', 'map perkara', 'pemberkasan', 'berkas', 'lokasi simpan', 'fisik', 'filing cabinet', 'laci', 'folder'],
         points: [
             'Dosir mengelompokkan arsip dari urusan atau kegiatan yang sama, bukan hanya karena judulnya mirip.',
             'Catat lokasi simpan fisik secara konsisten agar rekod digital dapat ditelusuri ke medianya.',
@@ -360,7 +360,7 @@ export const MENU_HARIAN_TU = [
     {
         menu: 'Arsip Aktif & Lacak Surat',
         tujuan: '/surat/lacak',
-        kapanDipakai: 'Saat mencari nomor surat, melihat riwayat rangkaian surat, atau mengecek lokasi ordner/boks fisik arsip.',
+        kapanDipakai: 'Saat mencari nomor surat, melihat riwayat alur surat, atau mengecek lokasi ordner/boks fisik arsip.',
     },
 ]
 
@@ -390,7 +390,7 @@ export const ROLE_FLOWS = [
 export const GLOSSARY = [
     ['Klasifikasi Arsip', 'Kode dan struktur fungsi/kegiatan untuk mengelompokkan arsip secara konsisten.'],
     ['JRA', 'Jadwal Retensi Arsip: jangka simpan aktif dan inaktif beserta keterangan nasib akhirnya.'],
-    ['Pemicu Retensi', 'Peristiwa yang menjadi awal perhitungan masa retensi dan perlu dasar yang dapat diverifikasi.'],
+    ['Tanggal Mulai Hitung Retensi', 'Peristiwa yang menjadi awal perhitungan masa retensi dan perlu dasar yang dapat diverifikasi.'],
     ['Appraisal', 'Penilaian arsip sebelum keputusan tindak lanjut ditetapkan.'],
     ['Legal hold', 'Penahanan sementara tindakan penyusutan karena kebutuhan hukum, audit, atau pemeriksaan.'],
     ['Dosir', 'Himpunan arsip yang berkaitan dengan urusan, kegiatan, atau perkara yang sama.'],

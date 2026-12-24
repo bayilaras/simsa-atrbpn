@@ -4,6 +4,7 @@ import {
     dalamCakupanPengawasSql, deriveStatusAlur, isPengawas, isPengawasRecordUnit, pengawasUntukKonteks, pengawasUntukUnit, tingkatAksesRangkaian,
     type KonteksBaca, type RangkaianStatus, type RecordReadAccess, type RecordUser, type StatusAlur, type SuratJenis,
 } from './deps.js';
+import { alasanArsipSatuanDitahan, arsipMelaluiRangkaian, kesiapanArsipSurat } from './kesiapan-arsip.js';
 import { rangkaianStatusService } from './rangkaian-status.service.js';
 import { wewenangBatalRelasi } from './rangkaian-link.service.js';
 import { FULL_ADMIN_ROLES, isFullAdmin, unitEfektif } from './roles.js';
@@ -13,7 +14,7 @@ import { adaDisposisiSql, adaTindakLanjutSql } from '../surat-masuk-status-sql.j
 export type SuratAksi = 'edit' | 'hapus' | 'arsipkan' | 'saya_balas' | 'buat_nota_dinas' | 'buat_nd_penjelas'
     | 'disposisi' | 'tautkan' | 'terima' | 'penyelesaian';
 export type RangkaianAksi = 'tandai_selesai' | 'buka_kembali' | 'berkaskan' | 'ubah_unit_pengolah'
-    | 'gabung' | 'tutup_disposisi' | 'batal_relasi';
+    | 'gabung' | 'tutup_disposisi' | 'batal_relasi' | 'buat_berkas_arsip';
 
 type StatusDistribusi = 'sent' | 'received' | 'processed' | 'rejected';
 
@@ -29,6 +30,8 @@ export interface SuratAksiContext {
     distribusiUnitSaya: { id: string; status: StatusDistribusi } | null;
     /** `via === 'pengawas'` atau `pengawasUntukUnit(user, unit rekaman)` (G-PENGAWAS, G-SA). */
     pengawasDalamCakupan: boolean;
+    /** Surat anggota rangkaian yang diarsipkan utuh lewat rangkaiannya (lihat kesiapan-arsip.ts). */
+    arsipMelaluiRangkaian?: boolean;
 }
 
 /**
@@ -44,7 +47,7 @@ export function computeSuratAksi(role: string, ctx: SuratAksiContext): SuratAksi
     // T16-3: mutasi rekaman mengikuti `mutable` (bukan sekadar via owner).
     if (ctx.mutable && !ctx.isArchived) {
         aksi.add('edit');
-        aksi.add('arsipkan');
+        if (!ctx.arsipMelaluiRangkaian) aksi.add('arsipkan');
         if (!tertutup) aksi.add('hapus');
     }
     if (ctx.mutable && !tertutup && ctx.jenis === 'surat_masuk') aksi.add('disposisi');
@@ -73,16 +76,23 @@ export interface RangkaianAksiContext {
     adaPenghalang: boolean;
     /** Disposisi sent/received rangkaian yang unit surat masuknya dalam cakupan pengawas (C-7). */
     adaDisposisiTerbukaDalamCakupan: boolean;
+    /** Rangkaian sudah diberkaskan tetapi belum punya berkas arsip. */
+    diberkaskanTanpaArsip?: boolean;
 }
 
 export function computeRangkaianAksi(ctx: RangkaianAksiContext): RangkaianAksi[] {
     if (!FULL_ADMIN_ROLES.has(ctx.role)) return [];
     const { status } = ctx.rangkaian;
-    if (status !== 'aktif' && status !== 'selesai') return [];
     const sa = ctx.role === 'super_admin';
     const pengolah = Boolean(ctx.unitEfektif) && ctx.unitEfektif === ctx.rangkaian.unitPengolahId;
     const pencatat = Boolean(ctx.unitEfektif) && ctx.unitEfektif === ctx.rangkaian.unitPencatatId;
     const pengawas = sa || ctx.pengawas;
+    // Berkas arsip untuk rangkaian yang diberkaskan sebelum berkas arsip dibuat dari rangkaian;
+    // wewenangnya sama dengan `berkaskan`.
+    if (status === 'diberkaskan') {
+        return ctx.diberkaskanTanpaArsip && (pengolah || pencatat || pengawas) ? ['buat_berkas_arsip'] : [];
+    }
+    if (status !== 'aktif' && status !== 'selesai') return [];
     const aksi = new Set<RangkaianAksi>();
     if (status === 'aktif' && !ctx.adaPenghalang && (sa || pengolah || pencatat)) aksi.add('tandai_selesai');
     if (status === 'selesai' && ctx.selesaiManual && (sa || pengolah || pencatat)) aksi.add('buka_kembali');
@@ -116,6 +126,18 @@ export interface SuratAksiPayload {
     sedangDiproses?: boolean;
     distribusiUnitSaya: { id: string; status: StatusDistribusi } | null;
     rangkaian: { id: string; kode: string; status: RangkaianStatus } | null;
+    /** Hanya surat masuk: selesai lewat alur surat tanpa surat balasan atau tindak lanjut. */
+    selesaiTanpaBalasan?: boolean;
+    /**
+     * Jalur arsip surat ini. `melaluiRangkaian`: surat diarsipkan utuh bersama
+     * alur suratnya. `alasanDitahan` hanya untuk pengguna yang tadinya boleh
+     * mengarsipkan surat ini satu per satu.
+     */
+    alurArsip?: {
+        melaluiRangkaian: boolean;
+        sudahAdaBerkasArsip: boolean;
+        alasanDitahan: string | null;
+    };
 }
 
 /** Bidang P3 untuk GET detail surat; hanya membaca (GET tidak mengubah status disposisi). */
@@ -126,7 +148,7 @@ export async function suratAksiPayload(
     access: RecordReadAccess,
 ): Promise<SuratAksiPayload> {
     const unit = unitEfektif(user);
-    const [metaRows, distribusiRows, pengawasDalamCakupan] = await Promise.all([
+    const [metaRows, distribusiRows, pengawasDalamCakupan, kesiapan] = await Promise.all([
         db.execute(jenis === 'surat_masuk'
             ? sql`SELECT sm.is_archived, NULL::text AS naskah_dinas, rs.id::text AS rangkaian_id, rs.kode, rs.status,
                          rs.unit_pencatat_id, rs.unit_pengolah_id,
@@ -157,6 +179,7 @@ export async function suratAksiPayload(
         access.via === 'pengawas'
             ? Promise.resolve(true)
             : pengawasUntukUnit(user, access.unitKerjaId),
+        kesiapanArsipSurat(jenis, suratId),
     ]);
     const [meta] = rowsOf<MetaSurat>(metaRows);
     const [distribusi] = distribusiRows
@@ -181,7 +204,9 @@ export async function suratAksiPayload(
         rangkaian,
         distribusiUnitSaya,
         pengawasDalamCakupan,
+        arsipMelaluiRangkaian: arsipMelaluiRangkaian(kesiapan),
     };
+    const bolehArsipSatuan = FULL_ADMIN_ROLES.has(user.role ?? '') && ctx.mutable && !ctx.isArchived;
     return {
         aksiDiizinkan: computeSuratAksi(user.role ?? '', ctx),
         statusAlur: deriveStatusAlur({
@@ -192,7 +217,14 @@ export async function suratAksiPayload(
         ...(jenis === 'surat_masuk' ? {
             sedangDiproses: !!meta && meta.status_surat !== 'sudah_dibalas'
                 && (meta.ada_disposisi === true || meta.ada_tindak_lanjut === true),
+            selesaiTanpaBalasan: !!meta && meta.status_surat === 'sudah_dibalas' && meta.ada_tindak_lanjut !== true
+                && !!kesiapan && kesiapan.asal !== 'data_lama',
         } : {}),
+        alurArsip: {
+            melaluiRangkaian: ctx.arsipMelaluiRangkaian === true,
+            sudahAdaBerkasArsip: Boolean(kesiapan?.berkasArsipId),
+            alasanDitahan: bolehArsipSatuan ? alasanArsipSatuanDitahan(kesiapan) : null,
+        },
         distribusiUnitSaya,
         rangkaian: rangkaian ? { id: rangkaian.id, kode: rangkaian.kode, status: rangkaian.status } : null,
     };
@@ -258,15 +290,17 @@ export async function rangkaianAksiUntuk(
             SELECT rs.status, rs.unit_pencatat_id, rs.unit_pengolah_id, rs.selesai_manual,
                    EXISTS (SELECT 1 FROM surat_distributions d JOIN surat_masuk sm ON sm.id = d.surat_masuk_id
                             WHERE d.rangkaian_id = rs.id AND d.status IN ('sent', 'received')
-                              AND ${dalamCakupanPengawasSql(sql.raw('sm.unit_kerja_id'))}) AS ada_terbuka_cakupan
+                              AND ${dalamCakupanPengawasSql(sql.raw('sm.unit_kerja_id'))}) AS ada_terbuka_cakupan,
+                   NOT EXISTS (SELECT 1 FROM arsip ar WHERE ar.rangkaian_id = rs.id) AS tanpa_arsip
               FROM rangkaian_surat rs WHERE rs.id = ${rangkaianId}`),
         rangkaianStatusService.hitungPenghalang(db, rangkaianId),
     ]);
     const [r] = rowsOf<{
         status: RangkaianStatus; unit_pencatat_id: string; unit_pengolah_id: string | null;
-        selesai_manual: boolean | null; ada_terbuka_cakupan: boolean;
+        selesai_manual: boolean | null; ada_terbuka_cakupan: boolean; tanpa_arsip: boolean;
     }>(rangkaianRes);
-    if (!r || (r.status !== 'aktif' && r.status !== 'selesai')) return [];
+    const diberkaskanTanpaArsip = r?.status === 'diberkaskan' && r.tanpa_arsip === true;
+    if (!r || (r.status !== 'aktif' && r.status !== 'selesai' && !diberkaskanTanpaArsip)) return [];
     const [pengawas, pengawasTutup] = konteks
         ? [
             pengawasUntukKonteks(user, konteks, r.unit_pencatat_id),
@@ -285,5 +319,6 @@ export async function rangkaianAksiUntuk(
         selesaiManual: r.selesai_manual === true,
         adaPenghalang: penghalang.disposisiTerbuka + penghalang.anggotaBlokir > 0,
         adaDisposisiTerbukaDalamCakupan: r.ada_terbuka_cakupan === true,
+        diberkaskanTanpaArsip,
     });
 }

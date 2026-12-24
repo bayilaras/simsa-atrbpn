@@ -34,7 +34,7 @@ Menemukan istilah kearsipan atau istilah teknis yang terasa asing saat memakai S
 |---|---|
 | **Klasifikasi Arsip** | Kode dan nama pengelompokan arsip berdasarkan fungsi atau kegiatan instansi (sesuai aturan ATR/BPN yang berlaku). |
 | **JRA (Jadwal Retensi Arsip)** | Daftar aturan berapa lama suatu jenis arsip disimpan pada masa **aktif** dan **inaktif**, serta **nasib akhirnya** (*Musnah*, *Permanen*, atau *Dinilai Kembali*). |
-| **Pemicu Retensi** | Peristiwa nyata yang menjadi titik awal perhitungan masa simpan arsip (misalnya kegiatan selesai atau berkas ditutup) yang harus diverifikasi petugas berbeda. |
+| **Tanggal Mulai Hitung Retensi** (dahulu Pemicu Retensi) | Peristiwa nyata yang menjadi titik awal perhitungan masa simpan arsip (misalnya kegiatan selesai atau berkas ditutup) yang harus diverifikasi petugas berbeda. |
 | **Appraisal** | Penilaian terdokumentasi oleh petugas/penelaah untuk menentukan keputusan akhir arsip (misalnya untuk arsip berstatus *Dinilai Kembali*). |
 | **Dinilai Kembali** | Status sementara pada JRA ketika nasib akhir arsip (musnah atau permanen) harus dinilai lagi secara kontekstual sebelum diputuskan. |
 | **Legal Hold (Penahanan Hukum)** | Penguncian sementara terhadap arsip agar tidak dapat disusutkan/dimusnahkan karena sedang terkait sengketa, audit, atau pemeriksaan resmi. |

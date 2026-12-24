@@ -21,6 +21,7 @@ import { Line, Bar } from 'react-chartjs-2';
 import { AlertTriangle, CheckCircle2, Clock, FileWarning, GitCompareArrows, Scale, ShieldAlert, Loader2 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { KartuKinerjaAlur } from '@/components/dashboard/KartuKinerjaAlur';
 
 ChartJS.register(CategoryScale, LinearScale, PointElement, LineElement, BarElement, Tooltip, Legend);
 
@@ -55,6 +56,8 @@ export default function DashboardPengawasan() {
     const [complianceStats, setComplianceStats] = useState(null);
     const [qualityIssues, setQualityIssues] = useState([]);
     const [daysRange, setDaysRange] = useState('7');
+    // Bertambah setiap kali data pengawasan berhasil dimuat, agar kartu kinerja ikut diperbarui.
+    const [muatUlangKe, setMuatUlangKe] = useState(0);
 
     const loadData = useCallback(async () => {
         const currentRequest = ++requestId.current;
@@ -83,6 +86,7 @@ export default function DashboardPengawasan() {
             setComplianceStats(compliance);
             setQualityIssues(issues);
             setLastLoadedRange(daysRange);
+            setMuatUlangKe((n) => n + 1);
         } catch (error) {
             if (currentRequest !== requestId.current) return;
             console.error('Failed to load supervision data:', error);
@@ -334,6 +338,8 @@ export default function DashboardPengawasan() {
                     )}
                 </CardContent>
             </Card>
+
+            <KartuKinerjaAlur muatUlangKe={muatUlangKe} />
 
             {/* Charts */}
             <div className="grid gap-6 md:grid-cols-2">

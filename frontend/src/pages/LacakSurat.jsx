@@ -12,6 +12,8 @@ import { BerkasRangkaianTab } from '@/components/lacak/BerkasRangkaianTab'
 import { PerluDilengkapiTab } from '@/components/lacak/PerluDilengkapiTab'
 import { useLacakSearch } from '@/hooks/use-lacak-search'
 import { LACAK_MAX_CHARS, LACAK_MIN_CHARS } from '@/lib/lacak-cache'
+import { useTotalPerluDilengkapiTersiar } from '@/hooks/use-perlu-dilengkapi-count'
+import { formatJumlahBadge } from '@/lib/perlu-dilengkapi'
 
 const TAHUN_SEKARANG = new Date().getFullYear()
 const PILIHAN_TAHUN = Array.from({ length: 10 }, (_, index) => String(TAHUN_SEKARANG - index))
@@ -29,6 +31,8 @@ export default function LacakSurat() {
     const [urlQTerakhir, setUrlQTerakhir] = useState(urlQ)
     const [tahun, setTahun] = useState('')
     const [ditutupUntuk, setDitutupUntuk] = useState(null)
+    // Jumlah yang sama dengan badge sidebar; tab tampil tanpa angka bila belum diketahui atau nol.
+    const totalPerluDilengkapi = useTotalPerluDilengkapiTersiar()
 
     // Navigasi luar (Back, tautan GlobalSearch) mengganti ?q=; input mengikutinya tanpa efek.
     if (urlQ !== urlQTerakhir) {
@@ -78,7 +82,7 @@ export default function LacakSurat() {
     }
 
     // Rangkaian dari ?rangkaian= menempati satu <li> ber-key tetap. Slot 1 adalah kartunya bila ada
-    // di hasil (ekspansi di tempat), atau kepala "Rangkaian terpilih" selama memuat / bila tidak ada
+    // di hasil (ekspansi di tempat), atau kepala "Alur surat terpilih" selama memuat / bila tidak ada
     // di hasil. Slot 2 adalah panelnya, di luar kartu, sehingga posisi pohonnya tidak pernah berubah
     // dan panel dipasang sekali walau kartu lain datang dan pergi (P4-C-2, spec: ekspansi di tempat).
     const indeksParam = rangkaianParam ? kelompok.findIndex(item => item.rangkaian?.id === rangkaianParam) : -1
@@ -88,9 +92,9 @@ export default function LacakSurat() {
                 <LacakKelompokCard kelompok={item} terbuka onToggle={() => toggle(rangkaianParam)} />
             ) : (
                 <div className="flex items-center justify-between gap-2">
-                    <h2 className="text-sm font-semibold">Rangkaian terpilih</h2>
+                    <h2 className="text-sm font-semibold">Alur surat terpilih</h2>
                     <Button type="button" variant="ghost" size="sm" onClick={tutupPanelUrl}>
-                        <X className="h-4 w-4" aria-hidden="true" />Tutup panel rangkaian
+                        <X className="h-4 w-4" aria-hidden="true" />Tutup panel alur surat
                     </Button>
                 </div>
             )}
@@ -123,13 +127,15 @@ export default function LacakSurat() {
             <PageHeader
                 icon={GitBranch}
                 title="Lacak Surat"
-                description="Telusuri surat masuk dan keluar beserta rangkaian tindak lanjutnya dalam satu pencarian."
+                description="Telusuri surat masuk dan keluar beserta alur tindak lanjutnya dalam satu pencarian."
             />
             <Tabs value={tab} onValueChange={ubahTab}>
                 <TabsList className="max-w-full overflow-x-auto">
                     <TabsTrigger value="lacak">Lacak</TabsTrigger>
-                    <TabsTrigger value="berkas">Berkas Rangkaian</TabsTrigger>
-                    <TabsTrigger value="perlu-dilengkapi">Perlu Dilengkapi</TabsTrigger>
+                    <TabsTrigger value="berkas">Berkas Alur Surat</TabsTrigger>
+                    <TabsTrigger value="perlu-dilengkapi">
+                        Perlu Dilengkapi{totalPerluDilengkapi > 0 ? ` (${formatJumlahBadge(totalPerluDilengkapi)})` : ''}
+                    </TabsTrigger>
                 </TabsList>
 
                 <TabsContent value="lacak" className="space-y-4">
@@ -155,7 +161,7 @@ export default function LacakSurat() {
                         </select>
                     </form>
                     <p id="lacak-bantuan" className="text-sm text-muted-foreground">
-                        Ketik minimal {LACAK_MIN_CHARS} karakter. Hasil dikelompokkan per rangkaian; surat yang tidak boleh Anda baca tampil sebagai “Dikecualikan”.
+                        Ketik minimal {LACAK_MIN_CHARS} karakter. Hasil dikelompokkan per alur surat; surat yang tidak boleh Anda baca tampil sebagai “Dikecualikan”.
                     </p>
 
                     {lacak.status === 'invalid' && (

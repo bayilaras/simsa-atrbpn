@@ -19,7 +19,7 @@ export function TindakLanjutMenu({
         aksi.has('disposisi') && onDisposisi && { key: 'disposisi', text: 'Disposisi ke Direktorat', Icon: Send, onSelect: onDisposisi },
         aksi.has('terima') && onTerima && { key: 'terima', text: 'Terima Disposisi', Icon: Inbox, onSelect: onTerima },
         aksi.has('penyelesaian') && onPenyelesaian && { key: 'penyelesaian', text: 'Penyelesaian', Icon: ClipboardCheck, onSelect: onPenyelesaian },
-        aksi.has('tautkan') && onTautkan && { key: 'tautkan', text: 'Tautkan ke Rangkaian', Icon: Link2, onSelect: onTautkan },
+        aksi.has('tautkan') && onTautkan && { key: 'tautkan', text: 'Tautkan ke Alur Surat', Icon: Link2, onSelect: onTautkan },
     ].filter(Boolean)
     if (items.length === 0) return null
     return (

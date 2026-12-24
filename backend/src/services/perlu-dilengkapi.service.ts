@@ -2,7 +2,7 @@
 import { sql, type SQL } from 'drizzle-orm';
 import { db } from '../config/database.js';
 import {
-    barisDari, cocokUnitRekamanSql, dalamCakupanPengawasSql, jangkauanRekamanSql, kecocokanUnitRekaman,
+    bacaArsipSql, barisDari, cocokUnitRekamanSql, dalamCakupanPengawasSql, jangkauanRekamanSql, kecocokanUnitRekaman,
     resolveKonteksBaca, visibleSql, type KonteksBaca, type PelaksanaSql, type TargetVisibilitas,
 } from './access/visibility-spec.js';
 import { computeRangkaianAksi, computeSuratAksi } from './rangkaian/aksi.js';
@@ -23,7 +23,8 @@ export const ENV_BATAS_DATA_LAMA = 'RANGKAIAN_DATA_LAMA_SEBELUM';
 const ISO_BERZONA = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,6})?)?(?:Z|[+-]\d{2}:\d{2})$/;
 
 export type PerluDilengkapiAksi = 'tindak_lanjut' | 'disposisi' | 'buka_kotak_disposisi' | 'buat_nd_penjelas'
-    | 'buka_surat' | 'berkaskan' | 'tandai_inisiatif' | 'tautkan' | 'tandai_selesai';
+    | 'buka_surat' | 'berkaskan' | 'tandai_inisiatif' | 'tautkan' | 'tandai_selesai'
+    | 'buat_berkas_arsip' | 'lengkapi_lokasi';
 export type PerluDilengkapiFilter = { kategori?: KategoriPerluDilengkapi; tampilkanDataLama: boolean; page: number; limit: number };
 export type PenggunaPerluDilengkapi = { id: string; role: string; unitKerjaId: string | null; email?: string; name?: string | null };
 type JenisSurat = 'surat_masuk' | 'surat_keluar';
@@ -47,6 +48,8 @@ export interface PerluDilengkapiItem {
         dapatDibuka: true;
     } | null;
     disposisi: { id: string; status: string; targetUnitNama: string | null; batasWaktu: string | null; lewatBatas: boolean } | null;
+    /** Hanya kategori arsip_tanpa_lokasi: berkas arsip yang boleh dibuka pengguna ini. */
+    arsip?: { id: string; nomorBerkas: string | null } | null;
     dataLama: boolean;
     aksiDiizinkan: PerluDilengkapiAksi[];
 }
@@ -80,6 +83,7 @@ const KOLOM = [
     'rangkaian_id', 'rangkaian_kode', 'rangkaian_status', 'rangkaian_judul', 'rangkaian_pencatat', 'rangkaian_pengolah',
     'rangkaian_pengolah_nama', 'induk_terbaca', 'distribusi_id', 'distribusi_status', 'target_unit_nama', 'target_saya',
     'batas_waktu', 'lewat_batas', 'tanggal_urut', 'data_lama', 'selesai_manual', 'ada_penghalang', 'balasan_lama',
+    'arsip_id', 'arsip_nomor_berkas',
 ] as const;
 type NamaKolom = typeof KOLOM[number];
 const BAWAAN: Record<NamaKolom, SQL> = {
@@ -93,6 +97,7 @@ const BAWAAN: Record<NamaKolom, SQL> = {
     distribusi_status: sql`NULL::text`, target_unit_nama: sql`NULL::text`, target_saya: sql`false`, batas_waktu: sql`NULL::text`,
     lewat_batas: sql`false`, tanggal_urut: sql`NULL::timestamptz`, data_lama: sql`false`,
     selesai_manual: sql`false`, ada_penghalang: sql`false`, balasan_lama: sql`false`,
+    arsip_id: sql`NULL::uuid`, arsip_nomor_berkas: sql`NULL::text`,
 };
 /** urut_id (id asli) hanya dipakai ORDER BY di dalam kueri; tidak pernah dikirim ke klien. */
 const KOLOM_KELUAR = sql.raw(KOLOM.filter(nama => nama !== 'urut_id').map(nama => `s.${nama}`).join(', '));
@@ -107,6 +112,7 @@ type BarisPerluDilengkapi = {
     distribusi_id: string | null; distribusi_status: string | null; target_unit_nama: string | null; target_saya: boolean;
     batas_waktu: string | null; lewat_batas: boolean; tanggal_urut: Date | string | null; data_lama: boolean;
     selesai_manual: boolean; ada_penghalang: boolean; balasan_lama: boolean; total: number;
+    arsip_id: string | null; arsip_nomor_berkas: string | null;
 };
 
 interface KonteksPd { user: PenggunaPerluDilengkapi; ctx: KonteksBaca; batas: string; tampilkanDataLama: boolean; hariIni: string }
@@ -333,6 +339,75 @@ function cabangSkTanpaAsal(k: KonteksPd): SQL {
       AND sk.id NOT IN (SELECT ax.surat_keluar_id FROM rangkaian_anggota ax WHERE ax.surat_keluar_id IS NOT NULL)`;
 }
 
+/** Kolom rangkaian untuk cabang yang barisnya sebuah rangkaian; judul mengikuti keterbacaan induk mode 'read'. */
+function sumberRangkaian(k: KonteksPd): { kolom: Partial<Record<NamaKolom, SQL>>; gabung: SQL } {
+    const indukTerbaca = sql`coalesce(
+        (im.id IS NOT NULL AND ${visibleSql(k.ctx, { type: 'surat_masuk', alias: 'im' }, 'read')})
+        OR (ik.id IS NOT NULL AND ${visibleSql(k.ctx, { type: 'surat_keluar', alias: 'ik' }, 'read')}), false)`;
+    return {
+        kolom: {
+            masked: sql`false`, terbaca: sql`vi.induk_terbaca`, jenis: sql`'rangkaian'::text`,
+            rangkaian_id: sql`rs.id`, rangkaian_kode: sql`rs.kode`, rangkaian_status: sql`rs.status`,
+            rangkaian_judul: sql`CASE WHEN vi.induk_terbaca THEN rs.judul END`,
+            rangkaian_pencatat: sql`rs.unit_pencatat_id`, rangkaian_pengolah: sql`rs.unit_pengolah_id`,
+            rangkaian_pengolah_nama: sql`uo.name`, induk_terbaca: sql`vi.induk_terbaca`,
+        },
+        gabung: sql`LEFT JOIN unit_kerja uo ON uo.id = rs.unit_pengolah_id
+    LEFT JOIN rangkaian_anggota ai ON ai.rangkaian_id = rs.id AND ai.peran = 'induk'
+    LEFT JOIN surat_masuk im ON im.id = ai.surat_masuk_id
+    LEFT JOIN surat_keluar ik ON ik.id = ai.surat_keluar_id
+    CROSS JOIN LATERAL (SELECT ${indukTerbaca} AS induk_terbaca) vi`,
+    };
+}
+
+/**
+ * Rangkaian yang diberkaskan sebelum berkas arsip dibuat dari rangkaian. Semuanya
+ * data lama: hanya tampil bila pengguna meminta data lama, supaya tidak
+ * membanjiri daftar dan lencana.
+ */
+function cabangBerkasTanpaArsip(k: KonteksPd): SQL {
+    const dataLama = sql`true`;
+    const sumber = sumberRangkaian(k);
+    return sql`SELECT ${pilih({
+        ...sumber.kolom,
+        kategori: sql`'berkas_tanpa_arsip'::text`, urut_id: sql`rs.id::text`, kunci_id: sql`rs.id::text`,
+        unit_kerja_id: sql`rs.unit_pencatat_id`, unit_nama: sql`u.name`, unit_sendiri: milikSendiri(k, sql`rs.unit_pencatat_id`),
+        tanggal_urut: sql`rs.diberkaskan_at`, data_lama: dataLama,
+    })}
+    FROM rangkaian_surat rs
+    JOIN unit_kerja u ON u.id = rs.unit_pencatat_id
+    ${sumber.gabung}
+    WHERE rs.status = 'diberkaskan'
+      AND rs.id NOT IN (SELECT ax.rangkaian_id FROM arsip ax WHERE ax.rangkaian_id IS NOT NULL)
+      AND ${lingkupRangkaianSql(k.ctx, 'rs')}
+      AND ${saringDataLama(k, dataLama)}`;
+}
+
+/**
+ * Berkas arsip dari alur surat yang belum punya lokasi simpan. Hanya arsip yang
+ * boleh dibuka pengguna ini (unit sendiri dan kelasnya), jadi tidak pernah tersamar.
+ */
+function cabangArsipTanpaLokasi(k: KonteksPd): SQL {
+    const dataLama = sql`(rs.asal = 'data_lama')`;
+    const sumber = sumberRangkaian(k);
+    return sql`SELECT ${pilih({
+        ...sumber.kolom,
+        kategori: sql`'arsip_tanpa_lokasi'::text`, urut_id: sql`ar.id::text`, kunci_id: sql`ar.id::text`,
+        unit_kerja_id: sql`ar.unit_kerja_id`, unit_nama: sql`u.name`, unit_sendiri: sql`true`,
+        tanggal_urut: sql`ar.created_at::timestamptz`, data_lama: dataLama,
+        arsip_id: sql`ar.id`, arsip_nomor_berkas: sql`ar.nomor_berkas`,
+    })}
+    FROM arsip ar
+    JOIN rangkaian_surat rs ON rs.id = ar.rangkaian_id
+    JOIN unit_kerja u ON u.id = ar.unit_kerja_id
+    ${sumber.gabung}
+    WHERE ar.storage_location_id IS NULL
+      AND coalesce(nullif(btrim(ar.lokasi_fc), ''), nullif(btrim(ar.lokasi_laci), ''), nullif(btrim(ar.lokasi_folder), '')) IS NULL
+      AND coalesce(ar.disposal_status, 'active') = 'active'
+      AND ${bacaArsipSql(k.ctx.user, 'ar')}
+      AND ${saringDataLama(k, dataLama)}`;
+}
+
 const CABANG: Record<KategoriPerluDilengkapi, (k: KonteksPd) => SQL> = {
     sm_belum_ditindaklanjuti: cabangSmBelumDitindaklanjuti,
     disposisi_terbuka: cabangDisposisiTerbuka,
@@ -340,6 +415,8 @@ const CABANG: Record<KategoriPerluDilengkapi, (k: KonteksPd) => SQL> = {
     tindak_lanjut_tertahan: cabangTindakLanjutTertahan,
     siap_diberkaskan: cabangSiapDiberkaskan,
     sk_tanpa_asal: cabangSkTanpaAsal,
+    berkas_tanpa_arsip: cabangBerkasTanpaArsip,
+    arsip_tanpa_lokasi: cabangArsipTanpaLokasi,
 };
 
 function semuaSql(k: KonteksPd, kategori?: KategoriPerluDilengkapi): SQL {
@@ -413,6 +490,16 @@ function aksiUntuk(row: BarisPerluDilengkapi, k: KonteksPd, akses: AksesBaris): 
         }).includes('berkaskan');
         return bolehBerkaskan ? ['berkaskan'] : [];
     }
+    if (row.kategori === 'berkas_tanpa_arsip') {
+        return computeRangkaianAksi({
+            role, unitEfektif: k.ctx.unitJangkauan, pengawas: pengawasUntuk(k, row.rangkaian_pencatat),
+            rangkaian: { status: 'diberkaskan', unitPencatatId: row.rangkaian_pencatat ?? '', unitPengolahId: row.rangkaian_pengolah },
+            pengawasTutup: false, adaDisposisiTerbukaDalamCakupan: false, selesaiManual: false, adaPenghalang: false,
+            diberkaskanTanpaArsip: true,
+        }).includes('buat_berkas_arsip') ? ['buat_berkas_arsip'] : [];
+    }
+    // Cabangnya hanya memuat arsip unit sendiri yang boleh dibuka; melengkapi lokasi tetap diperiksa halaman arsip.
+    if (row.kategori === 'arsip_tanpa_lokasi') return isFullAdmin(k.user) ? ['lengkapi_lokasi'] : [];
     const aksi = new Set<PerluDilengkapiAksi>();
     if (row.kategori === 'disposisi_terbuka' && row.target_saya && isFullAdmin(k.user)) aksi.add('buka_kotak_disposisi');
     if (row.masked) return [...aksi];
@@ -455,6 +542,21 @@ function keItem(row: BarisPerluDilengkapi, urutan: number, k: KonteksPd, akses: 
         : null;
     // FE-I1: fail closed — rangkaian yang tidak dapat dibuka tidak pernah membawa kode/id ke klien (setara Lacak, plan:1151).
     const rangkaianTerbuka = row.rangkaian_id !== null && dapatDibuka.get(row.rangkaian_id) === true;
+    if (row.kategori === 'arsip_tanpa_lokasi' && row.arsip_id) {
+        // Barisnya berkas arsip yang boleh dibuka; rangkaiannya hanya ikut bila juga dapat dibuka.
+        return {
+            kunci: `${row.kategori}:${row.kunci_id}`,
+            kategori: row.kategori, masked: false, jenis: 'rangkaian', unitNama, surat: null,
+            rangkaian: rangkaianTerbuka && row.rangkaian_id && row.rangkaian_kode && row.rangkaian_status ? {
+                id: row.rangkaian_id, kode: row.rangkaian_kode, status: row.rangkaian_status,
+                judul: judulRangkaianTampil(row.rangkaian_kode, row.rangkaian_judul, !row.induk_terbaca),
+                unitPencatatId: row.rangkaian_pencatat, unitPengolahId: row.rangkaian_pengolah, unitPengolahNama: row.rangkaian_pengolah_nama,
+                dapatDibuka: true,
+            } : null,
+            arsip: { id: row.arsip_id, nomorBerkas: row.arsip_nomor_berkas },
+            disposisi: null, dataLama: Boolean(row.data_lama), aksiDiizinkan: aksiUntuk(row, k, akses),
+        };
+    }
     if (row.jenis === 'rangkaian' && !rangkaianTerbuka) {
         // Baris siap_diberkaskan milik rangkaian yang tak dapat dibuka: placeholder §4.8 tanpa aksi.
         return {

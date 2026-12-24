@@ -140,6 +140,49 @@ interface DashboardStats {
     };
 }
 
+export interface RataRataTahapAlur {
+    /** Rata-rata dalam hari, satu angka desimal; null bila belum ada alur yang dapat dihitung. */
+    rataRataHari: number | null;
+    /** Jumlah alur surat yang masuk hitungan rata-rata ini. */
+    jumlahAlur: number;
+}
+
+export interface KinerjaAlurPerUnit {
+    unitKerjaId: string;
+    unitKerjaNama: string | null;
+    berkasArsip: number;
+    tanpaLokasi: number;
+    terverifikasi: number;
+    menungguVerifikasi: number;
+    belumDicatat: number;
+}
+
+/** Ringkasan agregat alur surat sampai arsip; tidak memuat isi surat atau arsip. */
+export interface KinerjaAlur {
+    waktuPenyelesaian: {
+        disposisiKeSelesai: RataRataTahapAlur;
+        selesaiKeDiarsipkan: RataRataTahapAlur;
+        disposisiKeDiarsipkan: RataRataTahapAlur;
+    };
+    berkasArsip: number;
+    berkasTanpaLokasi: number;
+    verifikasiPemicu: {
+        terverifikasi: number;
+        menungguVerifikasi: number;
+        belumDicatat: number;
+    };
+    perUnit: KinerjaAlurPerUnit[];
+}
+
+function rataRataTahap(hari: unknown, jumlah: unknown): RataRataTahapAlur {
+    const jumlahAlur = Number(jumlah) || 0;
+    const nilai = hari === null || hari === undefined ? NaN : Number(hari);
+    return {
+        rataRataHari: jumlahAlur > 0 && Number.isFinite(nilai) ? Math.round(nilai * 10) / 10 : null,
+        jumlahAlur,
+    };
+}
+
 export const dashboardService = {
     async getStats(
         unitKerjaId?: string | null,
@@ -810,5 +853,107 @@ export const dashboardService = {
             log.error({ err: error }, '[DashboardService] Error in getWidgetData:');
             throw error;
         }
+    },
+
+    /**
+     * Ringkasan kinerja alur surat sampai arsip untuk halaman Pengawasan.
+     * unitKerjaId kosong berarti semua unit.
+     */
+    async getKinerjaAlur(unitKerjaId?: string | null): Promise<KinerjaAlur> {
+        return dashboardCache.getOrLoad(
+            `kinerja-alur:${unitKerjaId ?? '*'}`,
+            async () => this.loadKinerjaAlur(unitKerjaId),
+        );
+    },
+
+    async loadKinerjaAlur(unitKerjaId?: string | null): Promise<KinerjaAlur> {
+        // Alur dihitung pada unit pengolahnya; sebelum diberkaskan, pada unit pencatatnya.
+        const unitAlur = unitKerjaId
+            ? sql` AND coalesce(rs.unit_pengolah_id, rs.unit_pencatat_id) = ${unitKerjaId}`
+            : sql``;
+        const unitArsip = unitKerjaId ? sql` AND a.unit_kerja_id = ${unitKerjaId}` : sql``;
+
+        // Kolom timestamp tanpa zona (sent_at, arsip.created_at) menyimpan UTC.
+        // Alur data lama dan alur yang sudah digabung tidak ikut dihitung.
+        // Selisih negatif (urutan waktu tidak wajar) tidak masuk rata-rata.
+        const [waktuResult, unitResult] = await Promise.all([
+            db.execute(sql`
+                WITH alur AS (
+                    SELECT rs.selesai_at AS selesai_at,
+                           coalesce(a.created_at AT TIME ZONE 'UTC', rs.diberkaskan_at) AS diarsipkan_at,
+                           (SELECT min(sd.sent_at) FROM surat_distributions sd WHERE sd.rangkaian_id = rs.id)
+                               AT TIME ZONE 'UTC' AS disposisi_at
+                      FROM rangkaian_surat rs
+                      LEFT JOIN arsip a ON a.rangkaian_id = rs.id
+                     WHERE rs.asal <> 'data_lama' AND rs.status <> 'digabung'${unitAlur}
+                )
+                SELECT count(*) FILTER (WHERE selesai_at >= disposisi_at)::int AS n_disposisi_selesai,
+                       avg(extract(epoch FROM selesai_at - disposisi_at)) FILTER (WHERE selesai_at >= disposisi_at) / 86400.0
+                           AS hari_disposisi_selesai,
+                       count(*) FILTER (WHERE diarsipkan_at >= selesai_at)::int AS n_selesai_arsip,
+                       avg(extract(epoch FROM diarsipkan_at - selesai_at)) FILTER (WHERE diarsipkan_at >= selesai_at) / 86400.0
+                           AS hari_selesai_arsip,
+                       count(*) FILTER (WHERE diarsipkan_at >= disposisi_at)::int AS n_disposisi_arsip,
+                       avg(extract(epoch FROM diarsipkan_at - disposisi_at)) FILTER (WHERE diarsipkan_at >= disposisi_at) / 86400.0
+                           AS hari_disposisi_arsip
+                  FROM alur`),
+            db.execute(sql`
+                SELECT x.unit_kerja_id AS unit_kerja_id, uk.name AS unit_kerja_nama,
+                       count(*)::int AS berkas_arsip,
+                       count(*) FILTER (WHERE x.tanpa_lokasi)::int AS tanpa_lokasi,
+                       count(*) FILTER (WHERE x.terverifikasi)::int AS terverifikasi,
+                       count(*) FILTER (WHERE NOT x.terverifikasi AND x.ada_pemicu)::int AS menunggu_verifikasi,
+                       count(*) FILTER (WHERE NOT x.terverifikasi AND NOT x.ada_pemicu)::int AS belum_dicatat
+                  FROM (
+                    SELECT a.unit_kerja_id,
+                           (a.storage_location_id IS NULL
+                               AND coalesce(btrim(a.lokasi_fc), '') = ''
+                               AND coalesce(btrim(a.lokasi_laci), '') = ''
+                               AND coalesce(btrim(a.lokasi_folder), '') = '') AS tanpa_lokasi,
+                           (a.current_retention_trigger_event_id IS NOT NULL) AS terverifikasi,
+                           EXISTS (SELECT 1 FROM retention_trigger_events e WHERE e.arsip_id = a.id) AS ada_pemicu
+                      FROM arsip a
+                     WHERE a.rangkaian_id IS NOT NULL${unitArsip}
+                  ) x
+                  LEFT JOIN unit_kerja uk ON uk.id = x.unit_kerja_id
+                 GROUP BY x.unit_kerja_id, uk.name
+                 ORDER BY uk.name NULLS LAST, x.unit_kerja_id`),
+        ]);
+
+        const [waktu] = barisDari<{
+            n_disposisi_selesai: number; hari_disposisi_selesai: string | number | null;
+            n_selesai_arsip: number; hari_selesai_arsip: string | number | null;
+            n_disposisi_arsip: number; hari_disposisi_arsip: string | number | null;
+        }>(waktuResult);
+        const perUnit: KinerjaAlurPerUnit[] = barisDari<{
+            unit_kerja_id: string; unit_kerja_nama: string | null; berkas_arsip: number; tanpa_lokasi: number;
+            terverifikasi: number; menunggu_verifikasi: number; belum_dicatat: number;
+        }>(unitResult).map((row) => ({
+            unitKerjaId: row.unit_kerja_id,
+            unitKerjaNama: row.unit_kerja_nama,
+            berkasArsip: Number(row.berkas_arsip) || 0,
+            tanpaLokasi: Number(row.tanpa_lokasi) || 0,
+            terverifikasi: Number(row.terverifikasi) || 0,
+            menungguVerifikasi: Number(row.menunggu_verifikasi) || 0,
+            belumDicatat: Number(row.belum_dicatat) || 0,
+        }));
+        const jumlah = (kolom: keyof Omit<KinerjaAlurPerUnit, 'unitKerjaId' | 'unitKerjaNama'>) =>
+            perUnit.reduce((total, row) => total + row[kolom], 0);
+
+        return {
+            waktuPenyelesaian: {
+                disposisiKeSelesai: rataRataTahap(waktu?.hari_disposisi_selesai, waktu?.n_disposisi_selesai),
+                selesaiKeDiarsipkan: rataRataTahap(waktu?.hari_selesai_arsip, waktu?.n_selesai_arsip),
+                disposisiKeDiarsipkan: rataRataTahap(waktu?.hari_disposisi_arsip, waktu?.n_disposisi_arsip),
+            },
+            berkasArsip: jumlah('berkasArsip'),
+            berkasTanpaLokasi: jumlah('tanpaLokasi'),
+            verifikasiPemicu: {
+                terverifikasi: jumlah('terverifikasi'),
+                menungguVerifikasi: jumlah('menungguVerifikasi'),
+                belumDicatat: jumlah('belumDicatat'),
+            },
+            perUnit,
+        };
     },
 };

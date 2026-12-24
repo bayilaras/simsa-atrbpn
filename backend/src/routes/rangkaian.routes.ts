@@ -4,7 +4,7 @@ import { validateBody, validateIdParam, validateQuery } from '../middlewares/val
 import { canReadMiddleware, canWriteMiddleware } from '../middlewares/role.middleware';
 import { lacakLimiter, sensitiveLimiter } from '../middlewares/rate-limiter.middleware';
 import {
-    ajukanAksesSchema, alasanSchema, berkaskanSchema, gabungSchema, lacakQuerySchema, selesaiRangkaianSchema, tautanKeSuratSchema,
+    ajukanAksesSchema, alasanSchema, arsipkanRangkaianSchema, berkaskanSchema, gabungSchema, lacakQuerySchema, selesaiRangkaianSchema, tautanKeSuratSchema,
     tautanSchema, unitPengolahSchema, uuidSchema,
 } from '../validators/schemas';
 import auditLogService from '../services/audit-log.service.js';
@@ -15,6 +15,9 @@ import { distributionService } from '../services/distribution.service.js';
 import { isAjukanAksesEnabled } from '../services/rangkaian/deps.js';
 import { lacakService } from '../services/rangkaian/lacak.service.js';
 import { berkasService } from '../services/rangkaian/berkas.service.js';
+import { arsipRangkaianService } from '../services/rangkaian/arsip-rangkaian.service.js';
+import { kesiapanArsipRangkaian } from '../services/rangkaian/kesiapan-arsip.js';
+import { isFullAdmin, unitEfektif } from '../services/rangkaian/roles.js';
 import { rangkaianLinkService } from '../services/rangkaian/rangkaian-link.service.js';
 import { disposisiDapatDitutup, rangkaianAksiUntuk, relasiDapatDibatalkan } from '../services/rangkaian/aksi.js';
 import type { LacakParams } from '../services/rangkaian/lacak.types.js';
@@ -76,6 +79,19 @@ async function kirimDetail(req: AuthRequest, res: Response, hasil: RangkaianDeta
     detail.disposisi = detail.disposisi.map((row) => ({ ...row, dapatDitutup: dapatDitutup.has(row.id) }));
     // Batalkan Relasi per relasi mengikuti predikat endpoint batal (pembuat relasi atau pengawas).
     detail.relasi = detail.relasi.map((row) => ({ ...row, bolehBatal: dapatDibatalkan.has(row.id) }));
+    // Berkas arsip rangkaian: rinciannya hanya untuk pembaca yang boleh membuka arsip itu.
+    detail.berkasArsip = await arsipRangkaianService.ringkasanBerkasArsip(req.user!, detail.rangkaian.id);
+    // Hitungan penghalang hanya untuk yang berwenang mengarsipkan berkas ini (pengolah, pencatat, pengawas):
+    // jumlah surat keluar yang belum disetujui mencakup anggota yang tersamar bagi pembaca lain.
+    const unitSaya = unitEfektif(req.user!);
+    const berwenangArsip = isFullAdmin(req.user) && (
+        req.user!.role === 'super_admin' || detail.aksesMelalui === 'pengawas'
+        || (Boolean(unitSaya) && (unitSaya === detail.rangkaian.unitPencatat.id || unitSaya === detail.rangkaian.unitPengolah?.id))
+    );
+    const kesiapan = berwenangArsip ? await kesiapanArsipRangkaian(detail.rangkaian.id) : null;
+    detail.kesiapanArsip = kesiapan
+        ? { disposisiTerbuka: kesiapan.disposisiTerbuka, suratKeluarTertahan: kesiapan.suratKeluarTertahan }
+        : null;
     await auditLintasUnit(req, detail, grantIds, extraChanges);
     if (grantIds.length > 0) {
         if (typeof recordAccessService.markGrantsUsed === 'function') {
@@ -207,6 +223,26 @@ router.post('/:id/berkaskan', validateIdParam(), canWriteMiddleware(), validateB
     async (req: AuthRequest, res, next) => {
         try {
             res.json({ success: true, data: await berkasService.berkaskan(req.user!, req.params.id as string, req.body, auditOf(req)) });
+        } catch (error) {
+            next(error);
+        }
+    });
+
+// GET /api/rangkaian/:id/opsi-arsip — bahan dialog Arsipkan Berkas (kelengkapan anggota, unit, klasifikasi, JRA)
+router.get('/:id/opsi-arsip', validateIdParam(), async (req: AuthRequest, res, next) => {
+    try {
+        res.json({ success: true, data: await arsipRangkaianService.opsiArsip(req.user!, req.params.id as string, auditOf(req)) });
+    } catch (error) {
+        next(error);
+    }
+});
+
+// POST /api/rangkaian/:id/arsipkan — tutup alur surat dan buat berkas arsipnya dalam satu transaksi
+router.post('/:id/arsipkan', validateIdParam(), canWriteMiddleware(), sensitiveLimiter, validateBody(arsipkanRangkaianSchema),
+    async (req: AuthRequest, res, next) => {
+        try {
+            const data = await arsipRangkaianService.arsipkan(req.user!, req.params.id as string, req.body, auditOf(req));
+            res.status(201).json({ success: true, data });
         } catch (error) {
             next(error);
         }

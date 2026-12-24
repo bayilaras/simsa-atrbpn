@@ -31,6 +31,7 @@ import { TabelDataGrafik } from '@/components/TabelDataGrafik'
 import { muatHalaman } from '@/lib/muat-halaman'
 import { DashboardPrioritySection, DashboardSecondaryWidgets } from '@/components/dashboard/DashboardSecondaryWidgets'
 import { MulaiCepatHarian } from '@/components/dashboard/MulaiCepatHarian'
+import { MejaKerja } from '@/components/dashboard/MejaKerja'
 
 // Chart.js dimuat terpisah: kartu statistik dan daftar tampil tanpa menunggu
 // berkas grafik (components/dashboard/GrafikDashboard.jsx) maupun tab Pengawasan.
@@ -376,6 +377,8 @@ export default function Dashboard() {
                 <Button variant="outline" onClick={() => navigate('/laporan')}><FileBarChart aria-hidden="true" className="mr-2 h-4 w-4" />Laporan</Button>
                 {isAdmin && capabilities.fileUploads && capabilities.bulkOcr !== false && <Button variant="outline" onClick={() => navigate('/bulk-upload')}><FolderArchive aria-hidden="true" className="mr-2 h-4 w-4" />Unggah Massal</Button>}
             </section>
+
+            <MejaKerja aktif={isAdmin} peran={user?.role} />
 
             <MulaiCepatHarian isAdmin={isAdmin} onNavigate={navigate} />
 

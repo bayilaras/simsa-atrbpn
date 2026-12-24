@@ -220,7 +220,7 @@ describe('edit mode: alasan koreksi dan gerbang aksiDiizinkan', () => {
 
     it('mengunci nomor/perihal/sifat bila rangkaian sudah diberkaskan', async () => {
         await mountEdit({ rangkaian: { id: 'r1', kode: 'RS-2026-000001', status: 'diberkaskan' } })
-        expect(screen.getByText('Dikunci karena rangkaian sudah diberkaskan')).toBeInTheDocument()
+        expect(screen.getByText('Dikunci karena alur surat sudah diberkaskan')).toBeInTheDocument()
         expect(screen.getByLabelText(/^Perihal/)).toBeDisabled()
         expect(document.getElementById('nomor-surat')).toBeDisabled()
     })

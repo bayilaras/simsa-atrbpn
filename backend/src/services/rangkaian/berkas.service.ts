@@ -26,7 +26,7 @@ export interface BerkaskanInput {
  * peran → 403. Peran pengawas hanya lewat tier 'pengawas' (dalam cakupan,
  * G-PENGAWAS); super_admin ⊇ pengawas (G-SA).
  */
-async function assertPeran(tx: Executor, user: RecordUser, r: Rangkaian, peran: Peran[]): Promise<void> {
+export async function assertPeran(tx: Executor, user: RecordUser, r: Rangkaian, peran: Peran[]): Promise<void> {
     const tingkat = await tingkatAksesRangkaian(user, r.id, tx as never);
     if (!tingkat) throw new NotFoundError('Rangkaian');
     if (user.role === 'super_admin') return;
@@ -50,7 +50,7 @@ async function suratMasukAnggota(tx: Tx, rangkaianId: string): Promise<string[]>
  * rangkaian; setelah kunci rangkaian, keanggotaan dibaca ulang — anggota hanya
  * bertambah lewat jalur yang mengunci rangkaian ini, jadi bila bertambah → 409.
  */
-async function kunci(tx: Tx, id: string): Promise<Rangkaian> {
+export async function kunci(tx: Tx, id: string): Promise<Rangkaian> {
     const smAwal = await suratMasukAnggota(tx, id);
     await lockSuratMasukRows(tx, smAwal);
     const [r] = await lockRangkaian(tx, [id]);
@@ -238,34 +238,45 @@ export const berkasService = {
     async berkaskan(user: RecordUser, rangkaianId: string, input: BerkaskanInput, audit?: CriticalAuditContext) {
         return denganRetryDeadlock(() => db.transaction(async (tx) => {
             const r = await kunci(tx, rangkaianId);
-            await assertPeran(tx, user, r, ['pengolah', 'pencatat', 'pengawas']);
-            if (r.status !== 'aktif' && r.status !== 'selesai') throw new ConflictError('Rangkaian tidak dapat diberkaskan dari status ini.');
-            const penghalang = await rangkaianStatusService.hitungPenghalang(tx, rangkaianId);
-            if (penghalang.disposisiTerbuka > 0) throw new ConflictError('Masih ada disposisi terbuka dalam rangkaian.');
-            if (penghalang.anggotaBlokir > 0) throw new ConflictError('Masih ada surat keluar draft/menunggu/ditolak dalam rangkaian.');
-            if (!(await this.unitDalamJangkauanBerkas(tx, rangkaianId)).includes(input.unitPengolahId)) {
-                throw new AppError('Disposisikan dulu ke unit ini', 422);
-            }
-            const [klasifikasi] = rowsOf(await tx.execute(sql`SELECT id FROM klasifikasi_arsip WHERE id = ${input.klasifikasiItemId} AND is_active IS TRUE AND is_selectable IS TRUE`));
-            if (!klasifikasi) throw new AppError('Klasifikasi berkas tidak ditemukan', 422);
-            const aksesBaru = await this.aksesBaru(tx, rangkaianId, [input.unitPengolahId]);
-            const [updated] = rowsOf<Record<string, unknown>>(await tx.execute(sql`UPDATE rangkaian_surat
-                SET status = 'diberkaskan', unit_pengolah_id = ${input.unitPengolahId}, klasifikasi_item_id = ${input.klasifikasiItemId},
-                    diberkaskan_at = now(), diberkaskan_by = ${user.id}, updated_at = now()
-                WHERE id = ${rangkaianId} AND status IN ('aktif', 'selesai')
-                RETURNING id, status, unit_pengolah_id AS "unitPengolahId", klasifikasi_item_id AS "klasifikasiItemId",
-                          diberkaskan_at AS "diberkaskanAt", diberkaskan_by AS "diberkaskanBy"`));
-            if (!updated) throw new ConflictError('Status rangkaian berubah. Muat ulang data.');
-            if (audit) {
-                await auditLogService.logActionOrThrow({ ...audit, action: 'status_change', entityType: 'rangkaian_surat', entityId: rangkaianId,
-                    changes: {
-                        before: { status: r.status, unitPengolahId: r.unitPengolahId },
-                        after: { status: 'diberkaskan', unitPengolahId: input.unitPengolahId, klasifikasiItemId: input.klasifikasiItemId },
-                        catatan: input.catatan ?? null, aksesBaru,
-                    } }, tx);
-            }
-            return updated;
+            return this.berkaskanTerkunci(tx, user, r, input, audit);
         }));
+    },
+
+    /**
+     * Inti `berkaskan` di dalam transaksi pemanggil. Pemanggil sudah memegang
+     * kunci surat masuk anggota lalu rangkaian `r` (G-LOCK, lihat `kunci`).
+     * Dipakai juga oleh pengarsipan berkas, yang menutup rangkaian dan membuat
+     * berkas arsipnya dalam transaksi yang sama.
+     */
+    async berkaskanTerkunci(tx: Tx, user: RecordUser, r: Rangkaian, input: BerkaskanInput, audit?: CriticalAuditContext) {
+        const rangkaianId = r.id;
+        await assertPeran(tx, user, r, ['pengolah', 'pencatat', 'pengawas']);
+        if (r.status !== 'aktif' && r.status !== 'selesai') throw new ConflictError('Rangkaian tidak dapat diberkaskan dari status ini.');
+        const penghalang = await rangkaianStatusService.hitungPenghalang(tx, rangkaianId);
+        if (penghalang.disposisiTerbuka > 0) throw new ConflictError('Masih ada disposisi terbuka dalam rangkaian.');
+        if (penghalang.anggotaBlokir > 0) throw new ConflictError('Masih ada surat keluar draft/menunggu/ditolak dalam rangkaian.');
+        if (!(await this.unitDalamJangkauanBerkas(tx, rangkaianId)).includes(input.unitPengolahId)) {
+            throw new AppError('Disposisikan dulu ke unit ini', 422);
+        }
+        const [klasifikasi] = rowsOf(await tx.execute(sql`SELECT id FROM klasifikasi_arsip WHERE id = ${input.klasifikasiItemId} AND is_active IS TRUE AND is_selectable IS TRUE`));
+        if (!klasifikasi) throw new AppError('Klasifikasi berkas tidak ditemukan', 422);
+        const aksesBaru = await this.aksesBaru(tx, rangkaianId, [input.unitPengolahId]);
+        const [updated] = rowsOf<Record<string, unknown>>(await tx.execute(sql`UPDATE rangkaian_surat
+            SET status = 'diberkaskan', unit_pengolah_id = ${input.unitPengolahId}, klasifikasi_item_id = ${input.klasifikasiItemId},
+                diberkaskan_at = now(), diberkaskan_by = ${user.id}, updated_at = now()
+            WHERE id = ${rangkaianId} AND status IN ('aktif', 'selesai')
+            RETURNING id, status, unit_pengolah_id AS "unitPengolahId", klasifikasi_item_id AS "klasifikasiItemId",
+                      diberkaskan_at AS "diberkaskanAt", diberkaskan_by AS "diberkaskanBy"`));
+        if (!updated) throw new ConflictError('Status rangkaian berubah. Muat ulang data.');
+        if (audit) {
+            await auditLogService.logActionOrThrow({ ...audit, action: 'status_change', entityType: 'rangkaian_surat', entityId: rangkaianId,
+                changes: {
+                    before: { status: r.status, unitPengolahId: r.unitPengolahId },
+                    after: { status: 'diberkaskan', unitPengolahId: input.unitPengolahId, klasifikasiItemId: input.klasifikasiItemId },
+                    catatan: input.catatan ?? null, aksesBaru,
+                } }, tx);
+        }
+        return updated;
     },
 
     async ubahUnitPengolah(user: RecordUser, rangkaianId: string, unitPengolahId: string, audit?: CriticalAuditContext) {

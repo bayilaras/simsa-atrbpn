@@ -35,6 +35,7 @@ import {
 import { PESAN_KELAS_MELEBIHI_KEWENANGAN, PESAN_LOKASI_SIMPAN_TIDAK_SESUAI, PESAN_SURAT_HAPUS_TIDAK_DITEMUKAN } from '../constants/pesan-akses.js';
 import auditLogService from '../services/audit-log.service.js';
 import { suratAksiPayload } from '../services/rangkaian/aksi.js';
+import { alasanArsipSatuanDitahan, kesiapanArsipSurat } from '../services/rangkaian/kesiapan-arsip.js';
 import { badanPerluPersetujuan, rekamanPerluPersetujuan } from '../services/access/perlu-persetujuan.js';
 import { approvalService } from '../services/approval.service.js';
 import { berkasHanyaTayang } from '../services/access/berkas-akses.js';
@@ -570,6 +571,11 @@ router.post('/:id/archive-full', validateIdParam(), canWriteMiddleware(), async 
             return res.status(409).json({
                 error: 'Surat keluar harus memperoleh persetujuan final sebelum dapat diregistrasikan sebagai arsip.',
             });
+        }
+        // Surat anggota alur surat diarsipkan utuh bersama alurnya (Arsipkan Berkas), bukan satu per satu.
+        const arsipDitahan = alasanArsipSatuanDitahan(await kesiapanArsipSurat('surat_keluar', id));
+        if (arsipDitahan) {
+            return res.status(409).json({ error: arsipDitahan, message: arsipDitahan, code: 'ARSIP_MELALUI_ALUR_SURAT' });
         }
         const parsed = archiveRegistrationSchema.safeParse(req.body);
         if (!parsed.success) {

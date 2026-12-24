@@ -328,6 +328,28 @@ export const berkaskanSchema = z.object({
     konfirmasi: z.literal(true, { message: 'Konfirmasi dua langkah wajib' }),
     catatan: z.string().trim().max(2000).optional(),
 }).strict();
+/**
+ * Arsipkan Berkas: menutup alur surat dan membuat berkas arsipnya. Unit
+ * pengolah dan klasifikasi wajib untuk rangkaian yang belum diberkaskan
+ * (diperiksa layanan); pemicu retensi tidak diterima dari klien.
+ */
+export const arsipkanRangkaianSchema = z.object({
+    unitPengolahId: z.string().trim().min(1).max(50).optional(),
+    klasifikasiItemId: z.coerce.number().int().positive().optional(),
+    jraItemId: z.coerce.number().int().positive(),
+    nomorBerkas: z.string().trim().min(1, 'Nomor berkas wajib diisi').max(100),
+    uraianBerkas: z.string().trim().min(1, 'Uraian berkas wajib diisi').max(2000),
+    klasifikasiKeamanan: z.enum(['biasa', 'terbatas', 'rahasia', 'sangat_rahasia']).optional(),
+    storageLocationId: uuidSchema.optional(),
+    lokasiFc: z.string().trim().max(50).optional(),
+    lokasiLaci: z.string().trim().max(50).optional(),
+    lokasiFolder: z.string().trim().max(50).optional(),
+    keterangan: z.string().trim().max(2000).optional(),
+    catatan: z.string().trim().max(2000).optional(),
+    catatPemicuRetensi: z.boolean().optional(),
+    konfirmasi: z.literal(true, { message: 'Konfirmasi pengarsipan permanen wajib' }),
+}).strict();
+export type ArsipkanRangkaian = z.infer<typeof arsipkanRangkaianSchema>;
 export const unitPengolahSchema = z.object({ unitPengolahId: z.string().trim().min(1).max(50) }).strict();
 export const tautanSchema = z.object({
     jenis: z.enum(['surat_masuk', 'surat_keluar']),

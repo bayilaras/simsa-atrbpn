@@ -62,7 +62,7 @@ it('penyaring Jenis Data menawarkan setiap jenis data yang ditulis backend, berl
     for (const [kode, label] of [
         ['user', 'Pengguna'], ['dosir', 'Dosir'], ['archive_lending', 'Peminjaman Arsip'], ['audit_log', 'Audit Log'],
         ['storage_location', 'Lokasi Penyimpanan'], ['penyusutan', 'Penyusutan Arsip'], ['arsip_elektronik', 'Arsip Elektronik'],
-        ['tunjuk_silang', 'Tunjuk Silang'], ['retention_event', 'Pemicu Retensi'],
+        ['tunjuk_silang', 'Tunjuk Silang'], ['retention_event', 'Tanggal Mulai Hitung Retensi'],
     ]) {
         expect(pilihan.find(opsi => opsi.value === kode), kode).toHaveTextContent(label)
     }

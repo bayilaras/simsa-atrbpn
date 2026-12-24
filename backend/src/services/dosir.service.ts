@@ -1,5 +1,5 @@
 import { db } from '../config/database';
-import { auditLog, dosir, dosirSuratMasuk, dosirSuratKeluar, suratMasuk, suratKeluar, Dosir } from '../db/schema';
+import { auditLog, dosir, dosirSuratMasuk, dosirSuratKeluar, dosirRangkaian, dosirArsip, suratMasuk, suratKeluar, Dosir } from '../db/schema';
 import { eq, and, desc, asc, ilike, or, sql, inArray, exists } from 'drizzle-orm';
 import { cocokTeksCari } from '../utils/cari-teks.js';
 import { klasifikasiInSql } from './access/visibility-spec.js';
@@ -115,7 +115,7 @@ export function pesanKodeDosirTerpakai(kode: string): string {
     return `Kode dosir ${kode} sudah pernah dipakai di unit kerja ini. Silakan coba lagi.`;
 }
 
-async function findAccessibleDosir(
+export async function findAccessibleDosir(
     id: string,
     unitScope: RecordUnitScope,
     executor: Pick<typeof db, 'select'> = db,
@@ -244,6 +244,15 @@ export const dosirService = {
             .select({ suratKeluarId: dosirSuratKeluar.suratKeluarId, addedAt: dosirSuratKeluar.addedAt, notes: dosirSuratKeluar.notes })
             .from(dosirSuratKeluar)
             .where(eq(dosirSuratKeluar.dosirId, id));
+        // Tautan ke alur surat dan berkas arsip ikut terhapus oleh FK cascade yang sama.
+        const tautanRangkaian = await tx
+            .select({ rangkaianId: dosirRangkaian.rangkaianId, addedAt: dosirRangkaian.addedAt, notes: dosirRangkaian.notes })
+            .from(dosirRangkaian)
+            .where(eq(dosirRangkaian.dosirId, id));
+        const tautanArsip = await tx
+            .select({ arsipId: dosirArsip.arsipId, addedAt: dosirArsip.addedAt, notes: dosirArsip.notes })
+            .from(dosirArsip)
+            .where(eq(dosirArsip.dosirId, id));
         const [deleted] = await tx
             .delete(dosir)
             .where(scopedRecordByIdWhere(
@@ -260,7 +269,7 @@ export const dosirService = {
                 action: 'delete',
                 entityType: 'dosir',
                 entityId: id,
-                changes: { before, tautanTerhapus: { masuk: tautanMasuk, keluar: tautanKeluar } },
+                changes: { before, tautanTerhapus: { masuk: tautanMasuk, keluar: tautanKeluar, rangkaian: tautanRangkaian, arsip: tautanArsip } },
             }, tx);
         }
         return deleted || null;

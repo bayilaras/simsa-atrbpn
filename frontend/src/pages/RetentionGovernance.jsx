@@ -50,7 +50,7 @@ export default function RetentionGovernance() {
         <div className="space-y-6">
             <div>
                 <h1 className="flex items-center gap-2 text-2xl font-bold"><Scale className="h-6 w-6 text-violet-600 dark:text-violet-400" /> Tata Kelola Retensi</h1>
-                <p className="text-sm text-muted-foreground">Penilaian oleh petugas, verifikasi pemicu retensi, keputusan per komponen, dan penyerahan arsip permanen.</p>
+                <p className="text-sm text-muted-foreground">Penilaian oleh petugas, verifikasi tanggal mulai hitung retensi, keputusan per komponen, dan penyerahan arsip permanen.</p>
             </div>
 
             <Alert>
@@ -72,7 +72,7 @@ export default function RetentionGovernance() {
             <Tabs value={tab} onValueChange={setTab}>
                 <TabsList className="w-full sm:w-auto">
                     <TabsTrigger value="appraisals">Penilaian ({counters.appraisal})</TabsTrigger>
-                    <TabsTrigger value="events">Pemicu Retensi ({counters.events})</TabsTrigger>
+                    <TabsTrigger value="events">Tanggal Mulai Hitung Retensi ({counters.events})</TabsTrigger>
                     <TabsTrigger value="transfers">Penyerahan Permanen ({counters.transfers})</TabsTrigger>
                 </TabsList>
 

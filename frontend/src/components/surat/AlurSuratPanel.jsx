@@ -1,6 +1,7 @@
 /* eslint-disable react-refresh/only-export-components -- kontrak Task 11 mewajibkan label status/relasi diekspor bersama panel ini untuk P3-P5 */
-import { useEffect, useState } from 'react'
-import { GitBranch, Loader2 } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { Archive, GitBranch, Loader2 } from 'lucide-react'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -12,6 +13,8 @@ import { TimelineItem } from '@/components/surat/TimelineItem'
 import { JENIS_RELASI_LABEL } from '@/lib/tindak-lanjut'
 import { formatTanggalPola } from '@/lib/format-tanggal'
 import { selisihWaktu } from '@/lib/selisih-waktu'
+import { kalimatPosisi, ringkasanBerkasArsip } from '@/lib/tahap-alur-surat'
+import { StepperTahap } from './TahapAlurSurat'
 import { AlurSuratActions, AjukanAksesButton, BatalRelasiButton, TutupDisposisiButton } from './AlurSuratActions'
 import KoreksiBerkasSection from './KoreksiBerkasSection'
 
@@ -21,7 +24,7 @@ export { JENIS_RELASI_LABEL } from '@/lib/tindak-lanjut'
 export const STATUS_RANGKAIAN_LABEL = { aktif: 'Aktif', selesai: 'Selesai', diberkaskan: 'Diberkaskan', digabung: 'Digabung' }
 export const STATUS_DISPOSISI_LABEL = { sent: 'Terkirim', received: 'Diterima', processed: 'Selesai', rejected: 'Ditolak' }
 // 'pengawas' tidak lagi dipetakan di sini -- lihat teks banner khusus di bawah.
-const AKSES_LABEL = { peserta: 'peserta rangkaian' }
+const AKSES_LABEL = { peserta: 'peserta alur surat' }
 const DIKECUALIKAN = 'Dikecualikan'
 
 // Kelompokkan relasi per node asal: satu anggota bisa menjadi asal lebih dari
@@ -87,8 +90,64 @@ function WaktuDisposisi({ row }) {
     )
 }
 
-export function AlurSuratPanel({ jenis, suratId, rangkaianId = null, aksesMelalui = 'owner', unitSendiriId = null, fallback = null, onChanged, muatUlangKe = 0 }) {
+/**
+ * Status Arsip & Lokasi Fisik: tautan dari alur surat ke berkas arsipnya.
+ * `berkas` null berarti alur belum menjadi berkas arsip.
+ */
+function StatusArsipSection({ berkas, status }) {
+    if (!berkas && status !== 'diberkaskan') return null
+    const ringkasan = ringkasanBerkasArsip(berkas)
+    // Nasib akhir baru dikirim server setelah tanggal mulai hitung retensi terverifikasi;
+    // sebelum itu bagiannya tidak ditampilkan, bukan diisi tanda hubung.
+    const retensi = berkas?.dapatDibuka
+        ? [
+            `Masa Aktif: ${berkas.masaSimpanAktif || '-'}`,
+            `Inaktif: ${berkas.masaSimpanInaktif || '-'}`,
+            berkas.hasilAkhir ? `Nasib Akhir: ${berkas.hasilAkhir}` : null,
+        ].filter(Boolean).join(' · ')
+        : ''
+    return (
+        <section aria-label="Status arsip dan lokasi fisik" className="space-y-2 rounded-lg border bg-muted/30 p-4">
+            <h3 className="flex items-center gap-2 text-sm font-semibold">
+                <Archive className="h-4 w-4" aria-hidden="true" />
+                Status Arsip &amp; Lokasi Fisik
+            </h3>
+            {!berkas && (
+                <p className="text-sm text-muted-foreground">
+                    Alur ini sudah ditutup, tetapi berkas arsipnya belum dibuat. Gunakan tombol Buat Berkas Arsip dari Alur Ini bila tersedia untuk Anda.
+                </p>
+            )}
+            {berkas && !ringkasan && (
+                <p className="text-sm text-muted-foreground">
+                    Alur ini sudah menjadi berkas arsip sejak {formatTanggalPola(berkas.diarsipkanAt, 'dd MMM yyyy', '-')}. Detail arsip hanya dapat dibuka oleh pengguna yang berhak di Unit Pengolah.
+                </p>
+            )}
+            {ringkasan && (
+                <>
+                    <dl className="grid grid-cols-1 gap-x-4 gap-y-1 text-sm sm:grid-cols-[max-content_1fr]">
+                        <dt className="text-muted-foreground">Nomor Berkas</dt>
+                        <dd className="break-words font-medium">{ringkasan.nomorBerkas}</dd>
+                        <dt className="text-muted-foreground">Lokasi Simpan</dt>
+                        <dd className="break-words">{ringkasan.lokasi}</dd>
+                        <dt className="text-muted-foreground">Status Retensi</dt>
+                        <dd className="break-words">Tanggal Mulai Hitung Retensi {ringkasan.retensi}{retensi ? ` · ${retensi}` : ''}</dd>
+                    </dl>
+                    <Button asChild size="sm" variant="outline">
+                        <Link to={`/arsip/detail/${encodeURIComponent(berkas.arsipId)}`}>Buka Detail Arsip</Link>
+                    </Button>
+                </>
+            )}
+        </section>
+    )
+}
+
+export function AlurSuratPanel({ jenis, suratId, rangkaianId = null, aksesMelalui = 'owner', unitSendiriId = null, fallback = null, onChanged, muatUlangKe = 0, onTermuat }) {
     const [state, setState] = useState({ loading: true, data: null, error: false, notFound: false })
+    // onTermuat: halaman induk menerima data alur yang baru dimuat (atau null) untuk
+    // kartu tahap di atas halaman. Disimpan di ref agar identitas fungsi tidak ikut
+    // memicu muat ulang.
+    const onTermuatRef = useRef(onTermuat)
+    useEffect(() => { onTermuatRef.current = onTermuat }, [onTermuat])
     // Kunci reload internal panel: dinaikkan hanya oleh muatUlang (mis. tombol
     // "Coba lagi", atau aksi panel di Task 25), TIDAK oleh render ulang biasa.
     // onChanged HANYA dipanggil dari muatUlang -- bukan dari jalur muat awal --
@@ -119,9 +178,11 @@ export function AlurSuratPanel({ jenis, suratId, rangkaianId = null, aksesMelalu
                     : await rangkaianService.getBySurat(jenis, suratId)
                 if (aktif) {
                     setState({ loading: false, data, error: false, notFound: false })
+                    onTermuatRef.current?.(data ?? null)
                 }
             } catch (err) {
                 if (!aktif) return
+                onTermuatRef.current?.(null)
                 const status = err?.status ?? err?.response?.status
                 if (status === 404) setState({ loading: false, data: null, error: false, notFound: true })
                 else setState({ loading: false, data: null, error: true, notFound: false })
@@ -206,7 +267,7 @@ export function AlurSuratPanel({ jenis, suratId, rangkaianId = null, aksesMelalu
                             ? (!adaAksi
                                 ? 'Anda melihat surat ini sebagai unit pengawas (hanya baca).'
                                 : 'Anda melihat surat ini sebagai unit pengawas.')
-                            : `Dilihat melalui rangkaian ${r.kode} sebagai ${AKSES_LABEL[aksesEfektif] ?? 'peserta rangkaian'}.${!adaAksi ? ' Akses baca saja.' : ''}`}
+                            : `Dilihat melalui alur surat ${r.kode} sebagai ${AKSES_LABEL[aksesEfektif] ?? 'peserta alur surat'}.${!adaAksi ? ' Akses baca saja.' : ''}`}
                     </p>
                 )}
             </CardHeader>
@@ -215,7 +276,9 @@ export function AlurSuratPanel({ jenis, suratId, rangkaianId = null, aksesMelalu
                     <Badge variant="outline">{STATUS_RANGKAIAN_LABEL[r.status] ?? r.status}</Badge>
                     <span>{r.unitPencatat.nama} → {r.unitPengolah?.nama ?? 'Unit pengolah belum ditetapkan'}</span>
                 </div>
+                {rangkaianId && <PosisiAlur detail={d} />}
                 <AlurSuratActions detail={d} onChanged={muatUlang} />
+                <StatusArsipSection berkas={d.berkasArsip ?? null} status={r.status} />
                 <KoreksiBerkasSection rangkaianId={d.rangkaian.id} status={d.rangkaian.status} onChanged={muatUlang} />
 
                 {d.peserta.length > 0 && (
@@ -288,14 +351,14 @@ export function AlurSuratPanel({ jenis, suratId, rangkaianId = null, aksesMelalu
                     </div>
                     {d.truncated && (
                         <p role="status" className="text-sm text-muted-foreground">
-                            Rangkaian ini memuat lebih dari 300 surat; hanya 300 pertama yang ditampilkan.
+                            Alur surat ini memuat lebih dari 300 surat; hanya 300 pertama yang ditampilkan.
                         </p>
                     )}
                 </section>
 
                 {d.rangkaianTerkait.length > 0 && (
-                    <section aria-label="Rangkaian terkait" className="space-y-2">
-                        <h3 className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Rangkaian terkait</h3>
+                    <section aria-label="Alur surat terkait" className="space-y-2">
+                        <h3 className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Alur surat terkait</h3>
                         <ul className="space-y-1 text-sm">
                             {d.rangkaianTerkait.map((terkait) => (
                                 <li key={terkait.id}>
@@ -315,6 +378,17 @@ export function AlurSuratPanel({ jenis, suratId, rangkaianId = null, aksesMelalu
                 )}
             </CardContent>
         </Card>
+    )
+}
+
+/** Posisi alur pada enam tahap; dipakai di Lacak Surat, tempat panel tampil tanpa halaman detail surat. */
+function PosisiAlur({ detail }) {
+    const posisi = kalimatPosisi({ alur: detail })
+    return (
+        <div className="space-y-3">
+            <p className="text-sm"><span className="font-semibold">Tahap {posisi.tahap}/6: {posisi.label}</span> · <span className="text-muted-foreground">{posisi.teks}</span></p>
+            <StepperTahap tahap={posisi.tahap} />
+        </div>
     )
 }
 

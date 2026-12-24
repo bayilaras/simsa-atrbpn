@@ -366,7 +366,7 @@ Untuk memperbaiki data berkas yang salah catat, admin yang berwenang atas unit a
 
 ### Dosir dan lokasi fisik
 
-[![Halaman Pemberkasan (Dosir)](/img/panduan/dosir-daftar.png)](/img/panduan/dosir-daftar.png)
+[![Halaman Map Perkara (Dosir)](/img/panduan/dosir-daftar.png)](/img/panduan/dosir-daftar.png)
 
 *Contoh tampilan: daftar dosir.*
 
@@ -374,7 +374,7 @@ Untuk memperbaiki data berkas yang salah catat, admin yang berwenang atas unit a
 
 *Contoh tampilan: susunan lokasi simpan dari gedung sampai boks.*
 
-- Gunakan **Pemberkasan (Dosir)** untuk menghimpun surat yang berhubungan dalam satu perkara/kegiatan. Admin yang berwenang atas unit dosir dapat memakai **Edit** dan **Hapus** pada menu kartu dosir, **Edit Dosir** di halaman detail, dan tombol **Lepas dari dosir** pada surat di dalamnya. Catatan yang diisi saat menambahkan surat tampil di bawah surat itu.
+- Gunakan **Map Perkara (Dosir)** untuk menghimpun surat yang berhubungan dalam satu perkara/kegiatan. Admin yang berwenang atas unit dosir dapat memakai **Edit** dan **Hapus** pada menu kartu dosir, **Edit Dosir** di halaman detail, dan tombol **Lepas dari dosir** pada surat di dalamnya. Catatan yang diisi saat menambahkan surat tampil di bawah surat itu.
 - Gunakan **Lokasi Simpan** untuk mengelola daftar gedung, ruang, rak, dan boks. Kode QR lokasi diunduh lewat **Unduh Kode QR** untuk ditempel pada rak atau boks.
 - Halaman Lokasi Simpan menampilkan jumlah arsip yang tertaut ke tiap lokasi dan tombol **Lihat arsip di lokasi ini**. Lokasi yang masih ditautkan arsip tidak dapat dihapus.
 - Cocokkan lokasi di sistem dengan label fisik saat menyimpan, meminjamkan, memindahkan, dan mengembalikan arsip.
@@ -437,7 +437,7 @@ Hasil **Musnah** hanya menyatakan arsip layak diajukan ke proses berikutnya. Tid
 
 ### Pemicu retensi
 
-Pada **Tata Kelola Retensi > Pemicu Retensi**:
+Pada **Tata Kelola Retensi > Tanggal Mulai Hitung Retensi**:
 
 1. Klik **Catat peristiwa**.
 2. Pilih arsip, jenis peristiwa, tanggal, label, dan bukti yang dapat ditelusuri.

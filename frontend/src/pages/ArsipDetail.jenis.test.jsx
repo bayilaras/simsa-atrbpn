@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import ArsipDetail from './ArsipDetail'
 
@@ -53,5 +53,32 @@ describe('ArsipDetail - jenis arsip', () => {
         expect(screen.getAllByText('Surat Masuk').length).toBeGreaterThan(0)
         expect(screen.getByRole('tab', { name: /Surat Asli/ })).toBeInTheDocument()
         expect(screen.queryByText(/Surat Surat/)).not.toBeInTheDocument()
+    })
+
+    it('berkas dari alur surat: tab Alur Surat menaut ke alurnya dan ke setiap surat di dalamnya, tanpa tab Surat Asli', async () => {
+        mocks.getById.mockResolvedValue(rekod({
+            jenisArsip: 'masuk', rangkaianId: 'rs-1', nomorSuratOriginal: 'RS-2026-000001',
+            items: [
+                { id: 'i-1', nomorItem: '1', uraianItem: '001/SM/2026 - Permohonan data', sourceSuratMasukId: 'sm-1', sourceSuratKeluarId: null },
+                { id: 'i-2', nomorItem: '2', uraianItem: 'ND-2/2026 - Jawaban permohonan', sourceSuratMasukId: null, sourceSuratKeluarId: 'sk-2' },
+                { id: 'i-3', nomorItem: '3', uraianItem: 'Lampiran tambahan' },
+            ],
+        }))
+        tampilkan()
+        await screen.findByRole('heading', { name: 'Detail Arsip' })
+        expect(screen.queryByRole('tab', { name: /Surat Asli/ })).not.toBeInTheDocument()
+        fireEvent.mouseDown(screen.getByRole('tab', { name: /Alur Surat/ }), { button: 0, ctrlKey: false })
+        const daftar = within(screen.getByRole('list', { name: 'Surat dalam berkas' }))
+        expect(daftar.getAllByRole('listitem')).toHaveLength(2)
+        expect(daftar.getByRole('link', { name: 'Buka surat masuk' })).toHaveAttribute('href', '/surat/masuk/sm-1')
+        expect(daftar.getByRole('link', { name: 'Buka surat keluar' })).toHaveAttribute('href', '/surat/keluar/sk-2')
+        expect(screen.getByRole('link', { name: 'Buka Alur Surat' })).toHaveAttribute('href', '/surat/lacak?rangkaian=rs-1')
+    })
+
+    it('arsip tanpa alur surat tidak menampilkan tab Alur Surat', async () => {
+        mocks.getById.mockResolvedValue(rekod({ jenisArsip: 'masuk', sourceSuratId: 'sm-1' }))
+        tampilkan()
+        await screen.findByRole('heading', { name: 'Detail Arsip' })
+        expect(screen.queryByRole('tab', { name: /Alur Surat/ })).not.toBeInTheDocument()
     })
 })

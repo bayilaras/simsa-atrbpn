@@ -56,6 +56,19 @@ const dashboardService = {
         const response = await api.get('/api/dashboard/widgets', params);
         return response.data;
     },
+
+    /**
+     * Ringkasan kinerja alur surat sampai arsip (halaman Pengawasan, super admin):
+     * rata-rata waktu antartahap, berkas arsip tanpa lokasi simpan, dan progres
+     * verifikasi tanggal mulai hitung retensi per unit kerja.
+     */
+    async getKinerjaAlur(unitKerjaId) {
+        const params = {};
+        if (unitKerjaId) params.unitKerjaId = unitKerjaId;
+
+        const response = await api.get('/api/dashboard/kinerja-alur', params);
+        return response.data;
+    },
 };
 
 export default dashboardService;

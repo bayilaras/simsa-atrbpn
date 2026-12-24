@@ -80,6 +80,16 @@ export const rangkaianService = {
         })).data
     },
 
+    /** GET /api/rangkaian/:id/opsi-arsip: opsi berkas ditambah daftar surat, JRA induk, kelas tertinggi, dan penghalang. */
+    async opsiArsip(id) {
+        return (await api.get(`/api/rangkaian/${encodeURIComponent(id)}/opsi-arsip`)).data
+    },
+
+    /** POST /api/rangkaian/:id/arsipkan: menutup alur surat dan membuat satu berkas arsip beserta butirnya. */
+    async arsipkan(id, payload) {
+        return (await api.post(`/api/rangkaian/${encodeURIComponent(id)}/arsipkan`, { ...payload, konfirmasi: true })).data
+    },
+
     async ubahUnitPengolah(id, unitPengolahId) {
         return (await api.put(`/api/rangkaian/${encodeURIComponent(id)}/unit-pengolah`, { unitPengolahId })).data
     },

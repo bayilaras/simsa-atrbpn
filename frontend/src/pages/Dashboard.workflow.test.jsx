@@ -11,6 +11,8 @@ vi.mock('@/context/AuthContext', () => ({ useAuth: () => ({ user: mocks.user,
 vi.mock('@/services/settings.service', () => ({ default: { getAllUnitKerja: vi.fn(async () => [{ id: 'unit-a', name: 'Unit A' }]) } }))
 vi.mock('@/context/app-config-context', () => ({ useAppConfig: () => ({ capabilities: { files: false, fileUploads: false } }) }))
 vi.mock('react-router-dom', async importOriginal => ({ ...await importOriginal(), useNavigate: () => mocks.navigate }))
+// Meja Kerja punya ujinya sendiri (components/dashboard/MejaKerja.test.jsx).
+vi.mock('@/components/dashboard/MejaKerja', () => ({ MejaKerja: () => null }))
 const persetujuan = vi.hoisted(() => ({ total: 0, opsi: [] }))
 vi.mock('@/hooks/use-persetujuan-menunggu-count', () => ({
     usePersetujuanMenungguCount: (opsi) => { persetujuan.opsi.push(opsi); return { total: persetujuan.total } },

@@ -325,12 +325,12 @@ function GlobalSearchDialog({ open, onOpenChange }) {
                                                 variant="ghost"
                                                 size="sm"
                                                 className="w-full justify-start"
-                                                aria-label={`Lihat rangkaian untuk ${selectedResult.title}`}
-                                                title="Lihat rangkaian (Shift+Enter)"
+                                                aria-label={`Lihat alur surat untuk ${selectedResult.title}`}
+                                                title="Lihat alur surat (Shift+Enter)"
                                                 onClick={() => openLacak(selectedLacakQuery)}
                                             >
                                                 <GitBranch className="h-4 w-4 shrink-0" aria-hidden="true" />
-                                                <span className="truncate">Lihat rangkaian: {selectedResult.title}</span>
+                                                <span className="truncate">Lihat alur surat: {selectedResult.title}</span>
                                             </Button>
                                         </div>
                                     )}
@@ -379,14 +379,14 @@ function GlobalSearchDialog({ open, onOpenChange }) {
                     <div className="border-t p-1">
                         <Button type="button" variant="ghost" className="w-full justify-start" onClick={() => openLacak(trimmedQuery)}>
                             <GitBranch className="h-4 w-4" aria-hidden="true" />
-                            Lacak rangkaian “{trimmedQuery}”
+                            Lacak alur surat “{trimmedQuery}”
                         </Button>
                     </div>
                 )}
 
                 {/* Footer hints */}
                 <div className="border-t px-3 py-2 text-xs text-muted-foreground flex flex-wrap items-center justify-between gap-2">
-                    <span>↑↓ Navigasi • Enter Pilih • Shift+Enter Lihat rangkaian • Esc Tutup</span>
+                    <span>↑↓ Navigasi • Enter Pilih • Shift+Enter Lihat alur surat • Esc Tutup</span>
                     <kbd className="hidden px-1.5 py-0.5 bg-muted rounded text-xs sm:inline-block">Ctrl K</kbd>
                 </div>
             </DialogContent>

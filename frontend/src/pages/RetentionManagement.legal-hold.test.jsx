@@ -120,7 +120,7 @@ describe('RetentionManagement — legal hold placement/release and disposal repo
         render(<MemoryRouter><RetentionManagement /></MemoryRouter>)
 
         await screen.findByText('CAND-001')
-        expect(screen.getByText(/1 arsip belum memiliki pemicu retensi dan 1 arsip sedang legal hold/i)).toBeInTheDocument()
+        expect(screen.getByText(/1 arsip belum memiliki tanggal mulai hitung retensi dan 1 arsip sedang legal hold/i)).toBeInTheDocument()
 
         const holdBtn = screen.getByTitle('Terapkan legal hold')
         fireEvent.click(holdBtn)

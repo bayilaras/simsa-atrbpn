@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { AlertTriangle } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -45,13 +45,14 @@ function InfoBaris({ item }) {
                     // FR:35: tautan hanya bila server menyatakan GET /api/rangkaian/:id akan 200 (sama dengan Berkas Rangkaian).
                     <> · {item.rangkaian.dapatDibuka === true
                         ? <Link to={lacakHref({ rangkaianId: item.rangkaian.id })} className="underline-offset-2 hover:underline">{item.rangkaian.kode}</Link>
-                        : <span title="Rangkaian ini tidak dapat Anda buka">{item.rangkaian.kode}</span>}</>
+                        : <span title="Alur surat ini tidak dapat Anda buka">{item.rangkaian.kode}</span>}</>
                 )}
                 {item.disposisi && (
                     <> · Disposisi ke {item.disposisi.targetUnitNama} · {LABEL_STATUS_DISPOSISI[item.disposisi.status] ?? item.disposisi.status}
                         {item.disposisi.batasWaktu ? ` · batas ${item.disposisi.batasWaktu}` : ''}</>
                 )}
                 {item.kategori === 'tindak_lanjut_tertahan' && item.surat?.approvalStatus && <> · Status persetujuan: {item.surat.approvalStatus}</>}
+                {item.arsip?.nomorBerkas && <> · Berkas {item.arsip.nomorBerkas}</>}
             </p>
         </div>
     )
@@ -67,7 +68,9 @@ function AksiBaris({ item, onAksi }) {
             {aksi.has('tandai_selesai') && item.surat && <Button type="button" size="sm" variant="outline" onClick={() => onAksi('tandai_selesai', item)}>Tandai Selesai</Button>}
             {aksi.has('buka_kotak_disposisi') && <Button size="sm" variant="outline" asChild><Link to="/distribusi">Buka Kotak Disposisi</Link></Button>}
             {aksi.has('buat_nd_penjelas') && <Button type="button" size="sm" onClick={() => onAksi('buat_nd_penjelas', item)}>Buat ND Penjelas</Button>}
-            {aksi.has('berkaskan') && <Button type="button" size="sm" onClick={() => onAksi('berkaskan', item)}>Berkaskan ke Direktorat</Button>}
+            {aksi.has('berkaskan') && <Button type="button" size="sm" onClick={() => onAksi('berkaskan', item)}>Arsipkan Berkas</Button>}
+            {aksi.has('buat_berkas_arsip') && <Button type="button" size="sm" onClick={() => onAksi('berkaskan', item)}>Buat Berkas Arsip</Button>}
+            {aksi.has('lengkapi_lokasi') && item.arsip?.id && <Button size="sm" asChild><Link to={`/arsip/detail/${encodeURIComponent(item.arsip.id)}`}>Lengkapi Lokasi</Link></Button>}
             {aksi.has('tandai_inisiatif') && <Button type="button" size="sm" variant="outline" onClick={() => onAksi('inisiatif', item)}>Tandai Inisiatif</Button>}
             {aksi.has('tautkan') && <Button type="button" size="sm" variant="outline" onClick={() => onAksi('tautkan', item)}>Tautkan</Button>}
             {aksi.has('buka_surat') && item.surat && <Button size="sm" variant="ghost" asChild><Link to={hrefSurat(item.surat)}>Buka surat</Link></Button>}
@@ -78,8 +81,11 @@ function AksiBaris({ item, onAksi }) {
 export function PerluDilengkapiTab() {
     const navigate = useNavigate()
     const { toast } = useToast()
-    const [kategori, setKategori] = useState('')
-    const [tampilkanDataLama, setTampilkanDataLama] = useState(false)
+    // ?kategori=... (mis. dari Meja Kerja) memilih saringan awal; pilihan berikutnya tetap di halaman ini.
+    const [searchParams] = useSearchParams()
+    const kategoriAwal = searchParams.get('kategori')
+    const [kategori, setKategori] = useState(KATEGORI_PERLU_DILENGKAPI.includes(kategoriAwal) ? kategoriAwal : '')
+    const [tampilkanDataLama, setTampilkanDataLama] = useState(searchParams.get('dataLama') === '1')
     const [revisiRingkasan, setRevisiRingkasan] = useState(0)
     const [ringkasan, setRingkasan] = useState(null)
     const [dialog, setDialog] = useState(null)
@@ -149,7 +155,7 @@ export function PerluDilengkapiTab() {
     return (
         <section aria-label="Perlu Dilengkapi" className="space-y-4">
             <p className="text-sm text-muted-foreground">
-                Surat dan rangkaian dalam jangkauan Anda yang rantainya belum lengkap. Surat yang tidak boleh Anda baca tampil sebagai “Dikecualikan”.
+                Surat, alur surat, dan berkas arsip dalam jangkauan Anda yang belum lengkap. Surat yang tidak boleh Anda baca tampil sebagai “Dikecualikan”.
             </p>
             <div role="group" aria-label="Kategori" className="flex flex-wrap gap-2">
                 <Button type="button" size="sm" variant={kategori === '' ? 'default' : 'outline'} aria-pressed={kategori === ''} onClick={() => setKategori('')}>
@@ -202,7 +208,7 @@ export function PerluDilengkapiTab() {
                     open
                     onOpenChange={tutupBila}
                     rangkaian={{ id: item.rangkaian.id, kode: item.rangkaian.kode }}
-                    onBerhasil={() => berhasil(`Rangkaian ${item.rangkaian.kode} diberkaskan`)}
+                    onBerhasil={() => berhasil(`Alur ${item.rangkaian.kode} tersimpan sebagai berkas arsip`)}
                 />
             )}
             {dialog?.jenis === 'tautkan' && (
@@ -222,10 +228,10 @@ export function PerluDilengkapiTab() {
                 label="Catatan penyelesaian"
                 submitLabel="Tandai Selesai"
                 description={`Untuk surat ${item?.surat?.nomorSurat || 'ini'} yang tidak perlu didisposisikan atau dibalas, misalnya undangan, tembusan, atau edaran. `
-                    + 'Surat pindah ke Siap diberkaskan dan statusnya menjadi Sudah Dibalas. Tindakan ini diaudit dan dapat dibuka kembali.'}
+                    + 'Surat pindah ke Siap diarsipkan dan statusnya menjadi Selesai (Tanpa Balasan). Tindakan ini diaudit dan dapat dibuka kembali.'}
                 onSubmit={async (catatan) => {
                     await rangkaianService.tandaiSelesaiSuratMasuk(item.surat.id, catatan)
-                    berhasil('Surat ditandai selesai dan kini ada di Siap diberkaskan')
+                    berhasil('Surat ditandai selesai dan kini ada di Siap diarsipkan')
                 }}
             />
             <Dialog open={dialog?.jenis === 'inisiatif'} onOpenChange={tutupBila}>

@@ -71,7 +71,7 @@ Banyak pegawai baru bingung membedakan menu-menu yang mengandung kata *Arsip*. B
 | Menu | Fungsinya Secara Sederhana | Dipakai Harian? |
 |---|---|---|
 | **[Arsip Aktif](/siklus-arsip/arsip-aktif)** | Daftar utama berkas arsip harian yang masih sering dipakai unit kerja (berasal dari Surat Masuk, Surat Keluar, atau input manual *Arsip Lainnya*). | ✅ Ya |
-| **[Pemberkasan (Dosir)](/siklus-arsip/dosir)** | Map/folder virtual untuk mengelompokkan beberapa surat atau arsip yang membahas **satu perkara atau kegiatan yang sama**. | Sesuai kebutuhan |
+| **[Map Perkara (Dosir)](/siklus-arsip/dosir)** | Map/folder virtual untuk mengelompokkan beberapa surat atau arsip yang membahas **satu perkara atau kegiatan yang sama**. | Sesuai kebutuhan |
 | **[Lokasi Simpan](/layanan-fisik/lokasi-simpan)** | Daftar rak, lemari, ruang, dan boks fisik tempat berkas disimpan (lengkap dengan kode QR). | Saat menata lemari/rak |
 | **[Tunjuk Silang](/media-autentikasi/tunjuk-silang)** | Menghubungkan dua surat/arsip yang saling berkaitan tanpa menggandakan berkas. | Sesuai kebutuhan |
 | **[Peminjaman Arsip](/layanan-fisik/peminjaman)** | Catatan serah-terima fisik berkas atau boks yang dipinjam keluar dari ruang arsip beserta tanggal jatuh temponya. | Saat ada peminjaman fisik |

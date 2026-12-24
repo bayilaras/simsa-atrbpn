@@ -22,7 +22,7 @@ Sidebar menampilkan menu navigasi yang dikelompokkan sebagai berikut:
 
 **SIKLUS HIDUP ARSIP**
 - 🗂️ Arsip Aktif → Arsip Surat Masuk, Arsip Surat Keluar
-- 📁 Pemberkasan (Dosir)
+- 📁 Map Perkara (Dosir)
 - ⏱️ Jadwal Retensi 🔒
 - 📊 Manajemen Retensi
 - ⚖️ Tata Kelola Retensi
@@ -65,7 +65,9 @@ Bagi **Admin Unit Kerja** dan **Super Admin**, di bagian atas sidebar tersedia t
 1. Klik **Mode ringkas (4 menu)** di bagian atas sidebar.
 2. Sidebar otomatis menyembunyikan menu lanjutan dan hanya menampilkan menu kerja harian: **Beranda (Dashboard)**, **Surat** (Surat Masuk, Surat Keluar, Lacak Surat), **Distribusi**, dan **Arsip Aktif**.
 3. Pilihan ini tersimpan otomatis di peramban Anda (tetap ringkas saat halaman dimuat ulang).
-4. Kapan saja Anda memerlukan menu lain (seperti Dosir, Lokasi Simpan, Laporan, atau Administrasi), klik tombol **Tampilkan semua menu** di tempat yang sama.
+4. Kapan saja Anda memerlukan menu lain (seperti Laporan atau Administrasi), klik tombol **Tampilkan semua menu** di tempat yang sama.
+
+Akun **Admin Unit Kerja** yang belum pernah memilih langsung mulai dalam Mode ringkas. Menu kearsipan yang jarang dipakai (Dosir, Lokasi Simpan, retensi, penyusutan, peminjaman) tetap tersedia di kelompok **Menu Kearsipan Lanjutan** di bawah 4 menu harian. Pilihan Anda, ringkas atau semua menu, diingat oleh peramban.
 
 <a href="/img/panduan/sidebar-mode-ringkas.png" target="_blank" rel="noopener"><img src="/img/panduan/sidebar-mode-ringkas.png" alt="Sidebar SIMSA saat Mode ringkas (4 menu) diaktifkan" width="262" /></a>
 

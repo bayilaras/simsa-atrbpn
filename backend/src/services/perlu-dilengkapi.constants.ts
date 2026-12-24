@@ -7,5 +7,9 @@ export const KATEGORI_PERLU_DILENGKAPI = [
     'tindak_lanjut_tertahan',
     'siap_diberkaskan',
     'sk_tanpa_asal',
+    // Jembatan alur surat ke arsip: rangkaian lama yang diberkaskan tanpa berkas arsip,
+    // dan berkas arsip dari alur surat yang belum punya lokasi simpan.
+    'berkas_tanpa_arsip',
+    'arsip_tanpa_lokasi',
 ] as const;
 export type KategoriPerluDilengkapi = typeof KATEGORI_PERLU_DILENGKAPI[number];

@@ -5,6 +5,7 @@ import type { PGlite } from '@electric-sql/pglite';
 import { drizzle } from 'drizzle-orm/pglite';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createRangkaianP5Database, P5_IDS, seedBerkasDiberkaskan, seedRangkaianBase } from './helpers/rangkaian-p5-pglite.js';
+import { tambahKolomArsip0060 } from './helpers/database-role-fixture.js';
 
 const holder = vi.hoisted(() => ({ db: null as any, audit: vi.fn() }));
 vi.mock('../config/database.js', () => ({
@@ -25,6 +26,8 @@ let service: typeof import('../services/rangkaian-koreksi.service.js').default;
 
 beforeAll(async () => {
     database = await createRangkaianP5Database({ stopBefore: '0048_rangkaian_pengerasan' });
+    // Yang diuji adalah ketiadaan indeks 0048; kolom arsip dari 0060 tetap dibaca layanan koreksi.
+    await tambahKolomArsip0060(database);
     ({ klasA } = await seedRangkaianBase(database));
     await seedBerkasDiberkaskan(database, klasA);
     holder.db = drizzle(database);

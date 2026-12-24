@@ -27,6 +27,14 @@ vi.mock('../../services/rangkaian/aksi.js', () => ({
     rangkaianAksiUntuk: vi.fn(async () => []), relasiDapatDibatalkan: vi.fn(async () => new Set()), suratAksiPayload: vi.fn(),
 }));
 
+vi.mock('../../services/rangkaian/arsip-rangkaian.service.js', () => ({
+    arsipRangkaianService: { ringkasanBerkasArsip: vi.fn(async () => null), opsiArsip: vi.fn(), arsipkan: vi.fn() },
+}));
+
+vi.mock('../../services/rangkaian/kesiapan-arsip.js', () => ({
+    kesiapanArsipRangkaian: vi.fn(async () => ({ disposisiTerbuka: 1, suratKeluarTertahan: 0 })),
+}));
+
 vi.mock('../../services/audit-log.service.js', () => ({
     default: { logActionOrThrow: vi.fn() },
 }));

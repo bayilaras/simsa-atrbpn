@@ -84,7 +84,7 @@ it('menampilkan banner peserta dengan kode rangkaian (kata-kata lain tidak berub
     mocks.getBySurat.mockResolvedValue({ ...detail, aksesMelalui: 'peserta' })
     renderPanel({ aksesMelalui: 'peserta' })
     expect(await screen.findByText('Alur Surat')).toBeInTheDocument()
-    expect(screen.getByRole('note')).toHaveTextContent('Dilihat melalui rangkaian RS-2026-000002 sebagai peserta rangkaian. Akses baca saja.')
+    expect(screen.getByRole('note')).toHaveTextContent('Dilihat melalui alur surat RS-2026-000002 sebagai peserta alur surat. Akses baca saja.')
 })
 
 it('menampilkan status tindak lanjut per penerima dengan instruksi tersamar', async () => {
@@ -209,7 +209,7 @@ describe('aksi panel (Task 25)', () => {
         mocks.getBySurat.mockResolvedValue({ ...detail, aksiDiizinkan: ['tandai_selesai'] })
         renderPanel({ aksesMelalui: 'peserta' })
         const note = await screen.findByRole('note')
-        expect(note).toHaveTextContent('Dilihat melalui rangkaian RS-2026-000002 sebagai peserta rangkaian.')
+        expect(note).toHaveTextContent('Dilihat melalui alur surat RS-2026-000002 sebagai peserta alur surat.')
         expect(note).not.toHaveTextContent('Akses baca saja')
     })
 
@@ -333,5 +333,73 @@ describe('aksi panel (Task 25)', () => {
         props.onChanged()
         await waitFor(() => expect(mocks.getBySurat).toHaveBeenCalledTimes(2))
         expect(onChanged).toHaveBeenCalledTimes(1)
+    })
+})
+
+describe('status arsip dan lokasi fisik', () => {
+    const diberkaskan = { ...detail, rangkaian: { ...detail.rangkaian, status: 'diberkaskan' } }
+    const bagian = () => screen.findByRole('region', { name: 'Status arsip dan lokasi fisik' })
+
+    it('menampilkan nomor berkas, lokasi, dan status retensi dengan tautan ke detail arsip, lalu memberi tahu halaman', async () => {
+        const data = {
+            ...diberkaskan,
+            berkasArsip: {
+                dapatDibuka: true, diarsipkanAt: '2026-12-24T03:00:00.000Z', arsipId: 'ar-1', nomorBerkas: 'RS-2026-000002',
+                unitKerjaId: 'dir_bppt', adaLokasi: true, lokasiSimpan: { id: 'l-1', jalur: ['Ruang Arsip', 'Rak B', 'Boks 4'] }, lokasiLama: null,
+                statusPemicuRetensi: 'menunggu', masaSimpanAktif: '2 tahun', masaSimpanInaktif: '3 tahun', hasilAkhir: 'Musnah',
+            },
+        }
+        mocks.getBySurat.mockResolvedValue(data)
+        const onTermuat = vi.fn()
+        renderPanel({ onTermuat })
+        const status = within(await bagian())
+        expect(status.getByText('RS-2026-000002')).toBeVisible()
+        expect(status.getByText('Ruang Arsip / Rak B / Boks 4')).toBeVisible()
+        expect(status.getByText('Tanggal Mulai Hitung Retensi menunggu verifikasi · Masa Aktif: 2 tahun · Inaktif: 3 tahun · Nasib Akhir: Musnah')).toBeVisible()
+        expect(status.getByRole('link', { name: 'Buka Detail Arsip' })).toHaveAttribute('href', '/arsip/detail/ar-1')
+        expect(onTermuat).toHaveBeenLastCalledWith(data)
+    })
+
+    it('tidak menulis nasib akhir selama server belum mengirimnya', async () => {
+        mocks.getBySurat.mockResolvedValue({
+            ...diberkaskan,
+            berkasArsip: {
+                dapatDibuka: true, diarsipkanAt: '2026-12-24T03:00:00.000Z', arsipId: 'ar-1', nomorBerkas: 'RS-2026-000002',
+                unitKerjaId: 'dir_bppt', adaLokasi: false, lokasiSimpan: null, lokasiLama: null,
+                statusPemicuRetensi: 'menunggu', masaSimpanAktif: '2 tahun', masaSimpanInaktif: '2 tahun', hasilAkhir: null,
+            },
+        })
+        renderPanel()
+        const status = within(await bagian())
+        expect(status.getByText('Tanggal Mulai Hitung Retensi menunggu verifikasi · Masa Aktif: 2 tahun · Inaktif: 2 tahun')).toBeVisible()
+        expect(status.queryByText(/Nasib Akhir/)).toBeNull()
+    })
+
+    it('berkas milik unit lain atau berkelas terkendali: hanya keterangan, tanpa nomor, lokasi, maupun tautan', async () => {
+        mocks.getBySurat.mockResolvedValue({ ...diberkaskan, berkasArsip: { dapatDibuka: false, diarsipkanAt: '2026-12-24T03:00:00.000Z' } })
+        renderPanel()
+        const status = within(await bagian())
+        expect(status.getByText(/Alur ini sudah menjadi berkas arsip sejak 24 Des 2026/)).toBeVisible()
+        expect(status.queryByRole('link', { name: 'Buka Detail Arsip' })).toBeNull()
+        expect(status.queryByText('Lokasi Simpan')).toBeNull()
+    })
+
+    it('alur lama yang ditutup sebelum ada berkas arsip diberi keterangan; alur aktif tidak menampilkan bagian ini', async () => {
+        mocks.getBySurat.mockResolvedValue({ ...diberkaskan, berkasArsip: null })
+        const { unmount } = renderPanel()
+        expect(within(await bagian()).getByText(/berkas arsipnya belum dibuat/)).toBeVisible()
+        unmount()
+
+        mocks.getBySurat.mockResolvedValue({ ...detail, berkasArsip: null })
+        renderPanel()
+        await screen.findByText('Alur Surat')
+        expect(screen.queryByRole('region', { name: 'Status arsip dan lokasi fisik' })).toBeNull()
+    })
+
+    it('memberi tahu halaman dengan null bila alur gagal dimuat', async () => {
+        mocks.getBySurat.mockRejectedValue(Object.assign(new Error('gagal'), { status: 500 }))
+        const onTermuat = vi.fn()
+        renderPanel({ onTermuat })
+        await waitFor(() => expect(onTermuat).toHaveBeenCalledWith(null))
     })
 })

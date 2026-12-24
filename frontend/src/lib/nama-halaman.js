@@ -14,7 +14,7 @@ export const NAMA_HALAMAN = Object.freeze({
     '/arsip/keluar': 'Arsip Surat Keluar',
     '/arsip/lainnya': 'Arsip Lainnya',
     '/arsip/retensi': 'Status Retensi',
-    '/dosir': 'Pemberkasan (Dosir)',
+    '/dosir': 'Map Perkara (Dosir)',
     '/master': 'Master Data',
     '/master/jra': 'Jadwal Retensi',
     '/master/regulatory-rules': 'Versi Aturan',

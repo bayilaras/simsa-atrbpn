@@ -27,6 +27,7 @@ import { PerluPersetujuanAkses } from '@/components/PerluPersetujuanAkses'
 import { rekamanPerluPersetujuan } from '@/lib/akses-rekaman'
 import { useAppConfig } from '@/context/app-config-context'
 import { AlurSuratPanel } from '@/components/surat/AlurSuratPanel'
+import { KartuTahapSurat } from '@/components/surat/TahapAlurSurat'
 import { TautkanDialog } from '@/components/surat/AlurSuratActions'
 import { TombolSalin } from '@/components/surat/TombolSalin'
 import { KartuTunjukSilang } from '@/components/tunjuk-silang/KartuTunjukSilang'
@@ -75,6 +76,8 @@ export default function SuratKeluarDetail() {
     // dipicu onChanged panel sendiri -- lihat komentar muatUlangKe di
     // AlurSuratPanel.jsx.
     const [alurVersi, setAlurVersi] = useState(0)
+    // Data alur surat yang dimuat panel Alur Surat; dipakai kartu tahap di atas halaman.
+    const [alur, setAlur] = useState(null)
     // Sekali surat termuat untuk id ini, refresh berikutnya (mis. dari
     // onChanged AlurSuratPanel, atau setelah Arsip/persetujuan) bersifat diam:
     // tidak menyalakan `loading`, sehingga gerbang `if (loading) return
@@ -324,6 +327,8 @@ export default function SuratKeluarDetail() {
     const isCurrentApprover = isAdmin
         && approvalStatus === 'pending'
         && surat.currentApproverId === user?.id
+    // Data alur milik surat lain (sisa navigasi sebelumnya) tidak dipakai.
+    const alurSurat = alur && surat.rangkaian && alur.rangkaian?.id === surat.rangkaian.id ? alur : null
 
     return (
         <div className="space-y-6">
@@ -337,6 +342,24 @@ export default function SuratKeluarDetail() {
                 onEdit={() => navigate(`/surat/keluar/edit/${surat.id}`)}
                 onTautkan={() => setTautkanOpen(true)}
                 onArchive={() => setArchiveDialogOpen(true)}
+            />
+
+            <KartuTahapSurat
+                jenis="surat_keluar"
+                surat={surat}
+                alur={alurSurat}
+                namaUnit={namaUnit}
+                bolehAjukan={canSubmitApproval && approvers.length > 0}
+                penyetujuSaatIni={isCurrentApprover}
+                aksi={{
+                    ajukan: () => openApprovalDialog('submit'),
+                    setujui: () => openApprovalDialog('approve'),
+                    arsipkan_surat: () => setArchiveDialogOpen(true),
+                }}
+                onAlurBerubah={() => {
+                    fetchSurat()
+                    setAlurVersi((v) => v + 1)
+                }}
             />
 
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
@@ -447,6 +470,7 @@ export default function SuratKeluarDetail() {
                                 aksesMelalui={aksesMelalui}
                                 onChanged={fetchSurat}
                                 muatUlangKe={alurVersi}
+                                onTermuat={setAlur}
                                 fallback={aksesMelalui === 'owner' && surat.balasanUntuk ? (
                                     <>
                                         <Separator />
