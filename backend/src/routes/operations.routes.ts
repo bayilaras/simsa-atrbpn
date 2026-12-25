@@ -14,6 +14,7 @@ import { getObjectStorageConfigurationStatus, parseReconcileBatchSize } from '..
 import { isValidAutomationSecret } from '../config/env.js';
 import { measureStorageLatency, vercelBlobLatencyClient } from '../services/storage-latency.service.js';
 import { clientBlobUploadService } from '../services/client-blob-upload.service.js';
+import { kirimPengingatTenggat } from '../services/pengingat-tenggat.service.js';
 import { createLogger } from '../utils/logger.js';
 
 const log = createLogger('OperationsRoutes');
@@ -114,6 +115,23 @@ router.get('/upload-reconcile', async (req, res) => {
         res.status(failed ? 503 : 200).json({ status: failed ? 'incomplete' : 'reconciled', examined, deleted, failed });
     } catch (error) {
         log.error({ err: error }, 'Upload reconcile endpoint failed');
+        res.status(503).json({ status: 'failed' });
+    }
+});
+// Vercel Cron: daily deadline digest by email, counts only. Off unless
+// SIMSA_DEADLINE_DIGEST_ENABLED=true and SMTP is configured; at most one run
+// per WIB date. The response carries counts only, never an address.
+router.get('/deadline-digest', async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    if (!bearerAuthorized(req.get('authorization') || '', process.env.CRON_SECRET || '')) {
+        res.status(401).json({ error: 'Unauthorized' });
+        return;
+    }
+    try {
+        const hasil = await kirimPengingatTenggat();
+        res.status(hasil.status === 'incomplete' ? 503 : 200).json(hasil);
+    } catch (error) {
+        log.error({ err: error }, 'Deadline digest endpoint failed');
         res.status(503).json({ status: 'failed' });
     }
 });

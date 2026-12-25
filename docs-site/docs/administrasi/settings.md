@@ -56,6 +56,16 @@ Akun yang hanya masuk dengan Google tidak memiliki kata sandi SIMSA, sehingga ka
 
 Tab ini tersedia untuk **semua pengguna**. Tema, bahasa antarmuka, notifikasi dalam aplikasi, dan notifikasi email disimpan pada akun sehingga tetap sama saat Anda masuk dari perangkat lain. Klik **"Simpan Preferensi"** setelah mengubahnya. Notifikasi email tetap nonaktif sampai pengguna mengaktifkannya dan layanan email sudah disiapkan operator.
 
+### Pengingat tenggat harian
+
+Bila operator menyalakan pengingat tenggat, admin unit yang mengaktifkan notifikasi email menerima satu email ringkasan setiap pagi pada hari Senin sampai Jumat, sekitar pukul 07.00–08.00 WIB. Hari libur nasional tidak dikecualikan. Email itu hanya memuat jumlah:
+
+- surat masuk unit yang belum diproses, beserta umur surat yang paling lama;
+- disposisi masuk yang sudah melewati batas waktu, dan yang jatuh tempo dalam dua hari;
+- disposisi kiriman unit yang melewati batas waktu di unit tujuan.
+
+Nomor, perihal, pengirim, dan isi surat tidak pernah ditulis di email. Rinciannya dibuka di aplikasi lewat tautan pada email, dengan hak akses yang sama seperti biasa. Bila tidak ada yang perlu diingatkan, email tidak dikirim. Untuk berhenti menerimanya, matikan notifikasi email lalu klik **"Simpan Preferensi"**.
+
 ---
 
 ## Tab Unit Kerja
