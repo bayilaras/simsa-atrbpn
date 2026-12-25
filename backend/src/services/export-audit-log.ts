@@ -32,6 +32,7 @@ const LABEL_AKSI: Record<string, string> = {
     process_distribution: 'Menyelesaikan Disposisi',
     reject_distribution: 'Menolak Disposisi',
     run_scanner: 'Menjalankan Pemindai',
+    send_deadline_digest: 'Mengirim Pengingat Tenggat',
     sign_in: 'Masuk',
     sign_in_failed: 'Gagal masuk',
     sign_out: 'Keluar',
@@ -56,6 +57,7 @@ const LABEL_ENTITAS: Record<string, string> = {
     file_attachment: 'Berkas',
     archive_lending: 'Peminjaman Arsip',
     audit_log: 'Audit Log',
+    deadline_digest: 'Pengingat Tenggat',
 };
 
 const MAKS_NAMA_ISIAN = 12;

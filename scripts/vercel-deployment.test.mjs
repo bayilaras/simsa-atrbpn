@@ -70,7 +70,10 @@ test('Vercel routes explicitly use the gated Node function and Fluid Compute', (
     const hours = [3, 7, 11, 15, 19, 23];
     // One daily run (01:37 WIB) deletes direct uploads whose lease expired unused.
     assert.deepEqual(config.crons, [...hours.map(hour => ({ path: '/api/operations/scanner-wake', schedule: `7 ${hour} * * *` })),
-        { path: '/api/operations/upload-reconcile', schedule: '37 18 * * *' }]);
+        { path: '/api/operations/upload-reconcile', schedule: '37 18 * * *' },
+        // One daily run (07:30 WIB, within the hour on Hobby) sends the deadline digest; the route
+        // answers "disabled" unless SIMSA_DEADLINE_DIGEST_ENABLED=true, and skips weekends itself.
+        { path: '/api/operations/deadline-digest', schedule: '30 0 * * *' }]);
     for (const { schedule } of config.crons) assert.match(schedule, /^\d{1,2} \d{1,2} \* \* \*$/, 'Hobby crons must run at most once a day');
     assert.equal(config.functions['api/index.js'].maxDuration, 300);
     assert.equal(config.functions['api/internal-malware-scan.js'].maxDuration, 300);

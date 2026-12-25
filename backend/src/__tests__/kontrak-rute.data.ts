@@ -260,6 +260,9 @@ export const KONTRAK_RUTE: Record<string, Record<string, EntriKontrak | Akses>> 
         'GET /scanner-wake': 'bukan-rekaman',
         // Cron: hanya lease unggahan langsung yang kedaluwarsa tanpa dipakai.
         'GET /upload-reconcile': 'bukan-rekaman',
+        // Cron: email ringkasan tenggat. Jawaban HTTP hanya jumlah email; jumlah surat di dalam
+        // email dihitung per penerima dengan batas unit dan kelasnya (pengingat-tenggat.service).
+        'GET /deadline-digest': 'bukan-rekaman',
         'POST /storage-latency': 'bukan-rekaman',
         'GET /status': 'bukan-rekaman',
         'GET /metrics': 'bukan-rekaman',
@@ -515,6 +518,7 @@ export const TANPA_SESI: Record<string, Record<string, string>> = {
         'POST /scanner-wake': 'token otomasi (Bearer), bukan sesi',
         'GET /scanner-wake': 'token otomasi (Bearer), bukan sesi',
         'GET /upload-reconcile': 'token otomasi (Bearer), bukan sesi',
+        'GET /deadline-digest': 'token otomasi (Bearer), bukan sesi',
         'POST /storage-latency': 'token otomasi (Bearer), bukan sesi',
     },
 };
