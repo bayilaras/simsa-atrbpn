@@ -253,6 +253,11 @@ async function muatRelasi(executor: ReadExecutor, rangkaianId: string): Promise<
     `));
 }
 
+// Kolom waktu surat_distributions bertipe timestamp tanpa zona dan berisi UTC.
+// Dikirim sebagai ISO-8601 berakhiran Z, sama seperti Kotak Masuk dan Kotak
+// Keluar; tanpa penanda zona, peramban membacanya sebagai jam setempat.
+const POLA_WAKTU_UTC = 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"';
+
 async function muatDisposisi(executor: ReadExecutor, rangkaianId: string): Promise<BarisDisposisi[]> {
     return barisDari<BarisDisposisi>(await executor.execute(sql`
         SELECT d.id::text AS "id", d.surat_masuk_id::text AS "suratMasukId",
@@ -261,7 +266,9 @@ async function muatDisposisi(executor: ReadExecutor, rangkaianId: string): Promi
                d.catatan_penyelesaian AS "catatanPenyelesaian", to_char(d.batas_waktu, 'YYYY-MM-DD') AS "batasWaktu",
                d.penanggung_jawab AS "penanggungJawab", d.ditutup_pengawas AS "ditutupPengawas",
                d.penyelesaian_surat_keluar_id::text AS "penyelesaianSuratKeluarId",
-               d.sent_at AS "sentAt", d.received_at AS "receivedAt", d.processed_at AS "processedAt"
+               to_char(d.sent_at, ${POLA_WAKTU_UTC}) AS "sentAt",
+               to_char(d.received_at, ${POLA_WAKTU_UTC}) AS "receivedAt",
+               to_char(d.processed_at, ${POLA_WAKTU_UTC}) AS "processedAt"
         FROM surat_distributions d
         JOIN unit_kerja u ON u.id = d.target_unit_id
         WHERE d.rangkaian_id = ${rangkaianId}::uuid
