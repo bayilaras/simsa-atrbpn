@@ -276,6 +276,22 @@ describe('rangkaianReadService.getDetail', () => {
         }
     });
 
+    it('waktu disposisi dikirim sebagai ISO-8601 UTC berakhiran Z', async () => {
+        // sent_at dkk. bertipe timestamp tanpa zona berisi UTC. Tanpa akhiran Z
+        // peramban membacanya sebagai jam setempat (bergeser 7 jam di WIB).
+        await database.exec(`
+            UPDATE surat_distributions
+               SET sent_at = '2026-09-02 02:05:00', received_at = '2026-09-02 04:15:30.25', processed_at = NULL
+             WHERE id = '${DISPOSISI.rs1Bppt}';
+        `);
+        const detail = (await svc.rangkaianReadService.getDetail(PENGGUNA.tu, RANGKAIAN.rs1))!;
+        const baris = detail.disposisi.find(row => row.id === DISPOSISI.rs1Bppt)!;
+        expect(baris.sentAt).toBe('2026-09-02T02:05:00.000Z');
+        expect(baris.receivedAt).toBe('2026-09-02T04:15:30.250Z');
+        expect(baris.processedAt).toBeNull();
+        expect(new Date(baris.receivedAt!).getTime() - new Date(baris.sentAt).getTime()).toBe(2 * 3_600_000 + 10 * 60_000 + 30_250);
+    });
+
     it('super_admin tanpa grant tetap menerima placeholder untuk node terkendali (bukan nomor/perihal asli)', async () => {
         const detail = (await svc.rangkaianReadService.getDetail(PENGGUNA.superAdmin, RANGKAIAN.rs2))!;
         expect(detail.aksesMelalui).toBe('owner');
